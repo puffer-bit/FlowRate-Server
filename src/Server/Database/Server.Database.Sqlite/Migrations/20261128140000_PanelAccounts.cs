@@ -89,7 +89,8 @@ namespace Server.Database.Sqlite.Migrations
         {
             migrationBuilder.DropTable(name: "PanelSessions");
             migrationBuilder.DropTable(name: "PanelAccounts");
-            migrationBuilder.DropColumn(name: "PanelRequiresTwoFactor", table: "OrchestratorInstance");
+            // Plain SQL, as EF refuses to drop columns of SQLite without a target model
+            migrationBuilder.Sql("ALTER TABLE \"OrchestratorInstance\" DROP COLUMN \"PanelRequiresTwoFactor\";");
         }
     }
 }

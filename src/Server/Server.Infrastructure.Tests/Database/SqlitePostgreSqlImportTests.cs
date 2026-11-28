@@ -293,6 +293,17 @@ public sealed class SqlitePostgreSqlImportTests : IDisposable
         source.MediaUploads.Add(new MediaUploadEntity { Id = "upload", CoordinatorInstanceId = "coordinator", OwnerUserId = 101, ChatId = 31, Kind = MediaUploadKind.File, MimeType = "text/plain", Size = 200, State = MediaUploadState.Attached, CreatedAt = Now, MessageId = 401 });
         source.PushDevices.Add(new PushDeviceEntity { Id = 501, CoordinatorInstanceId = "coordinator", UserId = 101, Token = "push-token", KeyId = new string('a', 32), Key = new byte[32], UpdatedTime = Now });
         source.GlobalBans.Add(new BanEntity { Id = SessionId, CoordinatorId = "coordinator", Kind = BanKind.Ip, Address = "192.0.2.2", Reason = "abuse", CreatedBy = 101, CreatedAt = Now, PreviousState = UserState.Normal });
+        var panelAccount = new PanelAccountEntity
+        {
+            Id = LoginCodeId, Username = "Admin", NormalizedUsername = "admin", PasswordHash = "panel-hash",
+            TwoFactorSecret = "TOTPSECRET", LastTwoFactorStep = 42, CreatedAt = Now, LastLoginAt = Now
+        };
+        source.PanelAccounts.Add(panelAccount);
+        source.PanelSessions.Add(new PanelSessionEntity
+        {
+            Id = SessionId, AccountId = panelAccount.Id, TokenHash = new byte[32], CreatedAt = Now, LastUsedAt = Now,
+            ExpiresAt = Now.AddDays(1), Address = "192.0.2.3", UserAgent = "browser"
+        });
         source.SaveChanges();
     }
 }
