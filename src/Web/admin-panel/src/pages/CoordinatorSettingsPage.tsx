@@ -24,9 +24,14 @@ import { useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
 import {
   ApiError,
+  checkProxy,
   isConflict,
   isNotFound,
   type CoordinatorSettings,
+  type ProxyCheck,
+  type ProxyRoute,
+  type ProxyService,
+  type PushTransport,
   type RateLimitSettings,
   type SfuNode,
   type UpdateCoordinatorSettings,
@@ -58,6 +63,21 @@ const rateGroups = [
 ] as const
 
 type RateGroup = (typeof rateGroups)[number]['key']
+
+/** The services that can go through the proxy, in the order they are shown, with the form field of each route. */
+const proxyServices = [
+  { service: 'LinkPreviews', field: 'routeLinkPreviews', label: 'Link previews', description: 'Pages and images fetched for previews of links in messages', transport: null },
+  { service: 'PushFcm', field: 'routePushFcm', label: 'Push notifications to FCM', description: 'Sent straight to Firebase Cloud Messaging', transport: 'Fcm' },
+  { service: 'PushRelay', field: 'routePushRelay', label: 'Push notifications to the relay', description: 'Sent to the push relay, which passes them to FCM', transport: 'Relay' },
+] as const satisfies readonly { service: ProxyService, field: keyof Form, label: string, description: string, transport: PushTransport | null }[]
+
+const proxyRoutes: { value: ProxyRoute, label: string }[] = [
+  { value: 'Off', label: 'Straight' },
+  { value: 'Fallback', label: 'When unreachable' },
+  { value: 'Always', label: 'Always' },
+]
+
+const defaultProxyPort = 1080
 
 interface RateForm {
   count: number | string
@@ -94,6 +114,16 @@ interface Form {
   rejectionWindowSeconds: number | string
   maxConnectionsPerIp: number | string
   sfuNodeIds: string[]
+  linkPreviewsEnabled: boolean
+  proxyHost: string
+  proxyPort: number | string
+  proxyUsername: string
+  proxyPasswordMode: PasswordMode
+  proxyNewPassword: string
+  proxyRemoteDns: boolean
+  routeLinkPreviews: ProxyRoute
+  routePushFcm: ProxyRoute
+  routePushRelay: ProxyRoute
 }
 
 function toForm(settings: CoordinatorSettings): Form {
@@ -129,6 +159,32 @@ function toForm(settings: CoordinatorSettings): Form {
     rejectionWindowSeconds: settings.rateLimits.rejectionWindowSeconds ?? '',
     maxConnectionsPerIp: settings.rateLimits.maxConnectionsPerIp ?? '',
     sfuNodeIds: settings.sfuNodeIds.map(String),
+    linkPreviewsEnabled: settings.areLinkPreviewsEnabled ?? true,
+    proxyHost: settings.proxy?.host ?? '',
+    proxyPort: settings.proxy?.host ? settings.proxy.port : defaultProxyPort,
+    proxyUsername: settings.proxy?.username ?? '',
+    proxyPasswordMode: 'keep',
+    proxyNewPassword: '',
+    proxyRemoteDns: settings.proxy?.remoteDns ?? false,
+    routeLinkPreviews: settings.proxy?.linkPreviews ?? 'Off',
+    routePushFcm: settings.proxy?.pushFcm ?? 'Off',
+    routePushRelay: settings.proxy?.pushRelay ?? 'Off',
+  }
+}
+
+/** The proxy of the form as the server takes it, for saving or for a try. */
+function toProxy(form: Form) {
+  const host = form.proxyHost.trim()
+  return {
+    host: host === '' ? null : host,
+    port: host === '' ? 0 : toNumber(form.proxyPort),
+    username: toOptionalText(form.proxyUsername),
+    newPassword: form.proxyPasswordMode === 'set' ? form.proxyNewPassword : null,
+    removePassword: form.proxyPasswordMode === 'remove',
+    remoteDns: form.proxyRemoteDns,
+    linkPreviews: form.routeLinkPreviews,
+    pushFcm: form.routePushFcm,
+    pushRelay: form.routePushRelay,
   }
 }
 
@@ -174,6 +230,8 @@ function toUpdate(form: Form, expectedRevision: number): UpdateCoordinatorSettin
       maxConnectionsPerIp: toNumber(form.maxConnectionsPerIp),
     },
     sfuNodeIds: form.sfuNodeIds.map(Number),
+    areLinkPreviewsEnabled: form.linkPreviewsEnabled,
+    proxy: toProxy(form),
   }
 }
 
@@ -274,7 +332,7 @@ function SettingsForm({ id, saved: latest }: { id: string, saved: CoordinatorSet
       )}
 
       <nav className="settings-jumps" aria-label="Settings sections">
-        {['General', 'Users', 'Access', 'Heartbeat', 'Media', 'Uploads', 'Rate limits', 'SFU nodes'].map(label => <a key={label} href={`#settings-${label.toLowerCase().replaceAll(' ', '-')}`}>{label}</a>)}
+        {['General', 'Users', 'Access', 'Heartbeat', 'Media', 'Uploads', 'Proxy', 'Rate limits', 'SFU nodes'].map(label => <a key={label} href={`#settings-${label.toLowerCase().replaceAll(' ', '-')}`}>{label}</a>)}
       </nav>
 
       <Fieldset legend="General" id="settings-general" className="settings-section">
@@ -408,6 +466,11 @@ function SettingsForm({ id, saved: latest }: { id: string, saved: CoordinatorSet
         </SimpleGrid>
       </Fieldset>
 
+      <Fieldset legend="Proxy" id="settings-proxy" className="settings-section">
+        <ProxySettings id={id} form={form} set={set} hasPassword={saved.proxy?.hasPassword ?? false}
+          pushTransport={saved.pushTransport ?? 'None'} fieldErrors={fieldErrors} />
+      </Fieldset>
+
       <Fieldset legend="Rate limits" id="settings-rate-limits" className="settings-section">
         <Stack>
           <Text size="sm" c="dimmed">
@@ -491,6 +554,148 @@ function SettingsForm({ id, saved: latest }: { id: string, saved: CoordinatorSet
         </Button>
       </Group>
     </Stack>
+  )
+}
+
+interface CheckState {
+  pending: boolean
+  result?: ProxyCheck
+  error?: string
+}
+
+/**
+ * The SOCKS5 proxy, the route of every service through it, and a try of each service under the values of the form,
+ * which need not be saved. Whatever is behind the proxy is set up on the server, not here.
+ */
+function ProxySettings({ id, form, set, hasPassword, pushTransport, fieldErrors }: {
+  id: string
+  form: Form
+  set: <K extends keyof Form>(key: K) => (value: Form[K]) => void
+  hasPassword: boolean
+  pushTransport: PushTransport
+  fieldErrors: FieldErrors
+}) {
+  const [checks, setChecks] = useState<Partial<Record<ProxyService, CheckState>>>({})
+  const [checkUrl, setCheckUrl] = useState('')
+  const hasHost = form.proxyHost.trim() !== ''
+
+  const check = async (service: ProxyService, route: ProxyRoute) => {
+    setChecks(current => ({ ...current, [service]: { pending: true } }))
+    try {
+      const result = await checkProxy(id, {
+        ...toProxy(form),
+        service,
+        route,
+        url: service === 'LinkPreviews' ? toOptionalText(checkUrl) : null,
+      })
+      setChecks(current => ({ ...current, [service]: { pending: false, result } }))
+    } catch (error) {
+      const message = error instanceof ApiError && Object.keys(error.errors).length > 0
+        ? Object.values(error.errors).flat().join(' ')
+        : error instanceof Error ? error.message : String(error)
+      setChecks(current => ({ ...current, [service]: { pending: false, error: message } }))
+    }
+  }
+
+  return (
+    <Stack>
+      <Text size="sm" c="dimmed">
+        A SOCKS5 proxy for the outgoing requests of this coordinator. What is behind it, such as a VLESS or Hysteria2
+        outbound of sing-box or Xray, is set up on the server separately. Changes apply to the next request.
+      </Text>
+      <Switch label="Make link previews" description="Off: no page is fetched for a link; previews already made stay"
+        checked={form.linkPreviewsEnabled} onChange={event => set('linkPreviewsEnabled')(event.currentTarget.checked)} />
+      <SimpleGrid cols={{ base: 1, sm: 2 }}>
+        <TextInput label="Proxy host" description="A host name or an IP address; empty for no proxy"
+          placeholder="127.0.0.1" value={form.proxyHost} onChange={e => set('proxyHost')(e.currentTarget.value)}
+          error={fieldErrors.take('Proxy.Host')} />
+        <NumberInput label="Proxy port" min={1} max={65535} allowDecimal={false} disabled={!hasHost}
+          value={form.proxyPort} onChange={set('proxyPort')} error={fieldErrors.take('Proxy.Port')} />
+        <TextInput label="Username" description="Empty when the proxy wants no credentials" disabled={!hasHost}
+          value={form.proxyUsername} onChange={e => set('proxyUsername')(e.currentTarget.value)}
+          error={fieldErrors.take('Proxy.Username')} />
+        <div>
+          <Group gap="xs" mb={4}>
+            <Text size="sm" fw={500}>Password</Text>
+            <Badge size="sm" variant="light" color={hasPassword ? 'blue' : 'gray'}>{hasPassword ? 'set' : 'not set'}</Badge>
+          </Group>
+          <SegmentedControl value={form.proxyPasswordMode} disabled={!hasHost}
+            onChange={value => set('proxyPasswordMode')(value as PasswordMode)}
+            data={[
+              { value: 'keep', label: 'Keep' },
+              { value: 'set', label: hasPassword ? 'Change' : 'Set' },
+              { value: 'remove', label: 'Remove', disabled: !hasPassword },
+            ]} />
+        </div>
+      </SimpleGrid>
+      {form.proxyPasswordMode === 'set' && (
+        <PasswordInput label="New proxy password" required value={form.proxyNewPassword}
+          onChange={e => set('proxyNewPassword')(e.currentTarget.value)} error={fieldErrors.take('Proxy.NewPassword')} />
+      )}
+      {form.proxyPasswordMode !== 'set' && fieldErrors.take('Proxy.NewPassword') !== undefined && (
+        <Alert color="red">A username needs a password: set one.</Alert>
+      )}
+      <Switch label="The proxy looks up host names" disabled={!hasHost} checked={form.proxyRemoteDns}
+        onChange={event => set('proxyRemoteDns')(event.currentTarget.checked)}
+        description="For link previews only. Helps where the local DNS answers falsely, but the address is then not checked to be public: the proxy itself must not reach private networks" />
+
+      <Table.ScrollContainer minWidth={640}>
+        <Table verticalSpacing="xs">
+          <Table.Thead>
+            <Table.Tr>
+              <Table.Th>Service</Table.Th>
+              <Table.Th w={330}>Through the proxy</Table.Th>
+              <Table.Th w={90} />
+            </Table.Tr>
+          </Table.Thead>
+          <Table.Tbody>
+            {proxyServices.map(({ service, field, label, description, transport }) => {
+              const unused = transport !== null && transport !== pushTransport
+              const state = checks[service]
+              return (
+                <Table.Tr key={service}>
+                  <Table.Td>
+                    <Text size="sm" c={unused ? 'dimmed' : undefined}>{label}</Text>
+                    <Text size="xs" c="dimmed">
+                      {unused
+                        ? pushTransport === 'None' ? 'This server sends no push notifications' : 'This server sends pushes the other way; the choice is kept for when that changes'
+                        : description}
+                    </Text>
+                    {state?.result && <CheckResult result={state.result} />}
+                    {state?.error && <Text size="xs" c="red">{state.error}</Text>}
+                    {fieldErrors.take(`Proxy.${service}`) && <Text size="xs" c="red">Set up the proxy first, or keep this service straight.</Text>}
+                  </Table.Td>
+                  <Table.Td>
+                    <SegmentedControl size="xs" fullWidth data={proxyRoutes} value={form[field]}
+                      onChange={value => set(field)(value as ProxyRoute)} disabled={!hasHost && form[field] === 'Off'} />
+                  </Table.Td>
+                  <Table.Td>
+                    <Button size="xs" variant="light" loading={state?.pending} disabled={unused}
+                      onClick={() => void check(service, form[field])}>
+                      Try
+                    </Button>
+                  </Table.Td>
+                </Table.Tr>
+              )
+            })}
+          </Table.Tbody>
+        </Table>
+      </Table.ScrollContainer>
+      <TextInput label="Page to try link previews with" placeholder="https://example.com" value={checkUrl}
+        onChange={e => setCheckUrl(e.currentTarget.value)}
+        description="Try uses the values above, saved or not, and the route chosen for the service" />
+    </Stack>
+  )
+}
+
+function CheckResult({ result }: { result: ProxyCheck }) {
+  const route = result.route === 'Proxy' ? 'through the proxy' : result.route === 'Direct' ? 'straight' : null
+  return (
+    <Text size="xs" c={result.success ? 'green' : 'red'}>
+      {result.success ? 'Works' : 'Failed'}
+      {route && `, ${route}`}, {Math.round(result.elapsedMs)} ms
+      {result.success ? (result.detail ? `: ${result.detail}` : '') : `: ${result.error ?? 'unknown error'}`}
+    </Text>
   )
 }
 

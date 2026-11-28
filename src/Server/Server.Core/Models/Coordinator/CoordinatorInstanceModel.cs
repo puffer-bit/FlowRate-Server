@@ -36,6 +36,12 @@ public sealed class CoordinatorInstanceModel
     public CoordinatorUploadSettings Uploads { get; private set; }
     public CoordinatorRateLimitSettings RateLimits { get; private set; }
 
+    /// <summary>Links in messages get previews; when off, no page is fetched for one.</summary>
+    public bool AreLinkPreviewsEnabled { get; private set; }
+
+    /// <summary>The proxy of outgoing requests, and which services go through it.</summary>
+    public CoordinatorProxySettings Proxy { get; private set; }
+
     /// <summary>SFU nodes from the orchestrator's global pool available to this coordinator.</summary>
     public IReadOnlyList<int> SfuNodeIds { get; private set; }
 
@@ -47,7 +53,8 @@ public sealed class CoordinatorInstanceModel
         int maxOnlineUsers, int maxUsers,
         MotdSettings motd, AccessListSettings accessList, CoordinatorHeartbeatSettings heartbeat,
         CoordinatorMediaSettings media, CoordinatorUploadSettings uploads, CoordinatorRateLimitSettings rateLimits,
-        IEnumerable<int> sfuNodeIds, string? passwordHash = null, long revision = 0, int maxBots = DefaultMaxBots)
+        IEnumerable<int> sfuNodeIds, string? passwordHash = null, long revision = 0, int maxBots = DefaultMaxBots,
+        bool areLinkPreviewsEnabled = true, CoordinatorProxySettings? proxy = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
 
@@ -67,6 +74,8 @@ public sealed class CoordinatorInstanceModel
         Media = media;
         Uploads = uploads;
         RateLimits = rateLimits;
+        AreLinkPreviewsEnabled = areLinkPreviewsEnabled;
+        Proxy = proxy ?? CoordinatorProxySettings.Disabled;
         SfuNodeIds = sfuNodeIds.ToList();
         ArgumentOutOfRangeException.ThrowIfNegative(revision);
         Revision = revision;
@@ -101,6 +110,10 @@ public sealed class CoordinatorInstanceModel
     public void SetUploads(CoordinatorUploadSettings uploads) => Uploads = uploads;
 
     public void SetRateLimits(CoordinatorRateLimitSettings rateLimits) => RateLimits = rateLimits;
+
+    public void SetLinkPreviews(bool isEnabled) => AreLinkPreviewsEnabled = isEnabled;
+
+    public void SetProxy(CoordinatorProxySettings proxy) => Proxy = proxy ?? throw new ArgumentNullException(nameof(proxy));
 
     public void AssignSfuNodes(IEnumerable<int> sfuNodeIds) => SfuNodeIds = sfuNodeIds.Distinct().ToList();
 

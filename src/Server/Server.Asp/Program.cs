@@ -184,8 +184,11 @@ namespace Server.Asp
             services.AddSingleton<IMediaUploadRepository, MediaUploadRepository>();
             services.AddSingleton<IPushDeviceRepository>(provider =>
                 new PushDeviceRepository(provider.GetRequiredService<IDbContextFactory<ServerDbContext>>()));
-            services.AddSingleton<IPushSender>(provider =>
-                PushSenderFactory.Create(provider.GetRequiredService<IOptions<PushOptions>>().Value));
+            // Every coordinator gets a sender of its own, which goes through its proxy
+            services.AddSingleton(provider => new PushSenderFactory(
+                provider.GetRequiredService<IOptions<PushOptions>>().Value,
+                provider.GetRequiredService<ILogger<PushSenderFactory>>()));
+            services.AddSingleton<IPushSenderFactory>(provider => provider.GetRequiredService<PushSenderFactory>());
             
             services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
             services.AddSingleton<ITwoFactorService, TwoFactorService>();

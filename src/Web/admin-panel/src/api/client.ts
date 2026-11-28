@@ -16,6 +16,11 @@ export type CoordinatorSettings = Schemas['CoordinatorSettingsDto']
 export type UpdateCoordinatorSettings = Schemas['UpdateCoordinatorSettingsDto']
 export type RateLimitSettings = Schemas['RateLimitSettingsDto']
 export type SfuNode = Schemas['SfuNodeDto']
+export type ProxyRoute = NonNullable<Schemas['ProxyRoute']>
+export type ProxyService = NonNullable<Schemas['ProxyService']>
+export type PushTransport = NonNullable<Schemas['PushTransport']>
+export type ProxyCheckRequest = Schemas['ProxyCheckRequestDto']
+export type ProxyCheck = Schemas['ProxyCheckDto']
 export type SfuCredentials = { username: string, password: string }
 export type CreateSfuNode = SfuCredentials & { name: string, host: string, port: number, isSecured: boolean }
 export type SfuNodeStatus = Schemas['SfuNodeStatusDto']
@@ -94,6 +99,10 @@ export const getCoordinatorSettings = (id: string) => get<CoordinatorSettings>(`
 
 export const updateCoordinatorSettings = (id: string, settings: UpdateCoordinatorSettings) =>
   send<CoordinatorSettings>('PUT', `${coordinatorPath(id)}/settings`, settings)
+
+/** Tries one service under the proxy of the form, before it is saved. */
+export const checkProxy = (id: string, check: ProxyCheckRequest) =>
+  send<ProxyCheck>('POST', `${coordinatorPath(id)}/proxy/check`, check)
 
 /** All roles, lowest first. */
 export const getRoles = (id: string) => get<Role[]>(`${coordinatorPath(id)}/roles`)

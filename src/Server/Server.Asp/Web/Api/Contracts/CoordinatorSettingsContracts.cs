@@ -1,4 +1,6 @@
+using Server.Application.Abstractions.Push;
 using Server.Core.Models.Coordinator.Settings;
+using Server.Networking;
 using Shared.Enums;
 using System.ComponentModel.DataAnnotations;
 
@@ -23,7 +25,24 @@ public sealed record CoordinatorSettingsDto(
     UploadSettingsDto Uploads,
     RateLimitSettingsDto RateLimits,
     IReadOnlyList<int> SfuNodeIds,
-    int MaxBots = 0);
+    int MaxBots = 0,
+    bool AreLinkPreviewsEnabled = true,
+    ProxySettingsDto? Proxy = null,
+    PushTransport PushTransport = PushTransport.None);
+
+/// <summary>
+/// The SOCKS5 proxy of a coordinator's outgoing requests and the route of each service. The password is never
+/// returned, only whether there is one.
+/// </summary>
+public sealed record ProxySettingsDto(
+    string? Host,
+    int Port,
+    string? Username,
+    bool HasPassword,
+    bool RemoteDns,
+    ProxyRoute LinkPreviews,
+    ProxyRoute PushFcm,
+    ProxyRoute PushRelay);
 
 /// <summary>Basic credentials; leave both empty to connect without authentication.</summary>
 public class SfuCredentialsDto : IValidatableObject
@@ -129,7 +148,57 @@ public sealed class UpdateCoordinatorSettingsDto
 
     [Required]
     public IReadOnlyList<int> SfuNodeIds { get; init; } = [];
+
+    /// <summary>Links in messages get previews; null keeps the current choice.</summary>
+    public bool? AreLinkPreviewsEnabled { get; init; }
+
+    /// <summary>The proxy of outgoing requests; null keeps the current one.</summary>
+    public UpdateProxySettingsDto? Proxy { get; init; }
 }
+
+/// <summary>
+/// A new proxy and the routes through it. An empty host means no proxy; every service must then go straight.
+/// </summary>
+public class UpdateProxySettingsDto
+{
+    [StringLength(253)] public string? Host { get; init; }
+    public int Port { get; init; }
+
+    /// <summary>Empty to connect without credentials, which drops the password too.</summary>
+    [StringLength(255)] public string? Username { get; init; }
+
+    /// <summary>Sets a new password. Null keeps the current one.</summary>
+    [StringLength(255)] public string? NewPassword { get; init; }
+
+    public bool RemovePassword { get; init; }
+
+    /// <summary>Link previews send the proxy host names to look up; their addresses are then not checked.</summary>
+    public bool RemoteDns { get; init; }
+
+    public ProxyRoute LinkPreviews { get; init; }
+    public ProxyRoute PushFcm { get; init; }
+    public ProxyRoute PushRelay { get; init; }
+}
+
+/// <summary>
+/// Tries one service of a coordinator under a proxy that need not be saved yet. Without a new password the saved
+/// one is used, as long as the username is the saved one.
+/// </summary>
+public sealed class ProxyCheckRequestDto : UpdateProxySettingsDto
+{
+    public ProxyService Service { get; init; }
+
+    /// <summary>The route to try, whatever the service is set to.</summary>
+    public ProxyRoute Route { get; init; }
+
+    /// <summary>For link previews: the page to fetch; https://example.com by default.</summary>
+    [StringLength(2048)] public string? Url { get; init; }
+}
+
+/// <param name="Route">The way the last request went; null when none was sent.</param>
+/// <param name="Detail">What came back, such as the title of the page.</param>
+/// <param name="Error">Why it failed.</param>
+public sealed record ProxyCheckDto(bool Success, HttpRoute? Route, double ElapsedMs, string? Detail, string? Error);
 
 public sealed class MotdSettingsDto
 {

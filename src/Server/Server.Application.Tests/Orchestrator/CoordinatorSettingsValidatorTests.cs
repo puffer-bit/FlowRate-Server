@@ -100,6 +100,60 @@ public class CoordinatorSettingsValidatorTests
             CoordinatorSettingsValidator.Validate(change, Nodes).Keys, strict: true);
     }
 
+    [Fact]
+    public void AProxy_IsAccepted()
+    {
+        var change = Valid() with
+        {
+            Proxy = new ProxyChange
+            {
+                Host = "proxy.local", Port = 1080, Username = "user", NewPassword = "secret",
+                LinkPreviews = ProxyRoute.Fallback, PushRelay = ProxyRoute.Always
+            }
+        };
+
+        Assert.Empty(CoordinatorSettingsValidator.Validate(change, Nodes));
+    }
+
+    [Theory]
+    [InlineData("http://proxy.local", 1080, CoordinatorSettingsFields.ProxyHost)]
+    [InlineData("proxy.local:1080", 1080, CoordinatorSettingsFields.ProxyHost)]
+    [InlineData("proxy.local", 0, CoordinatorSettingsFields.ProxyPort)]
+    [InlineData("proxy.local", 70000, CoordinatorSettingsFields.ProxyPort)]
+    public void AWrongProxyAddress_IsRefusedForItsField(string host, int port, string field)
+    {
+        var change = Valid() with { Proxy = new ProxyChange { Host = host, Port = port } };
+
+        Assert.Equal([field], CoordinatorSettingsValidator.Validate(change, Nodes).Keys);
+    }
+
+    [Fact]
+    public void ARouteWithoutAProxy_IsRefusedForTheService()
+    {
+        var change = Valid() with { Proxy = new ProxyChange { PushFcm = ProxyRoute.Fallback } };
+
+        Assert.Equal([CoordinatorSettingsFields.ProxyPushFcm], CoordinatorSettingsValidator.Validate(change, Nodes).Keys);
+    }
+
+    [Fact]
+    public void AUsername_MayKeepTheSavedPassword()
+    {
+        var change = Valid() with { Proxy = new ProxyChange { Host = "proxy.local", Port = 1080, Username = "user" } };
+        var saved = new CoordinatorProxySettings("proxy.local", 1080, "user", "secret");
+
+        Assert.Empty(CoordinatorSettingsValidator.Validate(change, Nodes, saved));
+        Assert.Equal([CoordinatorSettingsFields.ProxyNewPassword],
+            CoordinatorSettingsValidator.Validate(change, Nodes).Keys);
+    }
+
+    [Fact]
+    public void APasswordWithoutAUsername_IsRefused()
+    {
+        var change = Valid() with { Proxy = new ProxyChange { Host = "proxy.local", Port = 1080, NewPassword = "secret" } };
+
+        Assert.Equal([CoordinatorSettingsFields.ProxyUsername], CoordinatorSettingsValidator.Validate(change, Nodes).Keys);
+    }
+
     private static CoordinatorSettingsChange Valid() => new()
     {
         Name = "coordinator",

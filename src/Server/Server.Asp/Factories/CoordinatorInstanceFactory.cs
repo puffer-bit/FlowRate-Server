@@ -48,6 +48,7 @@ using Server.Application.Coordinator.Handlers.Users.Devices;
 using Server.Core.Models.Moderation;
 using Server.Application.Coordinator.LinkPreviews;
 using Server.Infrastructure.Coordinator.LinkPreviews;
+using Server.Infrastructure.Networking;
 
 
 
@@ -72,22 +73,27 @@ public class CoordinatorInstanceFactory : ICoordinatorInstanceFactory
         var connectionsContext = CreateConnectionsContext();
         var messageSender = CreateMessageSender(logger, connectionsContext);
         var panelEvents = new CoordinatorPanelEvents(coordinatorInstanceModel.Id, _provider.GetRequiredService<IPanelNotifier>());
-        var pushNotifier = ActivatorUtilities.CreateInstance<PushNotifier>(_provider, logger, coordinatorInstanceModel.Id);
+        // Made first: the services below read the settings live from it, such as the proxy on every request
+        var coordinatorInstanceContext =
+            CreateCoordinatorInstanceContext(serverVersion, coordinatorInstanceModel);
+        var pushSender = _provider.GetRequiredService<IPushSenderFactory>()
+            .Create(() => coordinatorInstanceContext.Model.Proxy);
+        var pushNotifier = ActivatorUtilities.CreateInstance<PushNotifier>(_provider, logger, coordinatorInstanceModel.Id,
+            pushSender);
         var readService = ActivatorUtilities.CreateInstance<ChatReadService>(_provider, logger, messageSender);
         var visibility = new SessionVisibility(messageSender);
         // Beside the uploads, not among them: the upload store manages the files of its own directory
         var mediaDirectory = _provider.GetRequiredService<IOptions<StorageOptions>>().Value.MediaDirectory;
         var linkPreviews = ActivatorUtilities.CreateInstance<LinkPreviewService>(_provider, logger,
-            new LinkPreviewFetcher(logger),
+            new LinkPreviewFetcher(logger,
+                () => coordinatorInstanceContext.Model.Proxy.ToRouteOptions(ProxyService.LinkPreviews)),
             new LinkPreviewImageStore(Path.Combine(mediaDirectory, coordinatorInstanceModel.Id + "-link-previews")),
-            coordinatorInstanceModel.Id);
+            coordinatorInstanceModel.Id,
+            new Func<bool>(() => coordinatorInstanceContext.Model.AreLinkPreviewsEnabled));
         var chatCalls = new ChatCallsRelay();
         var coordinatorEventBus = CreateEventBus(logger, messageSender, visibility, panelEvents, pushNotifier,
             readService, linkPreviews, chatCalls);
 
-        var coordinatorInstanceContext =
-            CreateCoordinatorInstanceContext(serverVersion, coordinatorInstanceModel);
-        
         var messageParser = CreateMessageParser(logger);
         var rateLimits = new RequestRateLimits(coordinatorInstanceModel.RateLimits);
         var mediaStorage = new TusDiskMediaStorage(Path.Combine(mediaDirectory, coordinatorInstanceModel.Id));
@@ -146,7 +152,7 @@ public class CoordinatorInstanceFactory : ICoordinatorInstanceFactory
         var messagesHandlers = CreateMessageHandlers(logger, 
             coordinatorInstanceContext, coordinatorInstanceModel.Id, userManager, sessionManager, sessionLayout,
             chatSessionManager, hybridSessionManager, messageSender, heartbeatManager, connectionManager, authenticator,
-            mediaService, readService, roles, visibility, moderation, userSessions).Append(chatViewers)
+            mediaService, readService, roles, visibility, moderation, userSessions, pushSender).Append(chatViewers)
             .Append(new ChatLinkPreviewHandler(chatSessionManager, linkPreviews, messageSender, logger));
         
         var messageRouter = CreateMessageRouter(logger, messagesHandlers, connectionManager, rateLimits,
@@ -270,7 +276,8 @@ public class CoordinatorInstanceFactory : ICoordinatorInstanceFactory
         IMediaService mediaService,
         ChatReadService readService,
         ICoordinatorPermissions permissions,
-        SessionVisibility visibility, ModerationService moderation, UserSessions userSessions)
+        SessionVisibility visibility, ModerationService moderation, UserSessions userSessions,
+        IPushSender pushSender)
     {
         var loginNonces = new LoginNonces(_provider.GetRequiredService<TimeProvider>());
         var timeProvider = _provider.GetRequiredService<TimeProvider>();
@@ -374,7 +381,8 @@ public class CoordinatorInstanceFactory : ICoordinatorInstanceFactory
         yield return new CreateBotHandler(logger, messageSender, userManager, botLoginCodes);
         yield return new BotLoginCodeHandler(logger, messageSender, userManager, userSessions, botLoginCodes);
         yield return new DeleteBotHandler(logger, messageSender, userManager, connectionManager);
-        yield return ActivatorUtilities.CreateInstance<RegisterPushTokenHandler>(_provider, logger, messageSender, coordinatorInstanceId);
+        yield return ActivatorUtilities.CreateInstance<RegisterPushTokenHandler>(_provider, logger, messageSender, coordinatorInstanceId,
+            pushSender);
         yield return ActivatorUtilities.CreateInstance<UnregisterPushTokenHandler>(_provider, logger, messageSender, coordinatorInstanceId);
         yield return new MediaTokenHandler(messageSender, mediaService);
         yield return ActivatorUtilities.CreateInstance<CoordinatorSettingsHandler>(_provider, messageSender, coordinatorInstanceId);
