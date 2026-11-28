@@ -41,6 +41,7 @@ namespace Server.Application.Orchestrator
 
         // Security parameters
         public ConcurrentBag<string> AllowedIPs { get; init; } = new();
+        public bool PanelRequiresTwoFactor { get; set; }
 
         public OrchestratorInstanceContext(IOptions<OrchestratorOptions> options)
         {
@@ -83,6 +84,7 @@ namespace Server.Application.Orchestrator
             FirstLaunchTime = orchestratorInstanceEntity.FirstLaunchTime;
             MaxCoordinators = orchestratorInstanceEntity.MaxCoordinators;
             SfuConnection = orchestratorInstanceEntity.SfuConnection;
+            PanelRequiresTwoFactor = orchestratorInstanceEntity.PanelRequiresTwoFactor;
         }
 
         public OrchestratorInstanceModel AsModel()
@@ -96,7 +98,8 @@ namespace Server.Application.Orchestrator
                 SfuConnection = this.SfuConnection,
                 FirstLaunchTime = this.FirstLaunchTime,
                 CurrentLaunchTime = this.CurrentLaunchTime,
-                IsFirstLaunch = false
+                IsFirstLaunch = false,
+                PanelRequiresTwoFactor = this.PanelRequiresTwoFactor
             };
         }
     }

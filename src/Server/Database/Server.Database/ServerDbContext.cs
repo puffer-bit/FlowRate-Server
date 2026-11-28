@@ -32,6 +32,8 @@ public class ServerDbContext : DbContext
     public DbSet<RoleEntity> Roles { get; set; }
     public DbSet<UserRoleEntity> UserRoles { get; set; }
     public DbSet<SessionPermissionOverrideEntity> SessionPermissionOverrides { get; set; }
+    public DbSet<PanelAccountEntity> PanelAccounts { get; set; }
+    public DbSet<PanelSessionEntity> PanelSessions { get; set; }
 
     public ServerDbContext(DbContextOptions<ServerDbContext> options) : base(options)
     {

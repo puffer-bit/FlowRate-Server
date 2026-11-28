@@ -36,6 +36,8 @@ namespace Server.Application.Orchestrator {
         
         // Security parametrs
         ConcurrentBag<string> AllowedIPs { get; init; }
+        /// <summary>Every control panel administrator logs in with a one-time code as well as the password.</summary>
+        bool PanelRequiresTwoFactor { get; set; }
         
         // DB actions
         void CreateContext();

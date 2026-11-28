@@ -6,6 +6,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createBrowserRouter, RouterProvider } from 'react-router'
 import { App } from './App'
+import { AuthGate } from './components/AuthGate'
 
 // A data router, for useBlocker; App routes on its own below the one catch-all route
 const router = createBrowserRouter([{ path: '*', element: <App /> }], { basename: '/panel' })
@@ -35,7 +36,9 @@ createRoot(document.getElementById('root')!).render(
       },
     }}>
       <QueryClientProvider client={queryClient}>
-        <RouterProvider router={router} />
+        <AuthGate>
+          <RouterProvider router={router} />
+        </AuthGate>
       </QueryClientProvider>
     </MantineProvider>
   </StrictMode>,

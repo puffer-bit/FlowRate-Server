@@ -26,6 +26,9 @@ public sealed record OrchestratorInstanceModel
 
     public bool IsFirstLaunch { get; init; } = true;
 
+    /// <summary>Every control panel administrator logs in with a one-time code as well as the password.</summary>
+    public bool PanelRequiresTwoFactor { get; init; }
+
     public const int DefaultMaxCoordinators = 4;
 }
 

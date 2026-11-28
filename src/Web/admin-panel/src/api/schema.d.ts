@@ -1774,6 +1774,80 @@ export interface components {
             type: string;
             coordinatorId?: null | string;
         };
+        PanelAccountDto: {
+            /** Format: uuid */
+            id: string;
+            username: string;
+            hasTwoFactor: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            lastLoginAt: null | string;
+        };
+        PanelAuthStateDto: {
+            setupRequired: boolean;
+            account: null | components["schemas"]["PanelAccountDto"];
+            requiresTwoFactor: boolean;
+        };
+        PanelChangePasswordDto: {
+            currentPassword: string;
+            newPassword: string;
+        };
+        PanelCodeDto: {
+            code: string;
+        };
+        PanelLoginDto: {
+            username: string;
+            password: string;
+            code?: null | string;
+        };
+        PanelLoginResponseDto: {
+            status: components["schemas"]["PanelLoginStatus"];
+            account: null | components["schemas"]["PanelAccountDto"];
+            twoFactorSetup: null | components["schemas"]["PanelTwoFactorSetupDto"];
+            /** Format: int32 */
+            retryAfterSeconds: null | number;
+        };
+        /** @enum {string} */
+        PanelLoginStatus: "SignedIn" | "Invalid" | "TwoFactorRequired" | "InvalidCode" | "TwoFactorSetupRequired" | "TooManyAttempts";
+        PanelNewAccountDto: {
+            username: string;
+            password: string;
+        };
+        PanelSecurityDto: {
+            requiresTwoFactor: boolean;
+        };
+        PanelSessionDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            lastUsedAt: string;
+            /** Format: date-time */
+            expiresAt: string;
+            address: null | string;
+            userAgent: null | string;
+            isCurrent: boolean;
+        };
+        PanelSetupDto: {
+            code: string;
+            username: string;
+            password: string;
+        };
+        PanelTwoFactorOfferDto: {
+            secret: string;
+            uri: string;
+        };
+        PanelTwoFactorSetupDto: {
+            ticket: string;
+            secret: string;
+            uri: string;
+        };
+        PanelTwoFactorSetupLoginDto: {
+            ticket: string;
+            code: string;
+        };
         PanelOverviewDto: {
             serverVersion: string;
             /** Format: date-time */

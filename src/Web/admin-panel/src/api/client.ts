@@ -34,6 +34,12 @@ export type CoordinatorUser = Schemas['CoordinatorUserDto']
 export type UserSecurity = Schemas['UserSecurityDto']
 export type Passkey = Schemas['PasskeyDto']
 export type TwoFactorOffer = Schemas['TwoFactorOfferDto']
+export type PanelAccount = Schemas['PanelAccountDto']
+export type PanelAuthState = Schemas['PanelAuthStateDto']
+export type PanelLoginResponse = Schemas['PanelLoginResponseDto']
+export type PanelSession = Schemas['PanelSessionDto']
+export type PanelTwoFactorOffer = Schemas['PanelTwoFactorOfferDto']
+export type PanelSecurity = Schemas['PanelSecurityDto']
 
 export class ApiError extends Error {
   readonly status: number
@@ -50,11 +56,28 @@ export class ApiError extends Error {
 /** The REST API of the panel; the server keeps the paths in PanelRoutes. */
 const apiBase = '/api/panel'
 
+let unauthorizedHandler: (() => void) | null = null
+
+/** Called when the session ended under the panel (signed out elsewhere, expired); the login screen takes over. */
+export function onUnauthorized(handler: () => void) {
+  unauthorizedHandler = handler
+  return () => {
+    if (unauthorizedHandler === handler) unauthorizedHandler = null
+  }
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${apiBase}${path}`, {
     ...init,
-    headers: { Accept: 'application/json', ...(init?.body ? { 'Content-Type': 'application/json' } : {}) },
+    headers: {
+      Accept: 'application/json',
+      // Every changing request carries it; a page of another site cannot, so it cannot act in the panel
+      'X-FlowRate-Panel': '1',
+      ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
+    },
   })
+  if (response.status === 401 && !path.startsWith('/auth/'))
+    unauthorizedHandler?.()
   if (!response.ok)
     throw await toApiError(response)
   if (response.status === 204)
@@ -180,8 +203,51 @@ export const revokeUserDevice = (id: string, userId: number, deviceId: string) =
 export const createLoginCode = (id: string, userId: number) =>
   send<LoginCode>('POST', `${userPath(id, userId)}/login-code`)
 
+// The panel's own login and administrators; nothing here depends on a coordinator
+
+export const getAuthState = () => get<PanelAuthState>('/auth/state')
+
+/** Creates the first administrator with the setup code from the server log, and signs it in. */
+export const setUpPanel = (code: string, username: string, password: string) =>
+  send<PanelAccount>('POST', '/auth/setup', { code, username, password })
+
+/** Answers with what comes next: signed in, a code wanted, codes to set up first, or why it failed. */
+export const login = (username: string, password: string, code?: string) =>
+  send<PanelLoginResponse>('POST', '/auth/login', { username, password, code: code || null })
+
+export const completeTwoFactorSetupLogin = (ticket: string, code: string) =>
+  send<PanelLoginResponse>('POST', '/auth/login/two-factor-setup', { ticket, code })
+
+export const logout = () => send<void>('POST', '/auth/logout')
+
+/** Every other browser of the account is signed out. */
+export const changeOwnPassword = (currentPassword: string, newPassword: string) =>
+  send<void>('PUT', '/account/password', { currentPassword, newPassword })
+
+export const offerOwnTwoFactor = () => send<PanelTwoFactorOffer>('POST', '/account/two-factor')
+export const confirmOwnTwoFactor = (code: string) => send<void>('POST', '/account/two-factor/confirm', { code })
+export const disableOwnTwoFactor = (code: string) => send<void>('POST', '/account/two-factor/disable', { code })
+
+export const getOwnSessions = () => get<PanelSession[]>('/account/sessions')
+export const endOwnSession = (sessionId: string) =>
+  send<void>('DELETE', `/account/sessions/${encodeURIComponent(sessionId)}`)
+
+export const getAdministrators = () => get<PanelAccount[]>('/administrators')
+export const addAdministrator = (username: string, password: string) =>
+  send<PanelAccount>('POST', '/administrators', { username, password })
+export const removeAdministrator = (accountId: string) =>
+  send<void>('DELETE', `/administrators/${encodeURIComponent(accountId)}`)
+
+export const getPanelSecurity = () => get<PanelSecurity>('/security')
+/** Requiring codes signs out every administrator who has none; they set them up at the next login. */
+export const setPanelSecurity = (security: PanelSecurity) => send<PanelSecurity>('PUT', '/security', security)
+
 // Everything about one coordinator starts with ['coordinator', id]
 export const queryKeys = {
+  authState: ['auth'] as const,
+  ownSessions: ['auth', 'sessions'] as const,
+  administrators: ['administrators'] as const,
+  panelSecurity: ['panelSecurity'] as const,
   overview: ['overview'] as const,
   coordinator: (id: string) => ['coordinator', id] as const,
   coordinatorSettings: (id: string) => ['coordinator', id, 'settings'] as const,

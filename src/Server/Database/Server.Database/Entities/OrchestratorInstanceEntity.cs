@@ -41,5 +41,7 @@
 
         // Security parametrs
         public bool IsFirstLaunch { get; set; } = true;
+        /// <summary>Every panel administrator logs in with a one-time code as well as the password.</summary>
+        public bool PanelRequiresTwoFactor { get; set; }
     }
 }

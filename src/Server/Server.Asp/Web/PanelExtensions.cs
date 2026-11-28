@@ -1,4 +1,5 @@
 using Server.Asp.Web.Realtime;
+using Server.Asp.Web.Auth;
 using Server.Asp.Web.Realtime.Sse;
 
 namespace Server.Asp.Web;
@@ -19,13 +20,15 @@ public static class PanelExtensions
     /// <summary>The panel's API, its change stream and the single-page app itself.</summary>
     public static WebApplication MapPanel(this WebApplication app)
     {
+        // The app itself is open: it asks for a login before it shows anything
         app.UseStaticFiles();
+        app.UsePanelAuthentication();
         app.MapControllers();
         app.MapPanelSse();
 
         // The panel's own router handles the paths under it
-        app.MapGet("/", () => Results.Redirect(PanelRoutes.App)).ExcludeFromDescription();
-        app.MapFallbackToFile("panel/{**path:nonfile}", "panel/index.html");
+        app.MapGet("/", () => Results.Redirect(PanelRoutes.App)).ExcludeFromDescription().AllowAnonymous();
+        app.MapFallbackToFile("panel/{**path:nonfile}", "panel/index.html").AllowAnonymous();
         return app;
     }
 }
