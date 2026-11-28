@@ -22,7 +22,9 @@ namespace Server.Infrastructure.Coordinator.LinkPreviews;
 /// </remarks>
 public sealed class LinkPreviewFetcher : ILinkPreviewFetcher, IDisposable
 {
-    public const int MaxPageBytes = 512 * 1024;
+    // Pages like those of YouTube put their meta tags after a megabyte of inline scripts; reading stops at the
+    // end of the head, so most pages are read only that far
+    public const int MaxPageBytes = 2 * 1024 * 1024;
     public const int MaxImageBytes = 5 * 1024 * 1024;
     public const int MaxRedirects = 3;
 
@@ -191,7 +193,7 @@ public sealed class LinkPreviewFetcher : ILinkPreviewFetcher, IDisposable
             if (response == null || response.Content.Headers.ContentType?.MediaType is not ("text/html" or "application/xhtml+xml"))
                 return null;
 
-            var bytes = await ReadLimitedAsync(response.Content, MaxPageBytes, truncate: true, timeout.Token);
+            var bytes = await ReadLimitedAsync(response.Content, MaxPageBytes, truncate: true, timeout.Token, untilHeadEnd: true);
             if (bytes == null)
                 return null;
 
@@ -241,7 +243,7 @@ public sealed class LinkPreviewFetcher : ILinkPreviewFetcher, IDisposable
             if (response.Content.Headers.ContentType?.MediaType is not ("text/html" or "application/xhtml+xml"))
                 return Done(false, null, "The address is not of a web page.");
 
-            var bytes = await ReadLimitedAsync(response.Content, MaxPageBytes, truncate: true, timeout.Token);
+            var bytes = await ReadLimitedAsync(response.Content, MaxPageBytes, truncate: true, timeout.Token, untilHeadEnd: true);
             var page = bytes == null
                 ? null
                 : PageMetadata.Parse(PageMetadata.EncodingOf(bytes, response.Content.Headers.ContentType?.CharSet).GetString(bytes));
@@ -343,8 +345,9 @@ public sealed class LinkPreviewFetcher : ILinkPreviewFetcher, IDisposable
     /// <param name="truncate">
     /// Whether the start of a longer body is enough. A page is read only for its head; an image must be whole.
     /// </param>
+    /// <param name="untilHeadEnd">Stop once the head of a page has ended: what a preview needs is all in it.</param>
     private static async Task<byte[]?> ReadLimitedAsync(HttpContent content, int maxBytes, bool truncate,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, bool untilHeadEnd = false)
     {
         if (content.Headers.ContentLength > maxBytes && !truncate)
             return null;
@@ -370,9 +373,27 @@ public sealed class LinkPreviewFetcher : ILinkPreviewFetcher, IDisposable
             if (read == 0)
                 break;
             length += read;
+
+            // The tag may have begun in the bytes read before
+            if (untilHeadEnd && HasHeadEnd(buffer.AsSpan(Math.Max(0, length - read - HeadEnd.Length), Math.Min(length, read + HeadEnd.Length))))
+                break;
         }
 
         return length == 0 ? null : buffer[..length];
+    }
+
+    private static ReadOnlySpan<byte> HeadEnd => "</head"u8;
+
+    private static bool HasHeadEnd(ReadOnlySpan<byte> bytes)
+    {
+        for (var at = bytes.IndexOf("</"u8); at >= 0 && at + HeadEnd.Length <= bytes.Length; )
+        {
+            if (System.Text.Ascii.EqualsIgnoreCase(bytes.Slice(at, HeadEnd.Length), HeadEnd))
+                return true;
+            var next = bytes[(at + 2)..].IndexOf("</"u8);
+            at = next < 0 ? -1 : at + 2 + next;
+        }
+        return false;
     }
 
     private static bool IsLarge(PageMetadata page, FetchedLinkImage image) => page.Card switch

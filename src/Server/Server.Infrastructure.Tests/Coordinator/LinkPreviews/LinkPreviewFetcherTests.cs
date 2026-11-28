@@ -56,6 +56,20 @@ public class LinkPreviewFetcherTests
     }
 
     [Fact]
+    public async Task MetaTagsAfterAMegabyteOfScripts_AreFound()
+    {
+        // As on YouTube: the title and the Open Graph tags come after inline scripts in the head
+        var html = "<html><head><script>" + new string('x', 1_200_000) + "</script>"
+                   + """<meta property="og:title" content="Video"></head><body>""" + new string('y', 3_000_000);
+        var web = new FakeWeb(_ => Html(html));
+        using var fetcher = new LinkPreviewFetcher(NullLogger.Instance, web);
+
+        var preview = await fetcher.FetchAsync(new Uri("https://www.youtube.com/watch?v=x"));
+
+        Assert.Equal("Video", preview?.Title);
+    }
+
+    [Fact]
     public async Task ARedirectToAnotherPort_IsNotFollowed()
     {
         var web = new FakeWeb(request => request.RequestUri!.Port == 443
