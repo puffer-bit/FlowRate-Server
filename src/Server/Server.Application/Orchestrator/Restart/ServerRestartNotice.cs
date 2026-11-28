@@ -123,11 +123,7 @@ public sealed class ServerRestartNotice(IOrchestratorInstance orchestrator, Time
         Due?.Invoke();
     }
 
-    private void Broadcast(Shared.Models.BaseMessage message)
-    {
-        foreach (var coordinator in orchestrator.CoordinatorsPool.Values)
-            coordinator.Broadcast(message);
-    }
+    private void Broadcast(Shared.Models.BaseMessage message) => orchestrator.Broadcast(message);
 
     public void Dispose()
     {

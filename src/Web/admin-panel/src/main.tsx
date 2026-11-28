@@ -4,8 +4,12 @@ import { MantineProvider } from '@mantine/core'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BrowserRouter } from 'react-router'
+import { createBrowserRouter, RouterProvider } from 'react-router'
 import { App } from './App'
+import { AuthGate } from './components/AuthGate'
+
+// A data router, for useBlocker; App routes on its own below the one catch-all route
+const router = createBrowserRouter([{ path: '*', element: <App /> }], { basename: '/panel' })
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -32,9 +36,9 @@ createRoot(document.getElementById('root')!).render(
       },
     }}>
       <QueryClientProvider client={queryClient}>
-        <BrowserRouter basename="/panel">
-          <App />
-        </BrowserRouter>
+        <AuthGate>
+          <RouterProvider router={router} />
+        </AuthGate>
       </QueryClientProvider>
     </MantineProvider>
   </StrictMode>,

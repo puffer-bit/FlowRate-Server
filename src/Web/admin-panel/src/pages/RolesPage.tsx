@@ -9,7 +9,6 @@ import {
   ColorSwatch,
   Group,
   Modal,
-  MultiSelect,
   SimpleGrid,
   Stack,
   Table,
@@ -20,19 +19,9 @@ import {
 } from '@mantine/core'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
-import { isConflict, isNotFound, type CoordinatorUser, type Permission, type Role } from '../api/client'
-import {
-  useCoordinatorUsers,
-  useCreateRole,
-  useDeleteRole,
-  useReorderRoles,
-  useRoles,
-  useSetUserRole,
-  useUpdateRole,
-} from '../api/hooks'
-import { formatDateTime } from '../format'
+import { isConflict, isNotFound, type Permission, type Role } from '../api/client'
+import { useCreateRole, useDeleteRole, useReorderRoles, useRoles, useUpdateRole } from '../api/hooks'
 import { QueryState } from '../components/QueryState'
-import { UserSecurityModal } from '../components/UserSecurityModal'
 
 /** Every single permission, in the order the editor lists them. */
 const permissions: { value: Permission, label: string, hint: string }[] = [
@@ -59,7 +48,6 @@ const fromHex = (hex: string) => (/^#[0-9a-f]{6}$/i.test(hex) ? parseInt(hex.sli
 export function RolesPage() {
   const { id = '' } = useParams()
   const roles = useRoles(id)
-  const users = useCoordinatorUsers(id)
 
   if (isNotFound(roles.error))
     return <Alert color="yellow" title="Coordinator not found">The link is wrong.</Alert>
@@ -72,16 +60,13 @@ export function RolesPage() {
         <Text size="sm" c="dimmed">
           Users have the permissions of all their roles and of @everyone. A role manages only roles and users
           below it; the panel may do anything, so it makes the first administrator.
+          Roles are given to users on the <Anchor component={Link} to={`/coordinators/${encodeURIComponent(id)}/users`}
+            size="sm">Users</Anchor> page.
         </Text>
       </div>
 
       <QueryState query={roles}>
         {data => <RolesTable coordinatorId={id} roles={data} />}
-      </QueryState>
-
-      <Title order={3}>Users</Title>
-      <QueryState query={users}>
-        {userData => roles.data && <UsersTable coordinatorId={id} roles={roles.data} users={userData} />}
       </QueryState>
     </Stack>
   )
@@ -111,8 +96,7 @@ function RolesTable({ coordinatorId, roles }: { coordinatorId: string, roles: Ro
 
   return (
     <Stack>
-      <Group justify="space-between">
-        <Title order={3}>Roles</Title>
+      <Group justify="flex-end">
         <Button size="xs" onClick={() => setEditing('new')} disabled={busy}>New role</Button>
       </Group>
 
@@ -258,78 +242,5 @@ function RoleEditor({ coordinatorId, role, current, onClose }: {
         </Group>
       </Stack>
     </Modal>
-  )
-}
-
-function UsersTable({ coordinatorId, roles, users }: {
-  coordinatorId: string
-  roles: Role[]
-  users: CoordinatorUser[]
-}) {
-  const setUserRole = useSetUserRole(coordinatorId)
-  const [securityOf, setSecurityOf] = useState<CoordinatorUser | null>(null)
-  const assignable = [...roles].reverse().filter(role => !role.isEveryone)
-  const options = assignable.map(role => ({ value: String(role.id), label: role.name }))
-
-  if (users.length === 0)
-    return <Text c="dimmed">No user has connected yet.</Text>
-
-  const change = (user: CoordinatorUser, selected: string[]) => {
-    const next = selected.map(Number)
-    const added = next.find(roleId => !user.roleIds.includes(roleId))
-    const removed = user.roleIds.find(roleId => !next.includes(roleId))
-    if (added !== undefined)
-      setUserRole.mutate({ userId: user.id, roleId: added, has: true })
-    else if (removed !== undefined)
-      setUserRole.mutate({ userId: user.id, roleId: removed, has: false })
-  }
-
-  return (
-    <Stack>
-      {setUserRole.error && <Alert color="red" title="The role was not changed">{setUserRole.error.message}</Alert>}
-      <Table.ScrollContainer minWidth={640}>
-        <Table>
-          <Table.Thead>
-            <Table.Tr>
-              <Table.Th>ID</Table.Th>
-              <Table.Th>Username</Table.Th>
-              <Table.Th>Last connected</Table.Th>
-              <Table.Th>Roles</Table.Th>
-              <Table.Th />
-            </Table.Tr>
-          </Table.Thead>
-          <Table.Tbody>
-            {users.map(user => (
-              <Table.Tr key={user.id}>
-                <Table.Td>{user.id}</Table.Td>
-                <Table.Td>
-                  {user.username}
-                  {user.displayName && <Text span c="dimmed" size="sm"> · {user.displayName}</Text>}
-                  {user.state === 'Banned' && <Badge ml="xs" size="xs" color="red">banned</Badge>}
-                </Table.Td>
-                <Table.Td>{formatDateTime(user.lastConnectionAtUtc)}</Table.Td>
-                <Table.Td miw={260}>
-                  <MultiSelect
-                    data={options}
-                    value={user.roleIds.map(String)}
-                    onChange={selected => change(user, selected)}
-                    disabled={setUserRole.isPending}
-                    placeholder={user.roleIds.length === 0 ? '@everyone only' : undefined}
-                    aria-label={`Roles of ${user.username}`}
-                    size="xs"
-                  />
-                </Table.Td>
-                <Table.Td ta="right">
-                  <Button size="xs" variant="default" onClick={() => setSecurityOf(user)}>Login</Button>
-                </Table.Td>
-              </Table.Tr>
-            ))}
-          </Table.Tbody>
-        </Table>
-      </Table.ScrollContainer>
-      {securityOf && (
-        <UserSecurityModal coordinatorId={coordinatorId} user={securityOf} onClose={() => setSecurityOf(null)} />
-      )}
-    </Stack>
   )
 }

@@ -137,7 +137,7 @@ PASSKEY_DOMAIN=
 | `RTC_LISTEN_IP` | Empty (all interfaces) | Local address the SFU binds for media. Usually leave empty. Only set an address actually assigned to this machine; see the network notes below. Ignored in bridge mode. |
 | `SFU_GRPC_USERNAME` | Empty | Optional username for the local SFU's internal API. Set together with the password; no `:` or surrounding whitespace. |
 | `SFU_GRPC_PASSWORD` | Empty | Optional strong password for that API. Both credentials empty disables authentication; setting only one prevents startup. Existing nodes also need matching credentials in the panel. |
-| `PANEL_LISTEN_IP` | `127.0.0.1` | Local address for the control panel on port `7114`. Keep the default for SSH access, or use a trusted LAN interface address. The panel has no authentication. |
+| `PANEL_LISTEN_IP` | `127.0.0.1` | Local address for the control panel on port `7114`. Keep the default for SSH access, or use a trusted LAN interface address. The panel asks for its own administrator login; keep it private anyway. |
 | `PUSH_SERVICE_ACCOUNT_FILE` | Empty | Filename of a Firebase service account JSON key inside `secrets/`, for example `firebase-adminsdk.json`. Use only the filename, not a host path. |
 | `PUSH_RELAY_URL` | Empty | HTTP(S) URL of a push relay, for example `https://relay.example.com`. Leave the key filename empty when using a relay. Both empty disables push notifications. |
 | `PASSKEY_DOMAIN` | Empty | Domain for passkey login, for example `chat.example.com`, without a scheme or port. Empty disables passkeys. See the setup steps below before enabling it. |
@@ -190,8 +190,8 @@ Docker NAT; the host firewall must allow forwarded traffic to the Docker bridge.
 
 ## Open the control panel and finish setup
 
-The panel has **no authentication** and listens on `127.0.0.1` by default. Keep it private.
-On your own computer, open an SSH tunnel to the server and leave it running:
+The panel listens on `127.0.0.1` by default. Keep it private: its login is a second line of defence, not a
+reason to expose it. On your own computer, open an SSH tunnel to the server and leave it running:
 
 ```sh
 ssh -N -L 7114:127.0.0.1:7114 user@server
@@ -200,6 +200,25 @@ ssh -N -L 7114:127.0.0.1:7114 user@server
 Replace `user@server` with your SSH login and server address. Open **https://localhost:7114/** in a browser.
 The certificate is self-signed on first start, so the browser will show a certificate warning.
 For a server running on your own computer, open that URL directly without a tunnel.
+
+The first time, the panel asks you to create its first administrator. It needs the setup code the server
+writes to its log on every start while no administrator exists:
+
+```sh
+docker compose logs server | grep "setup code"
+```
+
+Panel administrators are separate from coordinator users: no coordinator account or role gives access to the
+panel. Add more administrators under **Administrators**; each manages a password, one-time codes and signed-in
+browsers under the account menu at the top right. **Administrators → Require one-time codes** makes every
+administrator log in with a code from an authenticator app; those without one set it up at their next login.
+
+If nobody can log in any more, remove every panel administrator and use the new setup code from the log:
+
+```sh
+docker compose run --rm --no-deps server reset-panel-accounts --yes
+docker compose restart server
+```
 
 In the panel:
 
@@ -214,7 +233,7 @@ If you change its port, update the firewall and, in bridge mode, the Compose por
 the supplied server health check also expects port `26666`.
 
 To access the panel from a trusted LAN instead of SSH, set `PANEL_LISTEN_IP` to the server's LAN IP and
-run `docker compose up -d`. Never expose this panel to the internet.
+run `docker compose up -d`. Do not expose the panel to the internet.
 
 ## Optional features
 
@@ -257,7 +276,7 @@ Each additional SFU can have its own environment variables and panel credentials
 
 Basic authentication does **not** encrypt credentials. The SFU itself serves plaintext gRPC, so use loopback or a
 trusted private network; for untrusted networks put a TLS-terminating HTTP/2 gRPC proxy in front of the SFU and
-select **Use TLS** in the panel. Keep the panel private too: it has no authentication. SFU credentials are stored
+select **Use TLS** in the panel. Keep the panel private too. SFU credentials are stored
 in the server database and supplied to the SFU as environment variables; protect the data volume, `.env` and
 container configuration accordingly.
 

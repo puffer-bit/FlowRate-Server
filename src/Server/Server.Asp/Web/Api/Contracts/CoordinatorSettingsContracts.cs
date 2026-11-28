@@ -200,6 +200,17 @@ public sealed class ProxyCheckRequestDto : UpdateProxySettingsDto
 /// <param name="Error">Why it failed.</param>
 public sealed record ProxyCheckDto(bool Success, HttpRoute? Route, double ElapsedMs, string? Detail, string? Error);
 
+/// <summary>
+/// The values a new coordinator starts with, for the sections of the settings that have them. Name, address, user
+/// limits, access, proxy and SFU nodes are the choice of each coordinator and have none.
+/// </summary>
+public sealed record CoordinatorSettingsDefaultsDto(
+    HeartbeatSettingsDto Heartbeat,
+    MediaSettingsDto Media,
+    UploadSettingsDto Uploads,
+    RateLimitSettingsDto RateLimits,
+    int MaxBots);
+
 public sealed class MotdSettingsDto
 {
     public bool IsEnabled { get; init; }

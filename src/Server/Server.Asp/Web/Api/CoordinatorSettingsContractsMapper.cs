@@ -23,29 +23,43 @@ public static class CoordinatorSettingsContractsMapper
         model.MaxUsers,
         new MotdSettingsDto { IsEnabled = model.Motd.IsEnabled, Text = model.Motd.Text },
         new AccessListSettingsDto { AllowedIps = model.AccessList.AllowedIps },
-        new HeartbeatSettingsDto
-        {
-            IntervalSeconds = model.Heartbeat.IntervalSeconds, TimeoutSeconds = model.Heartbeat.TimeoutSeconds
-        },
-        new MediaSettingsDto
-        {
-            MaxFileSizeBytes = model.Media.MaxFileSizeBytes, StorageQuotaBytes = model.Media.StorageQuotaBytes,
-            ImageMaxSide = model.Media.ImageMaxSide, ImageQuality = model.Media.ImageQuality,
-            AllowOriginalImages = model.Media.AllowOriginalImages, VideoMaxSide = model.Media.VideoMaxSide,
-            AllowOriginalVideos = model.Media.AllowOriginalVideos
-        },
-        new UploadSettingsDto
-        {
-            MaxUnattachedPerUser = model.Uploads.MaxUnattachedUploadsPerUser,
-            UnattachedLifetimeHours = model.Uploads.UnattachedLifetimeHours,
-            TokenLifetimeMinutes = model.Uploads.TokenLifetimeMinutes
-        },
+        model.Heartbeat.ToDto(),
+        model.Media.ToDto(),
+        model.Uploads.ToDto(),
         model.RateLimits.ToDto(),
         model.SfuNodeIds,
         model.MaxBots,
         model.AreLinkPreviewsEnabled,
         model.Proxy.ToDto(),
         pushTransport);
+
+    /// <summary>The values a new coordinator starts with, for the panel to reset sections of a form to.</summary>
+    public static CoordinatorSettingsDefaultsDto DefaultsDto { get; } = new(
+        CoordinatorHeartbeatSettings.Default.ToDto(),
+        CoordinatorMediaSettings.Default.ToDto(),
+        CoordinatorUploadSettings.Default.ToDto(),
+        CoordinatorRateLimitSettings.Default.ToDto(),
+        CoordinatorInstanceModel.DefaultMaxBots);
+
+    public static HeartbeatSettingsDto ToDto(this CoordinatorHeartbeatSettings heartbeat) => new()
+    {
+        IntervalSeconds = heartbeat.IntervalSeconds, TimeoutSeconds = heartbeat.TimeoutSeconds
+    };
+
+    public static MediaSettingsDto ToDto(this CoordinatorMediaSettings media) => new()
+    {
+        MaxFileSizeBytes = media.MaxFileSizeBytes, StorageQuotaBytes = media.StorageQuotaBytes,
+        ImageMaxSide = media.ImageMaxSide, ImageQuality = media.ImageQuality,
+        AllowOriginalImages = media.AllowOriginalImages, VideoMaxSide = media.VideoMaxSide,
+        AllowOriginalVideos = media.AllowOriginalVideos
+    };
+
+    public static UploadSettingsDto ToDto(this CoordinatorUploadSettings uploads) => new()
+    {
+        MaxUnattachedPerUser = uploads.MaxUnattachedUploadsPerUser,
+        UnattachedLifetimeHours = uploads.UnattachedLifetimeHours,
+        TokenLifetimeMinutes = uploads.TokenLifetimeMinutes
+    };
 
     public static ProxySettingsDto ToDto(this CoordinatorProxySettings proxy) => new(
         proxy.Host, proxy.Port, proxy.Username, !string.IsNullOrEmpty(proxy.Password), proxy.RemoteDns,

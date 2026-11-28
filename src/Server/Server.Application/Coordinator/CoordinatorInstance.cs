@@ -20,8 +20,6 @@ namespace Server.Application.Coordinator;
 
 public partial class CoordinatorInstance : ICoordinatorInstance
 {
-    public Moderation.ModerationService? Moderation { get; }
-    public Authentication.UserSessions? Devices { get; set; }
     public ICoordinatorInstanceContext Context { get; }
     public CoordinatorState State { get; private set; } = CoordinatorState.Offline;
 
@@ -41,6 +39,8 @@ public partial class CoordinatorInstance : ICoordinatorInstance
     private readonly CoordinatorRoles? _roles;
     private readonly IDisposable? _chatViewers;
     private readonly LinkPreviews.LinkPreviewService? _linkPreviews;
+    private readonly Moderation.ModerationService? _moderation;
+    private readonly Authentication.UserSessions? _devices;
 
     public CoordinatorInstance(
         ICoordinatorInstanceContext coordinatorInstanceContext,
@@ -58,11 +58,13 @@ public partial class CoordinatorInstance : ICoordinatorInstance
         CoordinatorSettingsApplier? settingsApplier = null,
         CoordinatorRoles? roles = null,
         IDisposable? chatViewers = null, Moderation.ModerationService? moderation = null,
-        LinkPreviews.LinkPreviewService? linkPreviews = null)
+        LinkPreviews.LinkPreviewService? linkPreviews = null,
+        Authentication.UserSessions? devices = null)
     {
+        _devices = devices;
         _linkPreviews = linkPreviews;
         _chatViewers = chatViewers;
-        Moderation = moderation;
+        _moderation = moderation;
         _roles = roles;
         _settingsApplier = settingsApplier;
         _mediaService = mediaService;
@@ -99,8 +101,8 @@ public partial class CoordinatorInstance : ICoordinatorInstance
             // Requests are checked against the roles, so they are there before the first connection
             if (_roles != null)
                 await _roles.LoadAsync();
-            if (Moderation != null) { await Moderation.ListAsync(); Moderation.Start(); }
-            Devices?.Start();
+            if (_moderation != null) { await _moderation.ListAsync(); _moderation.Start(); }
+            _devices?.Start();
             await _sessionManager.LoadSessionsAsync();
             await _gatewayService.StartAsync(_messageRouter);
             _mediaService?.Start();
@@ -205,8 +207,8 @@ public partial class CoordinatorInstance : ICoordinatorInstance
 
     public void Dispose()
     {
-        Moderation?.Dispose();
-        Devices?.Dispose();
+        _moderation?.Dispose();
+        _devices?.Dispose();
         _chatViewers?.Dispose();
         UnsubscribeFromEvents();
 

@@ -5,6 +5,7 @@ using Server.Application.Abstractions.Persistence;
 using Server.Application.Coordinator.Authentication;
 using Server.Application.Options;
 using Server.Application.Orchestrator;
+using Server.Application.Orchestrator.Control;
 using Server.Asp.Web.Api.Contracts;
 using Server.Infrastructure.Security;
 using Shared.Enums.Auth;
@@ -20,6 +21,7 @@ namespace Server.Asp.Web.Api;
 [Produces("application/json")]
 public class UserDevicesController(
     IOrchestratorInstance orchestrator,
+    ICoordinatorControl control,
     IUserRepository users,
     IUserSessionRepository devices,
     IUserLoginCodeRepository loginCodes,
@@ -33,9 +35,7 @@ public class UserDevicesController(
         if (!await IsUserAsync(id, userId, ct))
             return NotFound();
 
-        var online = orchestrator.GetCoordinator(id)?.Devices is { } live
-            ? (await live.GetAsync(userId, null)).Where(device => device.IsOnline).Select(device => device.Id).ToHashSet()
-            : [];
+        var online = await control.GetOnlineDevicesAsync(id, userId);
         var list = await devices.GetByUserAsync(id, userId, timeProvider.GetUtcNow(), ct);
         return list.Select(device => new UserDeviceDto(device.Id, device.DeviceName, device.DevicePlatform,
                 device.AppVersion, device.CreatedAt, device.LastUsedAt, device.ExpiresAt, device.LastAddress,
@@ -52,10 +52,7 @@ public class UserDevicesController(
         if (!await IsUserAsync(id, userId, ct))
             return NotFound();
 
-        var removed = orchestrator.GetCoordinator(id)?.Devices is { } live
-            ? await live.EndAsync(userId, deviceId)
-            : await devices.DeleteAsync(id, userId, deviceId, ct);
-        return removed ? NoContent() : NotFound();
+        return await control.RemoveDeviceAsync(id, userId, deviceId, ct) ? NoContent() : NotFound();
     }
 
     /// <summary>
@@ -75,7 +72,7 @@ public class UserDevicesController(
         var expiresAt = now + LoginCodes.Lifetime;
         await loginCodes.DeleteByUserAsync(id, userId, ct);
         await loginCodes.AddAsync(id, userId, LoginCodes.Hash(code), now, expiresAt, ct);
-        var coordinator = orchestrator.GetCoordinatorSnapshots().FirstOrDefault(snapshot => snapshot.Id == id);
+        var coordinator = orchestrator.GetCoordinatorSnapshot(id);
         return new LoginCodeDto(code, expiresAt, coordinator?.Port,
             certificate.Certificate.GetCertHashString(System.Security.Cryptography.HashAlgorithmName.SHA256),
             PublicHost(coordinator?.Ip));

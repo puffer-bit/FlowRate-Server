@@ -9,12 +9,14 @@ using Server.Application.Coordinator.Roles;
 using Server.Application.Coordinator.Sessions.Hybrid;
 using Server.Application.Coordinator.Users;
 using Server.Application.Orchestrator;
+using Server.Application.Orchestrator.Control;
 using Server.Application.Orchestrator.Settings;
 using Server.Asp.Web.Api;
 using Server.Core.Models.Coordinator;
 using Server.Core.Models.Moderation;
 using Server.Core.Models.User;
 using Shared.Enums.User;
+using Shared.Models.Requests.Coordinator;
 
 namespace Server.Asp.Tests.Web.Api;
 
@@ -28,7 +30,8 @@ public class BansControllerTests
 
     public BansControllerTests()
     {
-        _controller = new BansController(_orchestrator.Object, _repository.Object, _settings.Object);
+        _controller = new BansController(new CoordinatorControl(_orchestrator.Object, _repository.Object,
+            Mock.Of<IUserSessionRepository>(), TimeProvider.System), _settings.Object);
         _settings.Setup(x => x.GetAsync(_coordinator.Id, default)).ReturnsAsync(_coordinator);
     }
 
@@ -74,7 +77,8 @@ public class BansControllerTests
             users.Object, connections.Object, Mock.Of<IHybridSessionManager>(), Mock.Of<ICoordinatorPermissions>(),
             TimeProvider.System, NullLogger.Instance);
         var running = new Mock<ICoordinatorInstance>();
-        running.Setup(x => x.Moderation).Returns(moderation);
+        running.Setup(x => x.BanAsync(It.IsAny<int>(), It.IsAny<CoordinatorBanRequest>()))
+            .Returns(async (int actor, CoordinatorBanRequest request) => (await moderation.BanAsync(actor, request)).Error);
         _orchestrator.Setup(x => x.GetCoordinator(_coordinator.Id)).Returns(running.Object);
         var expiry = DateTimeOffset.UtcNow.AddDays(1);
         Assert.IsType<NoContentResult>(await _controller.Create(_coordinator.Id,

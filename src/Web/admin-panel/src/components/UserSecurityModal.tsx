@@ -1,6 +1,5 @@
-import { Alert, Badge, Button, Code, Divider, Group, Image, Modal, PasswordInput, PinInput, Stack, Table, Text, TextInput, Title } from '@mantine/core'
-import QRCode from 'qrcode'
-import { useEffect, useState } from 'react'
+import { Alert, Badge, Button, Code, Divider, Group, Modal, PasswordInput, PinInput, Stack, Table, Text, TextInput, Title } from '@mantine/core'
+import { useState } from 'react'
 import type { CoordinatorUser, LoginCode, TwoFactorOffer, UserDevice, UserSecurity } from '../api/client'
 import {
   useAddPasskey,
@@ -15,6 +14,7 @@ import {
   useUserSecurity,
 } from '../api/hooks'
 import { formatDateTime } from '../format'
+import { QrCode } from './QrCode'
 import { QueryState } from './QueryState'
 
 const passwordMinLength = 8
@@ -300,19 +300,6 @@ function loginLink(code: LoginCode) {
   params.set('cert', code.certificateFingerprint)
   params.set('code', code.code)
   return `flowrate://login?${params.toString()}`
-}
-
-function QrCode({ value, alt = 'QR code for the authenticator app' }: { value: string, alt?: string }) {
-  const [src, setSrc] = useState<string>()
-  useEffect(() => {
-    let current = true
-    void QRCode.toDataURL(value, { margin: 1, width: 160 }).then(url => current && setSrc(url))
-    return () => {
-      current = false
-    }
-  }, [value])
-
-  return <Image src={src} w={160} h={160} alt={alt} bg="white" radius="sm" />
 }
 
 function PasskeysSection({ coordinatorId, userId, security }: {

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Alert, Anchor, Badge, Button, Group, NumberInput, Select, Stack, Table, Text, Textarea, TextInput, Title } from '@mantine/core'
-import { Link, useParams } from 'react-router'
+import { Link, useParams, useSearchParams } from 'react-router'
 import { createBan, getBans, revokeBan, type CreateGlobalBan } from '../api/client'
 
 export function BansPage() {
@@ -9,7 +9,9 @@ export function BansPage() {
   const client = useQueryClient()
   const key = ['bans', id]
   const bans = useQuery({ queryKey: key, queryFn: () => getBans(id), refetchInterval: 30_000 })
-  const [userId, setUserId] = useState<string | number>('')
+  // The users page links here with ?user=<id> to ban that user
+  const [searchParams] = useSearchParams()
+  const [userId, setUserId] = useState<string | number>(() => Number(searchParams.get('user')) || '')
   const [kind, setKind] = useState<'Account' | 'Ip'>('Account')
   const [address, setAddress] = useState('')
   const [reason, setReason] = useState('')

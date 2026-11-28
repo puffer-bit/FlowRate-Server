@@ -22,6 +22,10 @@ public class CoordinatorSettingsController(ICoordinatorSettingsService settingsS
 {
     private static readonly Uri DefaultCheckUrl = new("https://example.com/");
 
+    /// <summary>The values a new coordinator starts with; the panel resets sections of its form to them.</summary>
+    [HttpGet("coordinator-settings/defaults")]
+    public ActionResult<CoordinatorSettingsDefaultsDto> GetDefaults() => CoordinatorSettingsContractsMapper.DefaultsDto;
+
     [HttpGet("coordinators/{id}/settings")]
     public async Task<ActionResult<CoordinatorSettingsDto>> GetSettings(string id, CancellationToken ct)
     {

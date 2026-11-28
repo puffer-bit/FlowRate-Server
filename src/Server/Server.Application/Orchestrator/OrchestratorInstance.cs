@@ -20,16 +20,10 @@ namespace Server.Application.Orchestrator
 {
     public class OrchestratorInstance : IOrchestratorInstance
     {
-        public required IOrchestratorInstanceContext Context { get; init; }
-        public required ConcurrentDictionary<string, ICoordinatorInstance> CoordinatorsPool { get; init; } = new();
-        public bool IsGatewayReady { get; set; }
-        public bool IsReady { get; set; }
-        public bool IsStarted { get; set; }
-        public bool IsHardwareAccelerated { get; set; }
-        public bool IsRemoteConnectionsAvailable { get; set; }
-        public bool IsRemoteConnectionsRestricted { get; set; }
-        public bool IsTestSessionsAllowed { get; set; }
-        public ServerState State { get; set; }
+        public IOrchestratorInstanceContext Context { get; }
+        public ServerState State { get; private set; }
+        /// <summary>The running coordinators by id.</summary>
+        public IReadOnlyDictionary<string, ICoordinatorInstance> Coordinators => _coordinators;
 
         private readonly ILogger _logger;
         
@@ -41,10 +35,10 @@ namespace Server.Application.Orchestrator
         // Settings changes are applied one at a time, so a restart never overlaps the next change
         private readonly SemaphoreSlim _settingsChangeLock = new(1, 1);
         private readonly SemaphoreSlim _creationLock = new(1, 1);
+        private readonly ConcurrentDictionary<string, ICoordinatorInstance> _coordinators = new();
         private readonly ConcurrentDictionary<string, CoordinatorSnapshot> _failedCoordinators = new();
         private readonly IListenEndpointProbe _endpointProbe;
         private readonly ISfuNodeStore _sfuNodeStore;
-        public event EventHandler<ServerStateChangedEventArgs>? StateChanged;
         public event Action<string>? CoordinatorChanged;
         
         public OrchestratorInstance(IOrchestratorInstanceContext orchestratorInstanceContext,
@@ -124,7 +118,7 @@ namespace Server.Application.Orchestrator
             await _settingsChangeLock.WaitAsync(ct);
             _settingsChangeLock.Release();
 
-            foreach (var coordinatorId in CoordinatorsPool.Keys)
+            foreach (var coordinatorId in _coordinators.Keys)
             {
                 await DetachCoordinatorInstanceAsync(coordinatorId, notice);
             }
@@ -133,70 +127,15 @@ namespace Server.Application.Orchestrator
             _logger.LogInformation("Orchestrator closed.");
         }
 
-        public Task RestartAsync(CancellationToken ct = default)
-        {
-            throw new NotImplementedException();
-        }
-
-        public Task EnterMaintenanceModeAsync()
-        {
-            throw new NotImplementedException();
-        }
-
-        public Task CheckDatabaseStateAsync()
-        {
-            throw new NotImplementedException();
-        }
-
-        public Task MigrateToNewDatabaseAsync(string targetConnectionString)
-        {
-            throw new NotImplementedException();
-        }
-
-        public Task BackupDatabaseAsync(string backupPath)
-        {
-            throw new NotImplementedException();
-        }
-
-        public Task RestoreDatabaseBackupAsync(string backupFilePath)
-        {
-            throw new NotImplementedException();
-        }
-
-        public Task BackupMediaAsync(string targetPath)
-        {
-            throw new NotImplementedException();
-        }
-
-        public Task RestoreMediaBackupAsync(string sourcePath)
-        {
-            throw new NotImplementedException();
-        }
-
-        public Task CollectRegionDataAsync()
-        {
-            throw new NotImplementedException();
-        }
-
-        public Task CollectHostSystemDataAsync()
-        {
-            throw new NotImplementedException();
-        }
-
-        public void SetLaunchTime(DateTimeOffset utcTime)
-        {
-            throw new NotImplementedException();
-        }
-
         public ICoordinatorInstance? GetCoordinator(string coordinatorId)
         {
-            CoordinatorsPool.TryGetValue(coordinatorId, out var coordinatorInstance);
+            _coordinators.TryGetValue(coordinatorId, out var coordinatorInstance);
             return coordinatorInstance;
         }
 
         public IReadOnlyList<CoordinatorSnapshot> GetCoordinatorSnapshots() =>
             _failedCoordinators.Values
-                .Concat(CoordinatorsPool.Values.Select(coordinator => coordinator.GetSnapshot()))
+                .Concat(_coordinators.Values.Select(coordinator => coordinator.GetSnapshot()))
                 .GroupBy(snapshot => snapshot.Id).Select(group => group.Last())
                 .OrderBy(snapshot => snapshot.Name)
                 .ToList();
@@ -260,7 +199,7 @@ namespace Server.Application.Orchestrator
                     && (existing.Equals(IPAddress.Any) || address.Equals(IPAddress.Any)));
         }
 
-        public async Task AttachCoordinatorInstance(CoordinatorInstanceModel coordinatorInstanceModel)
+        private async Task AttachCoordinatorInstance(CoordinatorInstanceModel coordinatorInstanceModel)
         {
             ICoordinatorInstance? coordinatorInstance = null;
             var attached = false;
@@ -268,7 +207,7 @@ namespace Server.Application.Orchestrator
             {
                 coordinatorInstance = _coordinatorInstanceFactory.CreateCoordinatorInstance(
                     Context.ServerVersion, coordinatorInstanceModel);
-                if (!CoordinatorsPool.TryAdd(coordinatorInstanceModel.Id, coordinatorInstance))
+                if (!_coordinators.TryAdd(coordinatorInstanceModel.Id, coordinatorInstance))
                 {
                     coordinatorInstance.Dispose();
                     return;
@@ -281,7 +220,7 @@ namespace Server.Application.Orchestrator
             catch
             {
                 if (attached)
-                    CoordinatorsPool.TryRemove(coordinatorInstanceModel.Id, out _);
+                    _coordinators.TryRemove(coordinatorInstanceModel.Id, out _);
                 _failedCoordinators[coordinatorInstanceModel.Id] = new CoordinatorSnapshot(
                     coordinatorInstanceModel.Id, coordinatorInstanceModel.Name, coordinatorInstanceModel.Ip,
                     coordinatorInstanceModel.Port, CoordinatorState.Failed, coordinatorInstanceModel.CurrentLaunchTime,
@@ -295,10 +234,10 @@ namespace Server.Application.Orchestrator
             }
         }
 
-        public async Task DetachCoordinatorInstanceAsync(string coordinatorInstanceId,
+        private async Task DetachCoordinatorInstanceAsync(string coordinatorInstanceId,
             Shared.Models.Notifications.Heartbeat.ServerRestartNotification? notice = null)
         {
-            if (!CoordinatorsPool.TryRemove(coordinatorInstanceId, out var coordinatorInstance))
+            if (!_coordinators.TryRemove(coordinatorInstanceId, out var coordinatorInstance))
                 return;
 
             try
@@ -316,71 +255,12 @@ namespace Server.Application.Orchestrator
             }
         }
 
-        public async Task DisableCoordinatorInstanceAsync(string coordinatorInstanceId)
+        public void Broadcast(Shared.Models.BaseMessage message)
         {
-            throw new NotImplementedException();
+            foreach (var coordinator in _coordinators.Values)
+                coordinator.Broadcast(message);
         }
 
-        public async Task EnableCoordinatorInstanceAsync(string coordinatorInstanceId)
-        {
-            throw new NotImplementedException();
-        }
-
-        public async Task CommitCoordinatorDataAsync()
-        {
-            throw new NotImplementedException();
-        }
-
-        public async Task RemoveCoordinatorInstanceAsync(string coordinatorInstanceId)
-        {
-            throw new NotImplementedException();
-        }
-
-        public async Task RestoreCoordinatorInstanceAsync(string coordinatorInstanceId)
-        {
-            throw new NotImplementedException();
-        }
-
-        public async Task PurgeCoordinatorInstanceAsync(string coordinatorInstanceId)
-        {
-            throw new NotImplementedException();
-        }
-
-        public void EnableRemoteConnections()
-        {
-            throw new NotImplementedException();
-        }
-
-        public void RestrictRemoteConnections(bool applyToActiveConnections)
-        {
-            throw new NotImplementedException();
-        }
-
-        public void DisableRemoteConnections()
-        {
-            throw new NotImplementedException();
-        }
-
-        public async Task AddAllowedIpAsync(string ip)
-        {
-            throw new NotImplementedException();
-        }
-
-        public async Task ProcessExternalAction()
-        {
-            throw new NotImplementedException();
-        }
-        
-        private void MigrateDb()
-        {
-            
-        }
-        
-        public void CreatePfxCert()
-        {
-
-        }
-        
         private async Task<(int Started, int Failed)> StartCoordinatorsAsync(CancellationToken ct)
         {
             _logger.LogTrace("Fetching coordinators from database...");

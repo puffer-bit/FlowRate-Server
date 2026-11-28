@@ -135,6 +135,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/panel/coordinator-settings/defaults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CoordinatorSettingsDefaultsDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/panel/coordinators/{id}/settings": {
         parameters: {
             query?: never;
@@ -1575,6 +1610,14 @@ export interface components {
             sessions: components["schemas"]["HybridSessionDto"][];
             users: components["schemas"]["ConnectedUserDto"][];
         };
+        CoordinatorSettingsDefaultsDto: {
+            heartbeat: components["schemas"]["HeartbeatSettingsDto"];
+            media: components["schemas"]["MediaSettingsDto"];
+            uploads: components["schemas"]["UploadSettingsDto"];
+            rateLimits: components["schemas"]["RateLimitSettingsDto"];
+            /** Format: int32 */
+            maxBots: number;
+        };
         CoordinatorSettingsDto: {
             id: string;
             /** Format: int64 */
@@ -1629,7 +1672,18 @@ export interface components {
             id: number;
             username: string;
             displayName: null | string;
+            prefix: null | string;
             state: components["schemas"]["UserState"];
+            kind: components["schemas"]["UserKind"];
+            status: components["schemas"]["UserStatus"];
+            platform: null | string;
+            /** Format: int32 */
+            ownerUserId: null | number;
+            ip: null | string;
+            regionName: null | string;
+            regionCode: null | string;
+            /** Format: date-time */
+            firstConnectionAtUtc: string;
             /** Format: date-time */
             lastConnectionAtUtc: string;
             roleIds: number[];
@@ -1719,6 +1773,80 @@ export interface components {
         PanelEvent: {
             type: string;
             coordinatorId?: null | string;
+        };
+        PanelAccountDto: {
+            /** Format: uuid */
+            id: string;
+            username: string;
+            hasTwoFactor: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            lastLoginAt: null | string;
+        };
+        PanelAuthStateDto: {
+            setupRequired: boolean;
+            account: null | components["schemas"]["PanelAccountDto"];
+            requiresTwoFactor: boolean;
+        };
+        PanelChangePasswordDto: {
+            currentPassword: string;
+            newPassword: string;
+        };
+        PanelCodeDto: {
+            code: string;
+        };
+        PanelLoginDto: {
+            username: string;
+            password: string;
+            code?: null | string;
+        };
+        PanelLoginResponseDto: {
+            status: components["schemas"]["PanelLoginStatus"];
+            account: null | components["schemas"]["PanelAccountDto"];
+            twoFactorSetup: null | components["schemas"]["PanelTwoFactorSetupDto"];
+            /** Format: int32 */
+            retryAfterSeconds: null | number;
+        };
+        /** @enum {string} */
+        PanelLoginStatus: "SignedIn" | "Invalid" | "TwoFactorRequired" | "InvalidCode" | "TwoFactorSetupRequired" | "TooManyAttempts";
+        PanelNewAccountDto: {
+            username: string;
+            password: string;
+        };
+        PanelSecurityDto: {
+            requiresTwoFactor: boolean;
+        };
+        PanelSessionDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            lastUsedAt: string;
+            /** Format: date-time */
+            expiresAt: string;
+            address: null | string;
+            userAgent: null | string;
+            isCurrent: boolean;
+        };
+        PanelSetupDto: {
+            code: string;
+            username: string;
+            password: string;
+        };
+        PanelTwoFactorOfferDto: {
+            secret: string;
+            uri: string;
+        };
+        PanelTwoFactorSetupDto: {
+            ticket: string;
+            secret: string;
+            uri: string;
+        };
+        PanelTwoFactorSetupLoginDto: {
+            ticket: string;
+            code: string;
         };
         PanelOverviewDto: {
             serverVersion: string;

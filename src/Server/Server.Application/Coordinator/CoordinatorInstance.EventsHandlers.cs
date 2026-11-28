@@ -106,12 +106,12 @@ public partial class CoordinatorInstance
 
     private async Task KeepDeviceAliveAsync(Guid deviceId)
     {
-        if (Devices == null)
+        if (_devices == null)
             return;
 
         try
         {
-            await Devices.KeepAliveAsync([deviceId]);
+            await _devices.KeepAliveAsync([deviceId]);
         }
         catch (Exception ex)
         {

@@ -23,6 +23,7 @@ using Server.Application.Options;
 using Server.Asp.Configuration;
 using Server.Asp.Diagnostics;
 using Server.Asp.Web;
+using Server.Asp.Web.Auth;
 using Server.Infrastructure.Options;
 using Server.Infrastructure.Security;
 using Server.Application.Abstractions.Persistence;
@@ -42,6 +43,8 @@ namespace Server.Asp
         {
             if (args.FirstOrDefault() == "import-sqlite")
                 return await Commands.ImportSqliteCommand.RunAsync(args[1..]);
+            if (args.FirstOrDefault() == "reset-panel-accounts")
+                return await Commands.ResetPanelAccountsCommand.RunAsync(args[1..]);
 
             try
             {
@@ -108,6 +111,7 @@ namespace Server.Asp
             services.AddProblemDetails();
             services.AddOpenApi();
             services.AddPanel();
+            services.AddPanelAuthentication();
 
             // Only what is needed before the database is read; everything else lives in the database
             services.AddValidatedOptions<StorageOptions>(StorageOptions.SectionName);
@@ -157,6 +161,7 @@ namespace Server.Asp
             services.AddSingleton<ISfuNodeRegistry, SfuNodeRegistry>();
             services.AddSingleton<IOrchestratorInstanceContext, OrchestratorInstanceContext>();
             services.AddSingleton<IOrchestratorInstance, OrchestratorInstance>();
+            services.AddSingleton<Server.Application.Orchestrator.Control.ICoordinatorControl, Server.Application.Orchestrator.Control.CoordinatorControl>();
             services.AddSingleton<Server.Application.Orchestrator.Restart.IServerRestartNotice, Server.Application.Orchestrator.Restart.ServerRestartNotice>();
             services.AddSingleton<ConfigurationSeeder>();
             services.AddSingleton<ICoordinatorSettingsStore, CoordinatorSettingsStore>();
@@ -197,6 +202,8 @@ namespace Server.Asp
             services.AddSingleton<IUserPasskeyRepository, UserPasskeyRepository>();
             services.AddSingleton<IUserSessionRepository, UserSessionRepository>();
             services.AddSingleton<IUserLoginCodeRepository, UserLoginCodeRepository>();
+            services.AddSingleton<IPanelAccountRepository, PanelAccountRepository>();
+            services.AddSingleton<IPanelSessionRepository, PanelSessionRepository>();
         }
 
         private static void ConfigureMiddleware(WebApplication app)
@@ -204,7 +211,7 @@ namespace Server.Asp
             if (app.Environment.IsDevelopment())
             {
                 // The schema the panel frontend generates its API types from
-                app.MapOpenApi();
+                app.MapOpenApi().AllowAnonymous();
             }
             else
             {
