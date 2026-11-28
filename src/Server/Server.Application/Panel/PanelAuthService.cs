@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
 using Server.Application.Abstractions.Persistence;
 using Server.Application.Abstractions.Security;
+using Server.Application.Logging;
 using Server.Application.Orchestrator;
 using Server.Core.Models.Panel;
 
@@ -75,7 +76,8 @@ public sealed partial class PanelAuthService(
 
             setup.Clear();
             throttle.Reset(addressKey);
-            logger.LogInformation("Control panel set up: first administrator {Username} created.", created.Value!.Username);
+            logger.LogInformation("Control panel set up: first administrator {Username} created.",
+                LogSafe.Value(created.Value!.Username));
             return PanelResult<PanelSignIn>.Ok(await StartSessionAsync(created.Value, address, userAgent, ct));
         }
         finally
@@ -262,8 +264,8 @@ public sealed partial class PanelAuthService(
     {
         var created = await CreateAsync(username, password, ct);
         if (created.Succeeded)
-            logger.LogInformation("Panel administrator {Username} added by {Actor}.", created.Value!.Username,
-                actor.Account.Username);
+            logger.LogInformation("Panel administrator {Username} added by {Actor}.", LogSafe.Value(created.Value!.Username),
+                LogSafe.Value(actor.Account.Username));
         return created;
     }
 
