@@ -13,6 +13,7 @@ import {
   getCoordinatorUsers,
   getRoles,
   getCoordinatorSettings,
+  getCoordinatorSettingsDefaults,
   getOverview,
   getSfuNodes,
   getPasskeyOptions,
@@ -58,6 +59,10 @@ export const useCoordinator = (id: string) =>
 
 export const useCoordinatorSettings = (id: string) =>
   useQuery({ queryKey: queryKeys.coordinatorSettings(id), queryFn: () => getCoordinatorSettings(id) })
+
+// Fixed in the server build, so fetched once
+export const useCoordinatorSettingsDefaults = () =>
+  useQuery({ queryKey: queryKeys.coordinatorSettingsDefaults, queryFn: getCoordinatorSettingsDefaults, staleTime: Infinity })
 
 // Connection changes are signalled; the round trip changes on every ping, so it is polled
 const sfuNodesPollMs = 5_000
@@ -190,7 +195,8 @@ function staleQueries(event: PanelEvent): QueryKey[] | 'all' {
       return 'all'
     case 'coordinatorChanged':
       // The totals and the row of the coordinator on the overview change with it
-      return id ? [queryKeys.overview, queryKeys.coordinator(id)] : [queryKeys.overview]
+      // and so do the statuses on the users page
+      return id ? [queryKeys.overview, queryKeys.coordinator(id), queryKeys.coordinatorUsers(id)] : [queryKeys.overview]
     case 'coordinatorSettingsChanged':
       // A form being edited keeps its values and tells that the settings changed elsewhere
       return id ? [queryKeys.coordinatorSettings(id)] : []

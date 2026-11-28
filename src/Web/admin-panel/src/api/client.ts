@@ -14,6 +14,7 @@ export type ConnectedUser = Schemas['ConnectedUserDto']
 export type CoordinatorState = Schemas['CoordinatorState']
 export type CoordinatorSettings = Schemas['CoordinatorSettingsDto']
 export type UpdateCoordinatorSettings = Schemas['UpdateCoordinatorSettingsDto']
+export type CoordinatorSettingsDefaults = Schemas['CoordinatorSettingsDefaultsDto']
 export type RateLimitSettings = Schemas['RateLimitSettingsDto']
 export type SfuNode = Schemas['SfuNodeDto']
 export type ProxyRoute = NonNullable<Schemas['ProxyRoute']>
@@ -96,6 +97,9 @@ export const updateSfuCredentials = (id: number, credentials: SfuCredentials) =>
 export const getCoordinator = (id: string) => get<CoordinatorDetails>(coordinatorPath(id))
 
 export const getCoordinatorSettings = (id: string) => get<CoordinatorSettings>(`${coordinatorPath(id)}/settings`)
+
+/** What a new coordinator starts with; sections of the settings form reset to it. */
+export const getCoordinatorSettingsDefaults = () => get<CoordinatorSettingsDefaults>('/coordinator-settings/defaults')
 
 export const updateCoordinatorSettings = (id: string, settings: UpdateCoordinatorSettings) =>
   send<CoordinatorSettings>('PUT', `${coordinatorPath(id)}/settings`, settings)
@@ -182,6 +186,7 @@ export const queryKeys = {
   coordinator: (id: string) => ['coordinator', id] as const,
   coordinatorSettings: (id: string) => ['coordinator', id, 'settings'] as const,
   sfuNodes: ['sfuNodes'] as const,
+  coordinatorSettingsDefaults: ['coordinatorSettingsDefaults'] as const,
   roles: (id: string) => ['coordinator', id, 'roles'] as const,
   coordinatorUsers: (id: string) => ['coordinator', id, 'users'] as const,
   userSecurity: (id: string, userId: number) => ['coordinator', id, 'users', userId, 'security'] as const,

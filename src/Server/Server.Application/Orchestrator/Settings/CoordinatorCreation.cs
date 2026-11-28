@@ -12,7 +12,8 @@ public sealed record CreateCoordinator(string Name, string Ip, int Port, IReadOn
     {
         Name = Name.Trim(), Ip = Ip.Trim(), Port = Port,
         MaxOnlineUsers = MaxOnlineUsers, MaxUsers = MaxUsers,
-        HeartbeatIntervalSeconds = 5, HeartbeatTimeoutSeconds = 40,
+        HeartbeatIntervalSeconds = CoordinatorHeartbeatSettings.Default.IntervalSeconds,
+        HeartbeatTimeoutSeconds = CoordinatorHeartbeatSettings.Default.TimeoutSeconds,
         MaxFileSizeBytes = CoordinatorMediaSettings.Default.MaxFileSizeBytes,
         StorageQuotaBytes = CoordinatorMediaSettings.Default.StorageQuotaBytes,
         ImageMaxSide = CoordinatorMediaSettings.Default.ImageMaxSide,
