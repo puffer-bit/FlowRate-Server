@@ -58,12 +58,7 @@ public class PanelController(IOrchestratorInstance orchestrator) : ControllerBas
     [HttpGet("coordinators/{id}")]
     public ActionResult<CoordinatorDetailsDto> GetCoordinator(string id)
     {
-        var coordinator = orchestrator.GetCoordinator(id);
-        var snapshot = coordinator?.GetSnapshot()
-            ?? orchestrator.GetCoordinatorSnapshots().FirstOrDefault(item => item.Id == id);
-        if (snapshot == null)
-            return NotFound();
-
-        return snapshot.ToDetailsDto();
+        var snapshot = orchestrator.GetCoordinatorSnapshot(id);
+        return snapshot == null ? NotFound() : snapshot.ToDetailsDto();
     }
 }

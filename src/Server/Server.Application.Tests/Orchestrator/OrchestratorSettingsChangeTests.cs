@@ -56,11 +56,7 @@ public class OrchestratorSettingsChangeTests
             new Mock<ISfuNodeStore>().Object, _store, NullLoggerFactory.Instance);
 
         _orchestrator = new OrchestratorInstance(context.Object, NullLoggerFactory.Instance, _factory.Object,
-            new Mock<IOrchestratorInstanceRepository>().Object, _store, seeder, new Mock<ISfuNodeRegistry>().Object, _probe.Object, nodes.Object)
-        {
-            Context = context.Object,
-            CoordinatorsPool = new()
-        };
+            new Mock<IOrchestratorInstanceRepository>().Object, _store, seeder, new Mock<ISfuNodeRegistry>().Object, _probe.Object, nodes.Object);
     }
 
     [Fact]
@@ -169,7 +165,7 @@ public class OrchestratorSettingsChangeTests
         await _orchestrator.StartAsync();
 
         Assert.Equal(4, changed.Count);
-        Assert.Single(_orchestrator.CoordinatorsPool);
+        Assert.Single(_orchestrator.Coordinators);
     }
 
     [Fact]
@@ -186,7 +182,7 @@ public class OrchestratorSettingsChangeTests
         Assert.Equal((64, 256), (saved.MaxOnlineUsers, saved.MaxUsers));
         Assert.Equal((5, 40), (saved.Heartbeat.IntervalSeconds, saved.Heartbeat.TimeoutSeconds));
         Assert.Equal([1], saved.SfuNodeIds);
-        Assert.Equal(2, _orchestrator.CoordinatorsPool.Count);
+        Assert.Equal(2, _orchestrator.Coordinators.Count);
         _created[0].Verify(c => c.CloseAsync(), Times.Never);
         _created[1].Verify(c => c.StartAsync(), Times.Once);
     }

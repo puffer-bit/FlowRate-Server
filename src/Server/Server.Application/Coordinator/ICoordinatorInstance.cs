@@ -8,9 +8,6 @@ namespace Server.Application.Coordinator;
 
 public interface ICoordinatorInstance : IDisposable
 {
-    Moderation.ModerationService? Moderation => null;
-    /// <summary>The devices of the users' accounts, to remove one and disconnect it from the control panel.</summary>
-    Authentication.UserSessions? Devices => null;
     ICoordinatorInstanceContext Context { get; }
     CoordinatorState State { get; }
     TimeSpan UpTime => Context.UpTime;
@@ -33,4 +30,16 @@ public interface ICoordinatorInstance : IDisposable
     void ApplySettings(CoordinatorInstanceModel model);
 
     CoordinatorSnapshot GetSnapshot();
+
+    // For the control panel, through Orchestrator.Control.ICoordinatorControl
+
+    /// <summary>The active bans.</summary>
+    Task<List<Shared.Models.DataTransferObjects.BanDTO>> ListBansAsync();
+    /// <summary>Bans the user or address and disconnects whoever it covers.</summary>
+    Task<Shared.Enums.ErrorCode?> BanAsync(int actorId, Shared.Models.Requests.Coordinator.CoordinatorBanRequest request);
+    Task<Shared.Enums.ErrorCode?> RevokeBanAsync(int actorId, Guid banId);
+    /// <summary>The devices of the user that are connected now.</summary>
+    Task<IReadOnlySet<Guid>> GetOnlineDevicesAsync(int userId);
+    /// <summary>Removes a device of the user; a connected one is disconnected. False when there is no such device.</summary>
+    Task<bool> EndDeviceAsync(int userId, Guid deviceId);
 }

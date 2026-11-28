@@ -157,6 +157,7 @@ namespace Server.Asp
             services.AddSingleton<ISfuNodeRegistry, SfuNodeRegistry>();
             services.AddSingleton<IOrchestratorInstanceContext, OrchestratorInstanceContext>();
             services.AddSingleton<IOrchestratorInstance, OrchestratorInstance>();
+            services.AddSingleton<Server.Application.Orchestrator.Control.ICoordinatorControl, Server.Application.Orchestrator.Control.CoordinatorControl>();
             services.AddSingleton<Server.Application.Orchestrator.Restart.IServerRestartNotice, Server.Application.Orchestrator.Restart.ServerRestartNotice>();
             services.AddSingleton<ConfigurationSeeder>();
             services.AddSingleton<ICoordinatorSettingsStore, CoordinatorSettingsStore>();

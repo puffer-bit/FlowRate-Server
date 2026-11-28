@@ -19,11 +19,8 @@ public sealed class ServerRestartNoticeTests
 
     public ServerRestartNoticeTests()
     {
-        var coordinator = new Mock<ICoordinatorInstance>();
-        coordinator.Setup(c => c.Broadcast(It.IsAny<BaseMessage>())).Callback<BaseMessage>(_sent.Add);
         var orchestrator = new Mock<IOrchestratorInstance>();
-        orchestrator.SetupGet(o => o.CoordinatorsPool)
-            .Returns(new ConcurrentDictionary<string, ICoordinatorInstance> { ["c"] = coordinator.Object });
+        orchestrator.Setup(o => o.Broadcast(It.IsAny<BaseMessage>())).Callback<BaseMessage>(_sent.Add);
         _notice = new ServerRestartNotice(orchestrator.Object, _time);
     }
 

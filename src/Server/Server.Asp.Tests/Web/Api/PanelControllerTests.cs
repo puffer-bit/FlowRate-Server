@@ -62,10 +62,8 @@ public class PanelControllerTests
     [Fact]
     public void Coordinator_Known_ReturnsSessionsPeersAndUsers()
     {
-        var coordinator = new Mock<ICoordinatorInstance>();
-        coordinator.Setup(c => c.GetSnapshot()).Returns(
-            Snapshot("a", sessions: [Session(1, capacity: 8, peers: [Peer(5)]), Session(2)], users: [User(5)]));
-        _orchestrator.Setup(o => o.GetCoordinator("a")).Returns(coordinator.Object);
+        _orchestrator.Setup(o => o.GetCoordinatorSnapshots()).Returns([
+            Snapshot("a", sessions: [Session(1, capacity: 8, peers: [Peer(5)]), Session(2)], users: [User(5)])]);
 
         var details = _controller.GetCoordinator("a").Value!;
 
