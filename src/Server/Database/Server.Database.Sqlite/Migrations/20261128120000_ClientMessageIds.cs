@@ -34,11 +34,10 @@ namespace Server.Database.Sqlite.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.DropIndex(
-                name: "IX_ChatMessages_ChatId_SenderUserId_ClientMessageId",
-                table: "ChatMessages");
-
-            migrationBuilder.DropColumn(name: "ClientMessageId", table: "ChatMessages");
+            // Plain SQL: with no target model EF can neither rebuild the table nor tell that the dropped index was
+            // the last one on the column, and refuses the drop; SQLite drops a column no index uses by itself
+            migrationBuilder.Sql("DROP INDEX \"IX_ChatMessages_ChatId_SenderUserId_ClientMessageId\";");
+            migrationBuilder.Sql("ALTER TABLE \"ChatMessages\" DROP COLUMN \"ClientMessageId\";");
         }
     }
 }
