@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Server.Asp.Web.Api.Contracts;
 using Server.Application.Panel;
@@ -7,6 +8,7 @@ namespace Server.Asp.Web.Api;
 
 /// <summary>Who may use the control panel, and the orchestrator setting that requires one-time codes for all.</summary>
 [ApiController]
+[Authorize]
 [Route(PanelRoutes.Api)]
 [Produces("application/json")]
 public class PanelAdministratorsController(PanelAuthService auth) : ControllerBase
