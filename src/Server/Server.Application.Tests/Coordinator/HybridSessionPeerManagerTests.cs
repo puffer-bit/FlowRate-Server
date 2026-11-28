@@ -93,6 +93,9 @@ public class HybridSessionPeerManagerTests
         Assert.Contains(_events.Of<HybridSessionPeerStartedVideoShareEvent>(), e => e.ListenerUserId == OtherGuestId);
         Assert.Empty(_events.Of<HybridSessionPeerStartedVoiceShareEvent>());
         Assert.False(manager.GetAllPeerSnapshots()[HostId].IsScreenShareActive);
+        // Everyone who sees the session hears of the camera once, whoever receives it
+        Assert.Equal(HostId, Assert.Single(_events.Of<HybridSessionPeerAnnouncedVideoShareEvent>()).UserId);
+        Assert.True(manager.GetAllPeerSnapshots()[HostId].IsCameraActive);
     }
 
     [Fact]
@@ -106,6 +109,8 @@ public class HybridSessionPeerManagerTests
         Assert.Equal(1, _gateway.CallCount($"RemoveOutbound:{camera!.Id}"));
         Assert.Equal(0, _gateway.CallCount($"RemoveOutbound:{screen!.Id}"));
         Assert.Single(_events.Of<HybridSessionPeerStoppedVideoShareEvent>());
+        Assert.False(manager.GetAllPeerSnapshots()[HostId].IsCameraActive);
+        Assert.True(manager.GetAllPeerSnapshots()[HostId].IsScreenShareActive);
         Assert.Null(await manager.StopVideoShareAsync(HostId, HostId));
         Assert.Single(_events.Of<HybridSessionPeerStoppedVideoShareEvent>());
         var (_, restarted) = await manager.StartVideoShareAsync(HostId);

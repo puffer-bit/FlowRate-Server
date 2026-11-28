@@ -21,6 +21,9 @@ public sealed class Peer
     public bool IsScreenShareActive { get; private set; }
     public bool IsScreenAudioActive { get; private set; }
 
+    /// <summary>The camera of the user is on; everyone who sees the session is told.</summary>
+    public bool IsCameraActive { get; private set; }
+
     /// <summary>The user stepped away from the keyboard; the reason they gave goes with it.</summary>
     public bool IsAfk { get; private set; }
 
@@ -145,6 +148,7 @@ public sealed class Peer
         IsSoundMuted = false;
         IsScreenShareActive = false;
         IsScreenAudioActive = false;
+        IsCameraActive = false;
         IsAfk = false;
         AfkReason = null;
         WatchedScreenShares = ImmutableHashSet<int>.Empty;
@@ -205,7 +209,9 @@ public sealed class Peer
         IsScreenAudioActive = isActive && hasAudio;
     }
 
+    public void SetCameraActive(bool isActive) => IsCameraActive = isActive;
+
     public PeerSnapshot ToSnapshot() =>
         new(UserId, State, IsTransportConnected, IsApproved, IsRejected, IsMicrophoneMuted, IsScreenShareActive, IsSoundMuted,
-            IsScreenAudioActive, IsAfk, AfkReason, WatchedScreenShares);
+            IsScreenAudioActive, IsAfk, AfkReason, WatchedScreenShares, IsCameraActive);
 }

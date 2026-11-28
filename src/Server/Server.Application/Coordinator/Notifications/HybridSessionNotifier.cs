@@ -27,6 +27,7 @@ public class HybridSessionNotifier :
     IEventHandler<HybridSessionPeerMovedOutEvent>,
     IEventHandler<HybridSessionPeerMovedInEvent>,
     IEventHandler<HybridSessionPeerStartedVideoShareEvent>,
+    IEventHandler<HybridSessionPeerAnnouncedVideoShareEvent>,
     IEventHandler<HybridSessionPeerStoppedVideoShareEvent>,
     IEventHandler<HybridSessionPeerStartedVoiceShareEvent>,
     IEventHandler<HybridSessionPeerStoppedVoiceShareEvent>,
@@ -158,6 +159,14 @@ public class HybridSessionNotifier :
     {
         SendToPeer(evt.ListenerUserId, evt.ListenerConnectionId,
             new HybridSessionPeerMediaChangedNotification(evt.SessionId, evt.UserId, MediaSourceType.Camera, true, evt.Inbound));
+        return Task.CompletedTask;
+    }
+
+    // Without an inbound: the lists of everyone who sees the session mark the camera
+    public Task HandleAsync(HybridSessionPeerAnnouncedVideoShareEvent evt, CancellationToken ct = default)
+    {
+        _visibility.Send(evt.SessionId,
+            new HybridSessionPeerMediaChangedNotification(evt.SessionId, evt.UserId, MediaSourceType.Camera, true));
         return Task.CompletedTask;
     }
 

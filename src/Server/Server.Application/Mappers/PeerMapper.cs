@@ -20,6 +20,7 @@ public static class PeerMapperExtensions
             IsSoundMuted = peer.IsSoundMuted,
             IsScreenShareActive = peer.IsScreenShareActive,
             IsScreenAudioActive = peer.IsScreenAudioActive,
+            IsVideoShareActive = peer.IsCameraActive,
             IsAfk = peer.IsAfk,
             AfkMessage = peer.AfkReason,
             WatchedScreenShares = peer.WatchedScreenShares?.ToList() ?? []

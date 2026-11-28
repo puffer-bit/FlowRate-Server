@@ -48,6 +48,9 @@ public record HybridSessionPeerRejectedEvent(int SessionId, int UserId, int? Ini
 public record HybridSessionPeerStartedVideoShareEvent(int SessionId, int UserId, int ListenerUserId,
     Inbound Inbound, string? ListenerConnectionId = null) : HybridSessionUpdatedEvent(SessionId);
 
+/// <summary>The camera of a peer is on: told to everyone who sees the session, before the tracks go to its peers.</summary>
+public record HybridSessionPeerAnnouncedVideoShareEvent(int SessionId, int UserId) : HybridSessionUpdatedEvent(SessionId);
+
 public record HybridSessionPeerStoppedVideoShareEvent(int SessionId, int UserId, int? InitiatorUserId = null)
     : HybridSessionUpdatedEvent(SessionId);
 

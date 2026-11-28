@@ -217,6 +217,8 @@ public partial class HybridSessionPeerManager
             return (ErrorCode.SFUError, null);
 
         _cameraOutbounds[userId] = outbound;
+        peer.SetCameraActive(true);
+        await _coordinatorEventBus.PublishAsync(new HybridSessionPeerAnnouncedVideoShareEvent(Model.Id, userId));
         await ConsumeAllAsync(_peers.Values
             .Where(listener => listener.UserId != userId && listener.CanReceiveMedia)
             .Select(listener => (listener.UserId, outbound)));
@@ -227,7 +229,7 @@ public partial class HybridSessionPeerManager
     {
         if (!EnsureReady("stop camera", userId))
             return ErrorCode.SFUUnavailable;
-        if (!_peers.ContainsKey(userId))
+        if (!_peers.TryGetValue(userId, out var peer))
             return ErrorCode.PeerNotFound;
         if (!_cameraOutbounds.TryGetValue(userId, out var outbound))
             return null;
@@ -235,6 +237,7 @@ public partial class HybridSessionPeerManager
         if (result != SFUOutboundCreateResult.NoError)
             return ErrorCode.SFUError;
         _cameraOutbounds.Remove(userId);
+        peer.SetCameraActive(false);
         ForgetInbounds(outbound.Id);
         await _coordinatorEventBus.PublishAsync(new HybridSessionPeerStoppedVideoShareEvent(Model.Id, userId,
             InitiatorOrNull(initiatorId, userId)));
@@ -634,6 +637,7 @@ public partial class HybridSessionPeerManager
                 await ForgetScreenShareWatchAsync(userId, sharerId);
             peer.SetMicrophoneMuted(true);
             peer.SetScreenShareActive(false);
+            peer.SetCameraActive(false);
         }
 
         var outbounds = new List<Outbound>();
@@ -669,6 +673,8 @@ public partial class HybridSessionPeerManager
                 await _coordinatorEventBus.PublishAsync(new HybridSessionPeerStoppedVoiceShareEvent(Model.Id, userId));
             if (screen != null)
                 await _coordinatorEventBus.PublishAsync(new HybridSessionPeerStoppedScreenShareEvent(Model.Id, userId));
+            if (camera != null)
+                await _coordinatorEventBus.PublishAsync(new HybridSessionPeerStoppedVideoShareEvent(Model.Id, userId));
         }
     }
 
