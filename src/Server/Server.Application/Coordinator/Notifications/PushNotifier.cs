@@ -214,5 +214,7 @@ public sealed class PushNotifier : IEventHandler<ChatSessionMessageAddedEvent>, 
     {
         _queue.Writer.TryComplete();
         _stopping.Cancel();
+        // The sender is the coordinator's own, made for this notifier
+        (_sender as IDisposable)?.Dispose();
     }
 }

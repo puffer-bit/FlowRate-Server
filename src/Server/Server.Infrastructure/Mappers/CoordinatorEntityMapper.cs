@@ -24,7 +24,9 @@ public static class CoordinatorEntityMapper
                 entity.MediaTokenLifetimeMinutes),
             entity.RateLimits,
             entity.SfuNodes.Select(node => node.Id), entity.PasswordHash, entity.Revision,
-            entity.MaxBots);
+            entity.MaxBots, entity.AreLinkPreviewsEnabled,
+            new CoordinatorProxySettings(entity.ProxyHost, entity.ProxyPort, entity.ProxyUsername, entity.ProxyPassword,
+                entity.ProxyRemoteDns, entity.ProxyLinkPreviews, entity.ProxyPushFcm, entity.ProxyPushRelay));
     }
 
     /// <summary>Maps scalar values only; the SFU node links are handled by the repository.</summary>
@@ -66,6 +68,16 @@ public static class CoordinatorEntityMapper
             MaxUnattachedUploadsPerUser = model.Uploads.MaxUnattachedUploadsPerUser,
             UnattachedUploadLifetimeHours = model.Uploads.UnattachedLifetimeHours,
             MediaTokenLifetimeMinutes = model.Uploads.TokenLifetimeMinutes,
+
+            AreLinkPreviewsEnabled = model.AreLinkPreviewsEnabled,
+            ProxyHost = model.Proxy.Host,
+            ProxyPort = model.Proxy.Port,
+            ProxyUsername = model.Proxy.Username,
+            ProxyPassword = model.Proxy.Password,
+            ProxyRemoteDns = model.Proxy.RemoteDns,
+            ProxyLinkPreviews = model.Proxy.LinkPreviews,
+            ProxyPushFcm = model.Proxy.PushFcm,
+            ProxyPushRelay = model.Proxy.PushRelay,
 
             RateLimits = model.RateLimits
         };

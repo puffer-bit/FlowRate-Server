@@ -109,6 +109,9 @@ namespace Server.Database.PostgreSql.Migrations
                         .IsRequired()
                         .HasColumnType("text[]");
 
+                    b.Property<bool>("AreLinkPreviewsEnabled")
+                        .HasColumnType("boolean");
+
                     b.PrimitiveCollection<List<string>>("BannedIPs")
                         .IsRequired()
                         .HasColumnType("text[]");
@@ -186,6 +189,30 @@ namespace Server.Database.PostgreSql.Migrations
 
                     b.Property<int>("Port")
                         .HasColumnType("integer");
+
+                    b.Property<string>("ProxyHost")
+                        .HasColumnType("text");
+
+                    b.Property<int>("ProxyLinkPreviews")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ProxyPassword")
+                        .HasColumnType("text");
+
+                    b.Property<int>("ProxyPort")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ProxyPushFcm")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ProxyPushRelay")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("ProxyRemoteDns")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("ProxyUsername")
+                        .HasColumnType("text");
 
                     b.Property<string>("RateLimits")
                         .IsRequired()

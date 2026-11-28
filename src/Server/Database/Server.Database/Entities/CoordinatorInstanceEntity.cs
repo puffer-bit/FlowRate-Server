@@ -42,6 +42,18 @@ namespace Server.Database.Entities
         public int UnattachedUploadLifetimeHours { get; set; }
         public int MediaTokenLifetimeMinutes { get; set; }
 
+        public bool AreLinkPreviewsEnabled { get; set; } = true;
+
+        // The SOCKS5 proxy of outgoing requests; no host, no proxy
+        public string? ProxyHost { get; set; }
+        public int ProxyPort { get; set; }
+        public string? ProxyUsername { get; set; }
+        public string? ProxyPassword { get; set; }
+        public bool ProxyRemoteDns { get; set; }
+        public ProxyRoute ProxyLinkPreviews { get; set; }
+        public ProxyRoute ProxyPushFcm { get; set; }
+        public ProxyRoute ProxyPushRelay { get; set; }
+
         // Stored as JSON, see CoordinatorInstanceConfiguration
         public required CoordinatorRateLimitSettings RateLimits { get; set; }
 

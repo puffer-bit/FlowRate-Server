@@ -1,3 +1,4 @@
+using Server.Application.Abstractions.Push;
 using Server.Application.Abstractions.Sfu;
 using Server.Application.Orchestrator.Settings;
 using Server.Asp.Web.Api.Contracts;
@@ -9,7 +10,8 @@ namespace Server.Asp.Web.Api;
 
 public static class CoordinatorSettingsContractsMapper
 {
-    public static CoordinatorSettingsDto ToSettingsDto(this CoordinatorInstanceModel model) => new(
+    public static CoordinatorSettingsDto ToSettingsDto(this CoordinatorInstanceModel model,
+        PushTransport pushTransport = PushTransport.None) => new(
         model.Id,
         model.Revision,
         model.Name,
@@ -40,7 +42,27 @@ public static class CoordinatorSettingsContractsMapper
         },
         model.RateLimits.ToDto(),
         model.SfuNodeIds,
-        model.MaxBots);
+        model.MaxBots,
+        model.AreLinkPreviewsEnabled,
+        model.Proxy.ToDto(),
+        pushTransport);
+
+    public static ProxySettingsDto ToDto(this CoordinatorProxySettings proxy) => new(
+        proxy.Host, proxy.Port, proxy.Username, !string.IsNullOrEmpty(proxy.Password), proxy.RemoteDns,
+        proxy.LinkPreviews, proxy.PushFcm, proxy.PushRelay);
+
+    public static ProxyChange ToChange(this UpdateProxySettingsDto proxy) => new()
+    {
+        Host = proxy.Host,
+        Port = proxy.Port,
+        Username = proxy.Username,
+        NewPassword = proxy.NewPassword,
+        RemovePassword = proxy.RemovePassword,
+        RemoteDns = proxy.RemoteDns,
+        LinkPreviews = proxy.LinkPreviews,
+        PushFcm = proxy.PushFcm,
+        PushRelay = proxy.PushRelay
+    };
 
     public static RateLimitSettingsDto ToDto(this CoordinatorRateLimitSettings limits) => new()
     {
@@ -104,7 +126,9 @@ public static class CoordinatorSettingsContractsMapper
         UnattachedUploadLifetimeHours = settings.Uploads.UnattachedLifetimeHours,
         MediaTokenLifetimeMinutes = settings.Uploads.TokenLifetimeMinutes,
         RateLimits = settings.RateLimits.ToChange(),
-        SfuNodeIds = settings.SfuNodeIds
+        SfuNodeIds = settings.SfuNodeIds,
+        AreLinkPreviewsEnabled = settings.AreLinkPreviewsEnabled,
+        Proxy = settings.Proxy?.ToChange()
     };
 
     public static RateLimitsChange ToChange(this RateLimitSettingsDto limits) => new()

@@ -14,6 +14,7 @@
       <ProjectReference Include="..\Server.Application\Server.Application.csproj" />
       <ProjectReference Include="..\Server.Core\Server.Core.csproj" />
       <ProjectReference Include="..\Server.Push\Server.Push.csproj" />
+      <ProjectReference Include="..\Server.Networking\Server.Networking.csproj" />
       <ProjectReference Include="..\Database\Server.Database\Server.Database.csproj" />
       <ProjectReference Include="..\Database\Server.Database.Sqlite\Server.Database.Sqlite.csproj" />
       <ProjectReference Include="..\Database\Server.Database.PostgreSql\Server.Database.PostgreSql.csproj" />

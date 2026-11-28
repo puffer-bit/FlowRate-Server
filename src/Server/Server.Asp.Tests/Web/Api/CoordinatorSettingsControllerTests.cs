@@ -1,10 +1,15 @@
 using Server.Application.Orchestrator.SFUPool;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
+using Server.Infrastructure.Options;
+using Server.Infrastructure.Push;
 using Server.Application.Orchestrator.Settings;
 using Server.Asp.Web.Api;
 using Server.Asp.Web.Api.Contracts;
+using Server.Application.Abstractions.Push;
 using Server.Core.Models.Coordinator;
+using Server.Core.Models.Coordinator.Settings;
 
 namespace Server.Asp.Tests.Web.Api;
 
@@ -20,7 +25,8 @@ public class CoordinatorSettingsControllerTests
     public CoordinatorSettingsControllerTests()
     {
         _service.Setup(s => s.GetAsync(_model.Id, It.IsAny<CancellationToken>())).ReturnsAsync(_model);
-        _controller = new CoordinatorSettingsController(_service.Object, new Mock<ISfuNodeRegistry>().Object);
+        _controller = new CoordinatorSettingsController(_service.Object, new Mock<ISfuNodeRegistry>().Object,
+            new PushSenderFactory(new PushOptions()), NullLogger<CoordinatorSettingsController>.Instance);
     }
 
     [Fact]
@@ -89,6 +95,43 @@ public class CoordinatorSettingsControllerTests
         var result = await _controller.UpdateSettings("missing", Update(), default);
 
         Assert.IsType<NotFoundResult>(result.Result);
+    }
+
+    [Fact]
+    public async Task Get_TellsTheProxyButNotItsPassword()
+    {
+        _model.SetProxy(new CoordinatorProxySettings("proxy.local", 1080, "user", "secret",
+            linkPreviews: ProxyRoute.Fallback));
+
+        var proxy = (await _controller.GetSettings(_model.Id, default)).Value!.Proxy!;
+
+        Assert.Equal(("proxy.local", 1080, "user", true, ProxyRoute.Fallback),
+            (proxy.Host, proxy.Port, proxy.Username, proxy.HasPassword, proxy.LinkPreviews));
+        Assert.Equal(PushTransport.None, (await _controller.GetSettings(_model.Id, default)).Value!.PushTransport);
+    }
+
+    [Fact]
+    public async Task CheckProxy_WithAWrongProxy_IsAValidationProblem()
+    {
+        var result = await _controller.CheckProxy(_model.Id, new ProxyCheckRequestDto
+        {
+            Service = ProxyService.LinkPreviews, Route = ProxyRoute.Always, Host = "socks5://proxy", Port = 1080
+        }, default);
+
+        var problem = Assert.IsType<ValidationProblemDetails>(Assert.IsType<ObjectResult>(result.Result).Value);
+        Assert.Contains("Proxy.Host", problem.Errors.Keys);
+    }
+
+    [Fact]
+    public async Task CheckProxy_OfPushesThisServerDoesNotSend_SaysSo()
+    {
+        var result = (await _controller.CheckProxy(_model.Id, new ProxyCheckRequestDto
+        {
+            Service = ProxyService.PushFcm, Route = ProxyRoute.Always, Host = "127.0.0.1", Port = 1
+        }, default)).Value!;
+
+        Assert.False(result.Success);
+        Assert.Contains("does not send pushes", result.Error);
     }
 
     private void Answer(CoordinatorSettingsUpdateStatus status, IReadOnlyDictionary<string, string[]>? errors = null) =>

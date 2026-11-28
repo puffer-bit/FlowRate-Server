@@ -51,6 +51,46 @@ public sealed record CoordinatorSettingsChange
     public required RateLimitsChange RateLimits { get; init; }
 
     public IReadOnlyList<int> SfuNodeIds { get; init; } = [];
+
+    /// <summary>Links in messages get previews; null keeps the current choice.</summary>
+    public bool? AreLinkPreviewsEnabled { get; init; }
+
+    /// <summary>The proxy of outgoing requests; null keeps the current one. Only the control panel changes it.</summary>
+    public ProxyChange? Proxy { get; init; }
+}
+
+/// <summary>Raw values of <see cref="CoordinatorProxySettings"/>, not checked yet.</summary>
+public sealed record ProxyChange
+{
+    /// <summary>A host name or an IP address without a scheme or port; empty for no proxy.</summary>
+    public string? Host { get; init; }
+
+    public int Port { get; init; }
+
+    /// <summary>Empty to connect without credentials, which drops the password too.</summary>
+    public string? Username { get; init; }
+
+    /// <summary>Sets a new password. Null keeps the current one.</summary>
+    public string? NewPassword { get; init; }
+
+    public bool RemovePassword { get; init; }
+
+    public bool RemoteDns { get; init; }
+
+    public ProxyRoute LinkPreviews { get; init; }
+    public ProxyRoute PushFcm { get; init; }
+    public ProxyRoute PushRelay { get; init; }
+
+    public bool HasHost => !string.IsNullOrWhiteSpace(Host);
+
+    /// <summary>The settings these values make with the current password; call only once they passed validation.</summary>
+    public CoordinatorProxySettings ToSettings(CoordinatorProxySettings current)
+    {
+        var username = string.IsNullOrWhiteSpace(Username) ? null : Username.Trim();
+        var password = RemovePassword ? null : NewPassword ?? current.Password;
+        return new CoordinatorProxySettings(HasHost ? Host!.Trim() : null, Port, username, password, RemoteDns,
+            LinkPreviews, PushFcm, PushRelay);
+    }
 }
 
 public sealed record RequestRateChange(int Count, double PeriodSeconds);

@@ -1,3 +1,4 @@
+using Server.Core.Models.Coordinator.Settings;
 using System.Net;
 using System.Text.Json;
 using Server.Application.Abstractions.Push;
@@ -62,9 +63,12 @@ public class RelayPushSenderTests
     [Fact]
     public void Factory_PrefersTheOwnKeyThenTheRelayThenNothing()
     {
-        Assert.IsType<DisabledPushSender>(PushSenderFactory.Create(new PushOptions()));
-        Assert.IsType<RelayPushSender>(PushSenderFactory.Create(new PushOptions { RelayUrl = "https://relay.example" }));
-        Assert.IsType<FcmPushSender>(PushSenderFactory.Create(new PushOptions
+        static IPushSender Create(PushOptions options) =>
+            new PushSenderFactory(options).Create(() => CoordinatorProxySettings.Disabled);
+
+        Assert.IsType<DisabledPushSender>(Create(new PushOptions()));
+        Assert.IsType<RelayPushSender>(Create(new PushOptions { RelayUrl = "https://relay.example" }));
+        Assert.IsType<FcmPushSender>(Create(new PushOptions
         {
             ServiceAccountPath = "key.json",
             RelayUrl = "https://relay.example"

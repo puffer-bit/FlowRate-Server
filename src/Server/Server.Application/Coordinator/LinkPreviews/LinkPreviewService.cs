@@ -41,6 +41,7 @@ public sealed class LinkPreviewService : IEventHandler<ChatSessionMessageAddedEv
     private readonly ILinkPreviewImageStore _images;
     private readonly TimeProvider _time;
     private readonly string _coordinatorInstanceId;
+    private readonly Func<bool> _isEnabled;
 
     private readonly SemaphoreSlim _fetchSlots = new(MaxConcurrentFetches, MaxConcurrentFetches);
     private readonly ConcurrentDictionary<string, Task<ChatLinkPreviewModel?>> _inFlight = new();
@@ -54,7 +55,8 @@ public sealed class LinkPreviewService : IEventHandler<ChatSessionMessageAddedEv
     private Task? _cleanUpLoop;
 
     public LinkPreviewService(ILogger logger, ILinkPreviewRepository repository, ILinkPreviewFetcher fetcher,
-        ILinkPreviewImageStore images, string coordinatorInstanceId, TimeProvider? time = null)
+        ILinkPreviewImageStore images, string coordinatorInstanceId, TimeProvider? time = null,
+        Func<bool>? isEnabled = null)
     {
         _logger = logger;
         _repository = repository;
@@ -62,6 +64,7 @@ public sealed class LinkPreviewService : IEventHandler<ChatSessionMessageAddedEv
         _images = images;
         _coordinatorInstanceId = coordinatorInstanceId;
         _time = time ?? TimeProvider.System;
+        _isEnabled = isEnabled ?? (() => true);
     }
 
     /// <summary>Starts putting previews into the messages of these chats.</summary>
@@ -73,10 +76,12 @@ public sealed class LinkPreviewService : IEventHandler<ChatSessionMessageAddedEv
     /// The preview of an address, from the cache or fetched now. A fetch counts against the user, so that
     /// nobody makes the server fetch pages without end.
     /// </summary>
-    /// <returns>Null when the page has nothing to show, cannot be fetched, or the user fetched too many.</returns>
+    /// <returns>
+    /// Null when the page has nothing to show, cannot be fetched, the user fetched too many, or previews are off.
+    /// </returns>
     public async Task<ChatLinkPreviewModel?> GetAsync(Uri url, int userId, CancellationToken cancellationToken = default)
     {
-        if (url.Scheme != Uri.UriSchemeHttp && url.Scheme != Uri.UriSchemeHttps)
+        if (!_isEnabled() || (url.Scheme != Uri.UriSchemeHttp && url.Scheme != Uri.UriSchemeHttps))
             return null;
 
         var key = LinkPreviewAddress.KeyOf(url);
@@ -139,7 +144,7 @@ public sealed class LinkPreviewService : IEventHandler<ChatSessionMessageAddedEv
     // Events come while the chat is locked for writing, so the fetch goes on its own
     private void Schedule(int chatId, ChatMessageModel message)
     {
-        if (_chats == null || !message.NeedsLinkPreview || message.LinkPreviewTarget is not { } target)
+        if (_chats == null || !_isEnabled() || !message.NeedsLinkPreview || message.LinkPreviewTarget is not { } target)
             return;
         if (!_pending.TryAdd((message.Id, target), 0))
             return;

@@ -4,14 +4,19 @@ using Shared.Enums;
 
 namespace Server.Infrastructure.Push;
 
-public sealed class FcmPushSender : IPushSender
+public sealed class FcmPushSender : IPushSender, IDisposable
 {
     private readonly IFcmClient _client;
+    private readonly IDisposable? _connections;
 
-    public FcmPushSender(IFcmClient client)
+    /// <param name="connections">What the client sends with, disposed with the sender.</param>
+    public FcmPushSender(IFcmClient client, IDisposable? connections = null)
     {
         _client = client;
+        _connections = connections;
     }
+
+    public void Dispose() => _connections?.Dispose();
 
     public bool IsEnabled => true;
 

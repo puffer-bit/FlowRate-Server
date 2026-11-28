@@ -103,6 +103,9 @@ namespace Server.Database.Sqlite.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("AreLinkPreviewsEnabled")
+                        .HasColumnType("INTEGER");
+
                     b.PrimitiveCollection<string>("BannedIPs")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -180,6 +183,30 @@ namespace Server.Database.Sqlite.Migrations
 
                     b.Property<int>("Port")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("ProxyHost")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("ProxyLinkPreviews")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ProxyPassword")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("ProxyPort")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("ProxyPushFcm")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("ProxyPushRelay")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("ProxyRemoteDns")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ProxyUsername")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("RateLimits")
                         .IsRequired()

@@ -53,7 +53,7 @@ public class CoordinatorSettingsService : ICoordinatorSettingsService
                     new Dictionary<string, string[]>());
 
             var nodeIds = (await _sfuNodeStore.GetAllAsync(ct)).Select(node => node.Id).ToHashSet();
-            var errors = CoordinatorSettingsValidator.Validate(change, nodeIds);
+            var errors = CoordinatorSettingsValidator.Validate(change, nodeIds, model.Proxy);
             if (errors.Count == 0)
                 errors = CheckEndpoint(model, change);
             if (errors.Count > 0)
@@ -124,6 +124,10 @@ public class CoordinatorSettingsService : ICoordinatorSettingsService
             change.UnattachedUploadLifetimeHours, change.MediaTokenLifetimeMinutes));
         model.SetRateLimits(change.RateLimits.ToSettings());
         model.AssignSfuNodes(change.SfuNodeIds);
+        if (change.AreLinkPreviewsEnabled is { } areLinkPreviewsEnabled)
+            model.SetLinkPreviews(areLinkPreviewsEnabled);
+        if (change.Proxy is { } proxy)
+            model.SetProxy(proxy.ToSettings(model.Proxy));
 
         if (change.RemovePassword)
             model.SetPassword(null);
