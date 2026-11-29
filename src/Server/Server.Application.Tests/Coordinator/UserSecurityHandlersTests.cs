@@ -9,8 +9,7 @@ using Server.Application.Coordinator.Connections.RateLimiting;
 using Server.Application.Coordinator.Handlers.Users.Security;
 using Server.Application.Coordinator.Messaging;
 using Server.Application.Coordinator.Roles;
-using Server.Application.Orchestrator.Security;
-using Server.Application.Orchestrator.Settings;
+using Server.Application.Coordinator.Authentication;
 using Server.Application.Tests.Fakes;
 using Server.Core.Models.Coordinator;
 using Server.Core.Models.User;
@@ -38,8 +37,6 @@ public class UserSecurityHandlersTests
 
     public UserSecurityHandlersTests()
     {
-        var coordinators = new Mock<ICoordinatorSettingsService>();
-        coordinators.Setup(c => c.GetAsync(_coordinator.Id, It.IsAny<CancellationToken>())).ReturnsAsync(_coordinator);
         var users = new Mock<IUserRepository>();
         users.Setup(u => u.GetByIdAsync(UserId, It.IsAny<CancellationToken>())).ReturnsAsync(() =>
             new UserModel(UserId, _coordinator.Id, "alice", UserState.Normal, UserStatus.Online, DateTimeOffset.UtcNow,
@@ -59,9 +56,9 @@ public class UserSecurityHandlersTests
         _sender.Setup(s => s.SendMessageById(Connection, It.IsAny<BaseMessage>()))
             .Callback((string _, BaseMessage message) => _sent.Add(message));
 
-        var service = new UserSecurityService(coordinators.Object, users.Object, _security, _passkeys, hasher.Object,
-            codes.Object, _passkeyService.Object, new FakeTimeProvider(), NullLogger<UserSecurityService>.Instance);
-        _replies = new UserSecurityReplies(service, _coordinator.Id);
+        var service = new UserSecurityService(_coordinator.Id, () => _coordinator.Name, users.Object, _security,
+            _passkeys, hasher.Object, codes.Object, _passkeyService.Object, new FakeTimeProvider(), NullLogger.Instance);
+        _replies = new UserSecurityReplies(service);
     }
 
     private async Task<T> Send<TRequest, T>(IMessageHandler<TRequest> handler, TRequest request)

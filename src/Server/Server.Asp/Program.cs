@@ -17,8 +17,6 @@ using Microsoft.Extensions.Options;
 using Server.Application.Orchestrator.SFUPool;
 using Server.Application.Orchestrator.Bootstrap;
 using Server.Application.Orchestrator.Settings;
-using Server.Application.Orchestrator.Roles;
-using Server.Application.Orchestrator.Security;
 using Server.Application.Options;
 using Server.Asp.Configuration;
 using Server.Asp.Diagnostics;
@@ -167,8 +165,6 @@ namespace Server.Asp
             services.AddSingleton<ICoordinatorSettingsStore, CoordinatorSettingsStore>();
             services.AddSingleton<ISfuNodeStore, SfuNodeStore>();
             services.AddSingleton<ICoordinatorSettingsService, CoordinatorSettingsService>();
-            services.AddSingleton<IRoleService, RoleService>();
-            services.AddSingleton<IUserSecurityService, UserSecurityService>();
             services.AddSingleton(TimeProvider.System);
             services.AddSingleton<IListenEndpointProbe, ListenEndpointProbe>();
             

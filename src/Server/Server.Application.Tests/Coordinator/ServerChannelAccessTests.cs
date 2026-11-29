@@ -9,7 +9,6 @@ using Server.Application.Coordinator.Sessions;
 using Server.Application.Coordinator.Sessions.Chat;
 using Server.Application.Coordinator.Sessions.Hybrid;
 using Server.Application.Coordinator.Users;
-using Server.Application.Orchestrator.Roles;
 using Server.Core.Models;
 using Server.Core.Models.Coordinator.Settings;
 using Server.Core.Models.HybridSession;
@@ -45,12 +44,12 @@ public sealed class ServerChannelAccessTests
 
     private CoordinatorRoles CreatePermissions(bool connected = true)
     {
-        _service.Setup(s => s.GetLoaded(Coordinator)).Returns(() => _roles);
+        _service.Setup(s => s.Loaded).Returns(() => _roles);
         UserModel? user = connected ? _user : null;
         _users.Setup(u => u.TryGetConnectedUser(7, out user)).Returns(connected);
         _users.Setup(u => u.GetUserAsync(7)).ReturnsAsync(_user);
         _users.Setup(u => u.GetAllConnectedUsers()).Returns(new Dictionary<int, UserModel> { [7] = _user });
-        return new CoordinatorRoles(NullLogger.Instance, _service.Object, _users.Object, _sender.Object, Coordinator);
+        return new CoordinatorRoles(NullLogger.Instance, _service.Object, _users.Object, _sender.Object);
     }
 
     private static SessionModel Channel(bool voice)
@@ -197,7 +196,7 @@ public sealed class ServerChannelAccessTests
         Assert.Equal(2, visibility.ShowAll(7).Count);
 
         _roles = Roles(Permission.None);
-        _service.Raise(s => s.RolesChanged += null, new RolesChange(Coordinator, _roles, true,
+        _service.Raise(s => s.RolesChanged += null, new RolesChange(_roles, true,
             new Dictionary<int, IReadOnlyList<int>>()));
 
         Assert.Same(chat, Assert.Single(visibility.ShowAll(7)));
@@ -206,7 +205,7 @@ public sealed class ServerChannelAccessTests
             !n.Permissions.HasFlag(Permission.ViewSessions))), Times.Once);
 
         _roles = Roles(Permission.ViewSessions);
-        _service.Raise(s => s.RolesChanged += null, new RolesChange(Coordinator, _roles, true,
+        _service.Raise(s => s.RolesChanged += null, new RolesChange(_roles, true,
             new Dictionary<int, IReadOnlyList<int>>()));
 
         Assert.Equal(2, visibility.ShowAll(7).Count);

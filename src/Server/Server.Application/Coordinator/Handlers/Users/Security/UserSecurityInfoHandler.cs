@@ -16,7 +16,7 @@ public class UserSecurityInfoHandler(IMessageSender messageSender, UserSecurityR
         if (request == null)
             return HandleMessageResult.ForbiddenRequest;
 
-        var overview = await replies.Security.GetAsync(replies.CoordinatorId, request.SenderId);
+        var overview = await replies.Security.GetAsync(request.SenderId);
         messageSender.SendMessageById(connectionId, overview == null
             ? request.ToError(ErrorCode.Internal)
             : request.ToResponse(overview.ToDto()));

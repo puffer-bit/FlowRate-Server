@@ -16,7 +16,7 @@ public class UserTwoFactorEnableHandler(IMessageSender messageSender, UserSecuri
             return HandleMessageResult.ForbiddenRequest;
 
         // Proven when the secret was offered; the code proves the authenticator app has it
-        var status = await replies.Security.EnableTwoFactorAsync(replies.CoordinatorId, request.SenderId,
+        var status = await replies.Security.EnableTwoFactorAsync(request.SenderId,
             request.Code);
         var (result, security) = await replies.AfterAsync(request.SenderId, status);
         messageSender.SendMessageById(connectionId, request.Answer(result, () => request.ToResponse(security!)));

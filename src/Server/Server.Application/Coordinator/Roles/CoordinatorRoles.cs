@@ -2,7 +2,6 @@ using Microsoft.Extensions.Logging;
 using Server.Application.Coordinator.Messaging;
 using Server.Application.Coordinator.Users;
 using Server.Application.Mappers;
-using Server.Application.Orchestrator.Roles;
 using Server.Core.Models;
 using Server.Core.Models.Roles;
 using Server.Core.Models.User;
@@ -23,24 +22,25 @@ public sealed class CoordinatorRoles : ICoordinatorPermissions, IDisposable
     private readonly IRoleService _roleService;
     private readonly IUserManager _userManager;
     private readonly IMessageSender _messageSender;
-    private readonly string _coordinatorInstanceId;
 
     public CoordinatorRoles(ILogger logger, IRoleService roleService, IUserManager userManager,
-        IMessageSender messageSender, string coordinatorInstanceId)
+        IMessageSender messageSender)
     {
         _logger = logger;
         _roleService = roleService;
         _userManager = userManager;
         _messageSender = messageSender;
-        _coordinatorInstanceId = coordinatorInstanceId;
     }
 
-    public RoleSet Roles => _roleService.GetLoaded(_coordinatorInstanceId);
+    public RoleSet Roles => _roleService.Loaded;
+
+    /// <summary>The changes of the roles, for the handlers and the control panel.</summary>
+    public IRoleService Service => _roleService;
 
     /// <summary>Loads the roles; requests are checked against them from then on.</summary>
     public async Task LoadAsync()
     {
-        await _roleService.LoadAsync(_coordinatorInstanceId);
+        await _roleService.LoadAsync();
         _roleService.RolesChanged -= OnRolesChanged;
         _roleService.RolesChanged += OnRolesChanged;
     }
@@ -135,9 +135,6 @@ public sealed class CoordinatorRoles : ICoordinatorPermissions, IDisposable
 
     private void OnRolesChanged(RolesChange change)
     {
-        if (change.CoordinatorId != _coordinatorInstanceId)
-            return;
-
         try
         {
             // A connected user takes the roles before the permissions below are announced

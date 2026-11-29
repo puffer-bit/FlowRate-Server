@@ -45,13 +45,19 @@ export class ApiError extends Error {
   readonly status: number
   /** Validation errors of a 400 answer, by field ("Heartbeat.TimeoutSeconds"; "" for the whole request). */
   readonly errors: Record<string, string[]>
+  /** The kind of problem when the server names one, such as {@link coordinatorNotRunning}. */
+  readonly type?: string
 
-  constructor(status: number, message: string, errors: Record<string, string[]> = {}) {
+  constructor(status: number, message: string, errors: Record<string, string[]> = {}, type?: string) {
     super(message)
     this.status = status
     this.errors = errors
+    this.type = type
   }
 }
+
+/** The problem type of a change refused because the coordinator is stopped; the server keeps it in PanelProblems. */
+const coordinatorNotRunning = 'coordinator-not-running'
 
 /** The REST API of the panel; the server keeps the paths in PanelRoutes. */
 const apiBase = '/api/panel'
@@ -89,8 +95,8 @@ async function toApiError(response: Response): Promise<ApiError> {
   const fallback = `${response.status} ${response.statusText}`
   try {
     // ASP.NET Core answers with problem details
-    const problem = (await response.json()) as { title?: string, errors?: Record<string, string[]> }
-    return new ApiError(response.status, problem.title ?? fallback, problem.errors ?? {})
+    const problem = (await response.json()) as { title?: string, type?: string, errors?: Record<string, string[]> }
+    return new ApiError(response.status, problem.title ?? fallback, problem.errors ?? {}, problem.type)
   } catch {
     return new ApiError(response.status, fallback)
   }
@@ -99,8 +105,9 @@ async function toApiError(response: Response): Promise<ApiError> {
 /** The server does not know what was asked for: a wrong link, or a coordinator that is not running. */
 export const isNotFound = (error: unknown) => error instanceof ApiError && error.status === 404
 
-/** Someone else saved first; nothing was saved. */
-export const isConflict = (error: unknown) => error instanceof ApiError && error.status === 409
+/** Someone else saved first; nothing was saved. A stopped coordinator refusing a change is not a conflict. */
+export const isConflict = (error: unknown) =>
+  error instanceof ApiError && error.status === 409 && error.type !== coordinatorNotRunning
 
 const get = <T>(path: string) => request<T>(path)
 const send = <T>(method: 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown) =>

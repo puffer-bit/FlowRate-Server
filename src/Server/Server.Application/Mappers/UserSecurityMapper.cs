@@ -1,5 +1,5 @@
 using Shared.Enums;
-using Server.Application.Orchestrator.Security;
+using Server.Application.Coordinator.Authentication;
 using Shared.Enums.User;
 using Shared.Models.DataTransferObjects;
 

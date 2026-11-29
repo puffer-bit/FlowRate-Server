@@ -2,7 +2,6 @@ using System.Net;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 using Server.Application.Abstractions.Persistence;
-using Server.Application.Coordinator.Authentication;
 using Server.Application.Options;
 using Server.Application.Orchestrator;
 using Server.Application.Orchestrator.Control;
@@ -14,7 +13,8 @@ namespace Server.Asp.Web.Api;
 
 /// <summary>
 /// The devices of a coordinator user, for the browser control panel: removing one that was lost, and giving out a
-/// one-time login code that adds a new device when the user has nothing else left to log in with.
+/// one-time login code that adds a new device when the user has nothing else left to log in with. Both go through the
+/// running coordinator; a stopped one only lists the devices.
 /// </summary>
 [ApiController]
 [Route(PanelRoutes.Coordinator + "/users/{userId:int}")]
@@ -24,7 +24,6 @@ public class UserDevicesController(
     ICoordinatorControl control,
     IUserRepository users,
     IUserSessionRepository devices,
-    IUserLoginCodeRepository loginCodes,
     ServerCertificate certificate,
     IOptions<OrchestratorOptions> options,
     TimeProvider timeProvider) : ControllerBase
@@ -47,12 +46,18 @@ public class UserDevicesController(
     [HttpDelete("devices/{deviceId:guid}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> RevokeDevice(string id, int userId, Guid deviceId, CancellationToken ct)
     {
         if (!await IsUserAsync(id, userId, ct))
             return NotFound();
 
-        return await control.RemoveDeviceAsync(id, userId, deviceId, ct) ? NoContent() : NotFound();
+        return await control.RemoveDeviceAsync(id, userId, deviceId) switch
+        {
+            null => NotRunning(),
+            true => NoContent(),
+            false => NotFound()
+        };
     }
 
     /// <summary>
@@ -62,18 +67,16 @@ public class UserDevicesController(
     [HttpPost("login-code")]
     [ProducesResponseType<LoginCodeDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<LoginCodeDto>> CreateLoginCode(string id, int userId, CancellationToken ct)
     {
         if (!await IsUserAsync(id, userId, ct))
             return NotFound();
 
-        var code = LoginCodes.Create();
-        var now = timeProvider.GetUtcNow();
-        var expiresAt = now + LoginCodes.Lifetime;
-        await loginCodes.DeleteByUserAsync(id, userId, ct);
-        await loginCodes.AddAsync(id, userId, LoginCodes.Hash(code), now, expiresAt, ct);
+        if (await control.IssueLoginCodeAsync(id, userId) is not { } issued)
+            return NotRunning();
         var coordinator = orchestrator.GetCoordinatorSnapshot(id);
-        return new LoginCodeDto(code, expiresAt, coordinator?.Port,
+        return new LoginCodeDto(issued.Code, issued.ExpiresAt, coordinator?.Port,
             certificate.Certificate.GetCertHashString(System.Security.Cryptography.HashAlgorithmName.SHA256),
             PublicHost(coordinator?.Ip));
     }
@@ -94,6 +97,10 @@ public class UserDevicesController(
         host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
         || (IPAddress.TryParse(host, out var address)
             && (IPAddress.IsLoopback(address) || address.Equals(IPAddress.Any) || address.Equals(IPAddress.IPv6Any)));
+
+    private ObjectResult NotRunning() => Problem(statusCode: StatusCodes.Status409Conflict,
+        title: "Start the coordinator before changing the devices of its users.",
+        type: PanelProblems.CoordinatorNotRunning);
 
     private async Task<bool> IsUserAsync(string coordinatorId, int userId, CancellationToken ct) =>
         await users.GetByIdAsync(userId, ct) is { IsSystem: false } user && user.CoordinatorInstanceId == coordinatorId;

@@ -31,7 +31,9 @@ public class BansControllerTests
     public BansControllerTests()
     {
         _controller = new BansController(new CoordinatorControl(_orchestrator.Object, _repository.Object,
-            Mock.Of<IUserSessionRepository>(), TimeProvider.System), _settings.Object);
+            Mock.Of<IRoleRepository>(), Mock.Of<IUserRepository>(), Mock.Of<IUserSecurityDataRepository>(),
+            Mock.Of<IUserPasskeyRepository>(), Mock.Of<Server.Application.Abstractions.Security.IPasskeyService>(),
+            TimeProvider.System), _settings.Object);
         _settings.Setup(x => x.GetAsync(_coordinator.Id, default)).ReturnsAsync(_coordinator);
     }
 

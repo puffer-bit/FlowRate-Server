@@ -1,4 +1,4 @@
-using Server.Application.Orchestrator.Roles;
+using Server.Application.Coordinator.Roles;
 using Server.Asp.Web.Api.Contracts;
 using Server.Core.Models.Roles;
 using Server.Core.Models.User;

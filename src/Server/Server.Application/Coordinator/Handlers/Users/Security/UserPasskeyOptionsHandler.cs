@@ -22,8 +22,7 @@ public class UserPasskeyOptionsHandler(IMessageSender messageSender, UserSecurit
             return HandleMessageResult.ForbiddenRequest;
         }
 
-        var (status, options) = await replies.Security.BeginPasskeyRegistrationAsync(replies.CoordinatorId,
-            request.SenderId);
+        var (status, options) = await replies.Security.BeginPasskeyRegistrationAsync(request.SenderId);
         messageSender.SendMessageById(connectionId, options == null
             ? request.ToError(status.ToResult() ?? ErrorCode.Internal)
             : request.ToResponse(options));

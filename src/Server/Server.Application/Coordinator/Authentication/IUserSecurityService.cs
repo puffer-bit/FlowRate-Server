@@ -1,15 +1,16 @@
 using Server.Core.Models.User;
 
-namespace Server.Application.Orchestrator.Security;
+namespace Server.Application.Coordinator.Authentication;
 
 /// <summary>
-/// Sets up how users prove who they are: their password, one-time codes and passkeys. The control panel uses it;
-/// users log in with what is set here (see <c>Coordinator.Authentication.Authenticator</c>).
+/// Sets up how the users of a coordinator prove who they are: their password, one-time codes and passkeys. The users
+/// change their own, the control panel any user's while the coordinator runs (through
+/// <c>Orchestrator.Control.ICoordinatorControl</c>); users log in with what is set here (see <see cref="Authenticator"/>).
 /// </summary>
 public interface IUserSecurityService
 {
     /// <summary>Null when the coordinator has no such user.</summary>
-    Task<UserSecurityOverview?> GetAsync(string coordinatorId, int userId, CancellationToken ct = default);
+    Task<UserSecurityOverview?> GetAsync(int userId, CancellationToken ct = default);
 
     /// <summary>
     /// Whether the user proved to be themselves with their current password and one-time code, each needed when the
@@ -18,31 +19,28 @@ public interface IUserSecurityService
     Task<bool> CheckProofAsync(int userId, string? password, string? twoFactorCode, CancellationToken ct = default);
 
     /// <summary>Sets the password, or removes it when <paramref name="password"/> is null.</summary>
-    Task<UserSecurityStatus> SetPasswordAsync(string coordinatorId, int userId, string? password,
-        CancellationToken ct = default);
+    Task<UserSecurityStatus> SetPasswordAsync(int userId, string? password, CancellationToken ct = default);
 
     /// <summary>
     /// Offers a new TOTP secret, which takes effect once <see cref="EnableTwoFactorAsync"/> gets a code made from
     /// it. Refused while codes are enabled: disable them first.
     /// </summary>
-    Task<(UserSecurityStatus Status, TwoFactorOffer? Offer)> OfferTwoFactorAsync(string coordinatorId, int userId,
+    Task<(UserSecurityStatus Status, TwoFactorOffer? Offer)> OfferTwoFactorAsync(int userId,
         CancellationToken ct = default);
 
-    Task<UserSecurityStatus> EnableTwoFactorAsync(string coordinatorId, int userId, string code,
-        CancellationToken ct = default);
+    Task<UserSecurityStatus> EnableTwoFactorAsync(int userId, string code, CancellationToken ct = default);
 
-    Task<UserSecurityStatus> DisableTwoFactorAsync(string coordinatorId, int userId, CancellationToken ct = default);
+    Task<UserSecurityStatus> DisableTwoFactorAsync(int userId, CancellationToken ct = default);
 
     /// <summary>Options for navigator.credentials.create; the answer goes to <see cref="RegisterPasskeyAsync"/>.</summary>
-    Task<(UserSecurityStatus Status, string? OptionsJson)> BeginPasskeyRegistrationAsync(string coordinatorId,
-        int userId, CancellationToken ct = default);
+    Task<(UserSecurityStatus Status, string? OptionsJson)> BeginPasskeyRegistrationAsync(int userId,
+        CancellationToken ct = default);
 
     /// <summary>The credential JSON navigator.credentials.create gave for the last options of this user.</summary>
-    Task<UserSecurityStatus> RegisterPasskeyAsync(string coordinatorId, int userId, string? label,
-        string credentialJson, CancellationToken ct = default);
-
-    Task<UserSecurityStatus> DeletePasskeyAsync(string coordinatorId, int userId, int passkeyId,
+    Task<UserSecurityStatus> RegisterPasskeyAsync(int userId, string? label, string credentialJson,
         CancellationToken ct = default);
+
+    Task<UserSecurityStatus> DeletePasskeyAsync(int userId, int passkeyId, CancellationToken ct = default);
 }
 
 public enum UserSecurityStatus

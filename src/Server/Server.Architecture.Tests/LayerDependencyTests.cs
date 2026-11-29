@@ -119,6 +119,29 @@ public class LayerDependencyTests
         Assert.True(offenders.Count == 0, $"Core properties with public setters:\n{string.Join("\n", offenders)}");
     }
 
+    [Fact]
+    public void Orchestrator_IsNotHandedCoordinatorServices()
+    {
+        // Services of a coordinator are made per instance by its factory, never shared from the server's container:
+        // the orchestrator reaches them through a running coordinator (Orchestrator.Control), so a coordinator can
+        // move out of the process later
+        var offenders = Application.GetTypes()
+            .Where(t => !IsCompilerGenerated(t) && t is { IsClass: true, IsAbstract: false })
+            .Where(t => t.Namespace?.StartsWith("Server.Application.Orchestrator") == true)
+            .SelectMany(t => t.GetConstructors().SelectMany(c => c.GetParameters())
+                .SelectMany(p => WithGenericArguments(p.ParameterType))
+                .Where(used => used.Namespace?.StartsWith("Server.Application.Coordinator") == true)
+                .Select(used => $"{t.FullName} <- {used.FullName}"))
+            .Distinct()
+            .ToList();
+
+        Assert.True(offenders.Count == 0,
+            $"Orchestrator types take coordinator services:\n{string.Join("\n", offenders)}");
+    }
+
+    private static IEnumerable<Type> WithGenericArguments(Type type) =>
+        type.IsGenericType ? type.GetGenericArguments().SelectMany(WithGenericArguments).Prepend(type) : [type];
+
     private static void AssertNoReferences(Assembly assembly, IEnumerable<string> forbiddenPrefixes)
     {
         var offenders = assembly.GetReferencedAssemblies()

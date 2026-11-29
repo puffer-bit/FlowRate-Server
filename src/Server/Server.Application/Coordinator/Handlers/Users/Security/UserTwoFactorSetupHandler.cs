@@ -22,7 +22,7 @@ public class UserTwoFactorSetupHandler(IMessageSender messageSender, UserSecurit
             return HandleMessageResult.ForbiddenRequest;
         }
 
-        var (status, offer) = await replies.Security.OfferTwoFactorAsync(replies.CoordinatorId, request.SenderId);
+        var (status, offer) = await replies.Security.OfferTwoFactorAsync(request.SenderId);
         messageSender.SendMessageById(connectionId, offer == null
             ? request.ToError(status.ToResult() ?? ErrorCode.Internal)
             : request.ToResponse(offer.Secret, offer.Uri));

@@ -11,7 +11,6 @@ using Server.Application.Coordinator.Roles;
 using Server.Application.Coordinator.Sessions;
 using Server.Application.Coordinator.Sessions.Hybrid;
 using Server.Application.Coordinator.Users;
-using Server.Application.Orchestrator.Roles;
 using Server.Core.Models;
 using Server.Core.Models.TextChat;
 using Shared.Enums;
@@ -30,7 +29,7 @@ public sealed class PrivateChatPermissionsTests
         var chat = ChatSessionModel.Create("server", "Private", 1);
         chat.SetAudience(kind, [1, 2]);
         var permissions = new CoordinatorRoles(NullLogger.Instance, Mock.Of<IRoleService>(), Mock.Of<IUserManager>(),
-            Mock.Of<IMessageSender>(), "server");
+            Mock.Of<IMessageSender>());
         const Permission write = Permission.ViewSessions | Permission.SendMessages | Permission.AttachFiles;
         Assert.True(permissions.HasIn(2, chat, write));
         Assert.Equal(Permission.None, permissions.PermissionsIn(99, chat));
@@ -80,10 +79,10 @@ public sealed class PrivateChatPermissionsTests
         SessionModel? found = chat;
         sessions.Setup(manager => manager.TryGetSessionModel(5, out found)).Returns(true);
         var roleService = new Mock<IRoleService>();
-        roleService.Setup(service => service.GetLoaded("server")).Returns(new Server.Core.Models.Roles.RoleSet([
+        roleService.Setup(service => service.Loaded).Returns(new Server.Core.Models.Roles.RoleSet([
             new Server.Core.Models.Roles.RoleModel(1, "server", "@everyone", null, 0, Permission.ViewSessions, true, 0)]));
         using var roles = new CoordinatorRoles(NullLogger.Instance, roleService.Object, Mock.Of<IUserManager>(),
-            Mock.Of<IMessageSender>(), "server");
+            Mock.Of<IMessageSender>());
         var authorizer = new RequestAuthorizer(roles, Mock.Of<IHybridSessionManager>(), sessions.Object);
         Assert.Equal(expected, await authorizer.IsAllowedAsync(new SetMessagePinnedRequest(5, 10, true) { SenderId = userId }));
         if (kind == ChatKind.Direct)

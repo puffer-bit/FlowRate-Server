@@ -21,7 +21,7 @@ public class UserPasskeyDeleteHandler(IMessageSender messageSender, UserSecurity
             return HandleMessageResult.ForbiddenRequest;
         }
 
-        var status = await replies.Security.DeletePasskeyAsync(replies.CoordinatorId, request.SenderId,
+        var status = await replies.Security.DeletePasskeyAsync(request.SenderId,
             request.PasskeyId);
         var (result, security) = await replies.AfterAsync(request.SenderId, status);
         messageSender.SendMessageById(connectionId, request.Answer(result, () => request.ToResponse(security!)));

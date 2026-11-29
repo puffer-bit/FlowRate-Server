@@ -1,7 +1,8 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using Moq;
-using Server.Application.Orchestrator.Security;
+using Server.Application.Coordinator.Authentication;
+using Server.Application.Orchestrator.Control;
 using Server.Asp.Web.Api;
 using Server.Asp.Web.Api.Contracts;
 using Server.Core.Models.User;
@@ -14,6 +15,7 @@ public class UserSecurityControllerTests
     private const int UserId = 1;
 
     private readonly Mock<IUserSecurityService> _security = new();
+    private readonly Mock<ICoordinatorControl> _control = new();
     private readonly UserSecurityController _controller;
 
     public UserSecurityControllerTests()
@@ -22,10 +24,13 @@ public class UserSecurityControllerTests
         data.SetPassword("hash");
         var passkey = UserPasskey.Create(UserId, [1], [2], 0, "Key", Guid.Empty, DateTimeOffset.UtcNow);
         passkey.Id = 5;
-        _security.Setup(s => s.GetAsync(CoordinatorId, UserId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new UserSecurityOverview(data, [passkey], true));
+        var overview = new UserSecurityOverview(data, [passkey], true);
+        _security.Setup(s => s.GetAsync(UserId, It.IsAny<CancellationToken>())).ReturnsAsync(overview);
+        _control.Setup(c => c.GetUserSecurityAsync(CoordinatorId, UserId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(overview);
+        _control.Setup(c => c.UserSecurityOf(CoordinatorId)).Returns(_security.Object);
 
-        _controller = new UserSecurityController(_security.Object);
+        _controller = new UserSecurityController(_control.Object);
     }
 
     [Fact]
@@ -50,7 +55,7 @@ public class UserSecurityControllerTests
     [Fact]
     public async Task Change_AnswersWithTheNewState()
     {
-        _security.Setup(s => s.SetPasswordAsync(CoordinatorId, UserId, null, It.IsAny<CancellationToken>()))
+        _security.Setup(s => s.SetPasswordAsync(UserId, null, It.IsAny<CancellationToken>()))
             .ReturnsAsync(UserSecurityStatus.Done);
 
         var result = await _controller.SetPassword(CoordinatorId, UserId, new SetPasswordDto(), CancellationToken.None);
@@ -65,7 +70,7 @@ public class UserSecurityControllerTests
     [InlineData(UserSecurityStatus.UserNotFound, 404)]
     public async Task Failure_IsAProblem(UserSecurityStatus status, int code)
     {
-        _security.Setup(s => s.EnableTwoFactorAsync(CoordinatorId, UserId, "1", It.IsAny<CancellationToken>()))
+        _security.Setup(s => s.EnableTwoFactorAsync(UserId, "1", It.IsAny<CancellationToken>()))
             .ReturnsAsync(status);
 
         var result = await _controller.EnableTwoFactor(CoordinatorId, UserId, new TwoFactorCodeDto { Code = "1" },
@@ -77,7 +82,7 @@ public class UserSecurityControllerTests
     [Fact]
     public async Task PasskeyOptions_GoOutAsTheyAre()
     {
-        _security.Setup(s => s.BeginPasskeyRegistrationAsync(CoordinatorId, UserId, It.IsAny<CancellationToken>()))
+        _security.Setup(s => s.BeginPasskeyRegistrationAsync(UserId, It.IsAny<CancellationToken>()))
             .ReturnsAsync((UserSecurityStatus.Done, "{\"challenge\":\"x\"}"));
 
         var result = await _controller.BeginPasskeyRegistration(CoordinatorId, UserId, CancellationToken.None);
@@ -94,14 +99,14 @@ public class UserSecurityControllerTests
             CancellationToken.None);
 
         Assert.Equal(400, Assert.IsType<ObjectResult>(result.Result).StatusCode);
-        _security.Verify(s => s.RegisterPasskeyAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<string?>(),
+        _security.Verify(s => s.RegisterPasskeyAsync(It.IsAny<int>(), It.IsAny<string?>(),
             It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
     public async Task Passkey_IsHandedOnAsJson()
     {
-        _security.Setup(s => s.RegisterPasskeyAsync(CoordinatorId, UserId, "Key", "{\"id\":\"AQ\"}",
+        _security.Setup(s => s.RegisterPasskeyAsync(UserId, "Key", "{\"id\":\"AQ\"}",
             It.IsAny<CancellationToken>())).ReturnsAsync(UserSecurityStatus.Done);
 
         var result = await _controller.RegisterPasskey(CoordinatorId, UserId, new RegisterPasskeyDto
@@ -111,5 +116,17 @@ public class UserSecurityControllerTests
         }, CancellationToken.None);
 
         Assert.NotNull(result.Value);
+    }
+
+    [Fact]
+    public async Task Change_OnAStoppedCoordinator_IsAConflict()
+    {
+        _control.Setup(c => c.UserSecurityOf(CoordinatorId)).Returns((IUserSecurityService?)null);
+
+        var result = await _controller.SetPassword(CoordinatorId, UserId, new SetPasswordDto(), CancellationToken.None);
+
+        Assert.Equal(409, Assert.IsType<ObjectResult>(result.Result).StatusCode);
+        _security.Verify(s => s.SetPasswordAsync(It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            Times.Never);
     }
 }

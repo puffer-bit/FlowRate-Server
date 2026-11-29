@@ -1,4 +1,5 @@
 using Server.Application.Coordinator.Events;
+using Server.Application.Coordinator.Roles;
 using Server.Application.Coordinator.Users;
 
 namespace Server.Asp.Web.Realtime;
@@ -19,6 +20,10 @@ public sealed class CoordinatorPanelEvents(string coordinatorId, IPanelNotifier 
         userManager.UserDisconnected += (_, _) => Notify();
         userManager.UserDeleted += _ => Notify();
     }
+
+    /// <summary>Every saved change of the roles, from the panel or from a client.</summary>
+    public void Watch(IRoleService roles) =>
+        roles.RolesChanged += _ => notifier.NotifyCoordinatorRolesChanged(coordinatorId);
 
     private Task Notify()
     {
