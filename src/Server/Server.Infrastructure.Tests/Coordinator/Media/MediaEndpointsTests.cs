@@ -427,7 +427,7 @@ public sealed class MediaEndpointsTests : IDisposable
 
         await Assert.ThrowsAsync<Server.Application.Abstractions.Persistence.MediaUploadUnavailableException>(
             () => SendImageMessageAsync(uploadId, previewId));
-        Assert.Equal(1, await _messages.CountChangesAsync(_chatId, 0));
+        Assert.Single((await _messages.GetChangesAsync(_chatId, 0, 10, 500)).Messages);
     }
 
     [Fact]

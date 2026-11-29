@@ -1,3 +1,4 @@
+using Server.Application.Coordinator.Sessions.Chat;
 using Server.Core.Models.TextChat.Messages;
 
 namespace Server.Application.Abstractions.Persistence;
@@ -22,13 +23,15 @@ public interface IMessagesRepository
     Task<List<ChatMessageModel>> GetPinnedAsync(int chatId, CancellationToken cancellationToken = default);
     Task<int> CountPinnedAsync(int chatId, CancellationToken cancellationToken = default);
 
-    Task<List<ChatMessageModel>> GetChangesAsync(int chatId,
+    /// <summary>
+    /// Messages changed after <paramref name="afterRevision"/> up to the current revision of the chat, in revision order.
+    /// Asks for a reset when the revision is one the chat never had or more than
+    /// <paramref name="resetThreshold"/> messages changed since it.
+    /// </summary>
+    Task<ChatChanges> GetChangesAsync(int chatId,
         long afterRevision,
         int take,
-        CancellationToken cancellationToken = default);
-
-    Task<int> CountChangesAsync(int chatId,
-        long afterRevision,
+        int resetThreshold,
         CancellationToken cancellationToken = default);
 
     Task<long> GetRevisionAsync(int chatId,

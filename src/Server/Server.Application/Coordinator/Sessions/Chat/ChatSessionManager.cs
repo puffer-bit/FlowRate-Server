@@ -339,16 +339,8 @@ public class ChatSessionManager : IChatSessionManager
             if (!_sessions.ContainsKey(sessionId))
                 return (ErrorCode.ChatNotFound, null);
 
-            var revision = await _messagesRepository.GetRevisionAsync(sessionId);
-            if (afterRevision > revision)
-                return (null, new ChatChanges([], revision, false, true));
-
-            var count = await _messagesRepository.CountChangesAsync(sessionId, afterRevision);
-            if (count > ChangesResetThreshold)
-                return (null, new ChatChanges([], revision, false, true));
-
-            var messages = await _messagesRepository.GetChangesAsync(sessionId, afterRevision, take);
-            return (null, new ChatChanges(messages, revision, count > messages.Count, false));
+            return (null, await _messagesRepository.GetChangesAsync(sessionId, afterRevision, take,
+                ChangesResetThreshold));
         }
         catch (Exception e)
         {

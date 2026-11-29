@@ -85,7 +85,7 @@ public sealed class MessagesRepositoryTests : IDisposable
         Assert.True(loaded.IsReadOnly);
         Assert.Equal(content.ToFallbackText(), loaded.TextContent!.Text);
         Assert.Equal(content, Assert.Single(await _repository.GetBeforeAsync(_chatId, null, 10)).SystemContent);
-        Assert.Equal(content, Assert.Single(await _repository.GetChangesAsync(_chatId, 0, 10)).SystemContent);
+        Assert.Equal(content, Assert.Single((await _repository.GetChangesAsync(_chatId, 0, 10, 500)).Messages).SystemContent);
         Assert.Equal(stored.Revision, await _repository.GetRevisionAsync(_chatId));
         using var context = _factory.CreateDbContext();
         Assert.False(context.Database.HasPendingModelChanges());
@@ -139,7 +139,7 @@ public sealed class MessagesRepositoryTests : IDisposable
         await Edit(id, "new preview");
         stored = Assert.Single(await _repository.GetPinnedAsync(_chatId));
         Assert.Equal("new preview", stored.TextContent!.Text);
-        Assert.True(Assert.Single(await _repository.GetChangesAsync(_chatId, revision, 30)).IsPinned);
+        Assert.True(Assert.Single((await _repository.GetChangesAsync(_chatId, revision, 30, 500)).Messages).IsPinned);
         await _repository.DeleteAsync(id);
         Assert.Empty(await _repository.GetPinnedAsync(_chatId));
         Assert.False((await _repository.GetByIdAsync(id))!.IsPinned);
@@ -186,8 +186,8 @@ public sealed class MessagesRepositoryTests : IDisposable
         Assert.Equal(2, stored.Reactions.Count);
         Assert.Contains(stored.Reactions, r => r.UserId == 3 && r.Emoji == first);
         Assert.Contains(stored.Reactions, r => r.UserId == 2 && r.Emoji == second);
-        var changes = await _repository.GetChangesAsync(_chatId, reactionRevision, 50);
-        Assert.Equal(2, Assert.Single(changes).Reactions.Count);
+        var changes = await _repository.GetChangesAsync(_chatId, reactionRevision, 50, 500);
+        Assert.Equal(2, Assert.Single(changes.Messages).Reactions.Count);
 
         stored.RemoveReaction(3, first);
         stored.RemoveReaction(2, second);
@@ -261,15 +261,18 @@ public sealed class MessagesRepositoryTests : IDisposable
         await Edit(edited, "final");
         await _repository.DeleteAsync(deleted);
 
-        var changes = await _repository.GetChangesAsync(_chatId, 1, 100);
+        var changes = await _repository.GetChangesAsync(_chatId, 1, 100, 500);
+        var messages = changes.Messages;
 
-        Assert.Equal([edited, deleted], changes.Select(m => m.Id));
-        Assert.Equal([5, 6], changes.Select(m => m.Revision));
-        Assert.Equal("final", changes[0].TextContent!.Text);
-        Assert.True(changes[1].IsDeleted);
-        Assert.Null(changes[1].TextContent);
-        Assert.Equal(2, await _repository.CountChangesAsync(_chatId, 1));
-        Assert.DoesNotContain(changes, m => m.Id == kept);
+        Assert.Equal([edited, deleted], messages.Select(m => m.Id));
+        Assert.Equal([5, 6], messages.Select(m => m.Revision));
+        Assert.Equal("final", messages[0].TextContent!.Text);
+        Assert.True(messages[1].IsDeleted);
+        Assert.Null(messages[1].TextContent);
+        Assert.DoesNotContain(messages, m => m.Id == kept);
+        Assert.Equal(6, changes.Revision);
+        Assert.False(changes.HasMore);
+        Assert.False(changes.Reset);
     }
 
     [Fact]
@@ -278,10 +281,41 @@ public sealed class MessagesRepositoryTests : IDisposable
         for (var i = 0; i < 5; i++)
             await Add($"message {i}");
 
-        var changes = await _repository.GetChangesAsync(_chatId, 0, 2);
+        var changes = await _repository.GetChangesAsync(_chatId, 0, 2, 500);
 
-        Assert.Equal([1, 2], changes.Select(m => m.Revision));
-        Assert.Equal(5, await _repository.CountChangesAsync(_chatId, 0));
+        Assert.Equal([1, 2], changes.Messages.Select(m => m.Revision));
+        Assert.True(changes.HasMore);
+        Assert.False(changes.Reset);
+        Assert.Equal(5, changes.Revision);
+        Assert.False((await _repository.GetChangesAsync(_chatId, 3, 2, 500)).HasMore);
+    }
+
+    [Fact]
+    public async Task Changes_MoreThanTheThreshold_AskForReset()
+    {
+        for (var i = 0; i < 5; i++)
+            await Add($"message {i}");
+
+        var tooMany = await _repository.GetChangesAsync(_chatId, 0, 100, 4);
+        var enough = await _repository.GetChangesAsync(_chatId, 1, 100, 4);
+
+        Assert.True(tooMany.Reset);
+        Assert.Empty(tooMany.Messages);
+        Assert.Equal(5, tooMany.Revision);
+        Assert.False(enough.Reset);
+        Assert.Equal(4, enough.Messages.Count);
+    }
+
+    [Fact]
+    public async Task Changes_FromARevisionTheChatNeverHad_AskForReset()
+    {
+        await Add("only");
+
+        var changes = await _repository.GetChangesAsync(_chatId, 50, 100, 500);
+
+        Assert.True(changes.Reset);
+        Assert.Empty(changes.Messages);
+        Assert.Equal(1, changes.Revision);
     }
 
     [Fact]
