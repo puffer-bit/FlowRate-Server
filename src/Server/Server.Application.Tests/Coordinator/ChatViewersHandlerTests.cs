@@ -134,6 +134,22 @@ public sealed class ChatViewersHandlerTests : IDisposable
     }
 
     [Fact]
+    public async Task ReconfiguringWithTheSameAudienceDoesNotRebuildTheRows()
+    {
+        _all[3] = User(3, "Alice");
+        await Subscribe();
+        _visibility.Reconfigured(_chat);
+        _users.Invocations.Clear();
+        _sent.Clear();
+
+        // A new last message reconfigures the chat, but nobody may see it who could not before
+        _visibility.Reconfigured(_chat);
+
+        _users.Verify(users => users.GetAllUsersAsync(), Times.Never);
+        Assert.Empty(_sent);
+    }
+
+    [Fact]
     public async Task ChangesSendOnlyUpsertsAndRemovalsWithoutAnotherSnapshot()
     {
         _all[3] = User(3, "Alice");
