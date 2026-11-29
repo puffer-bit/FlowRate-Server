@@ -60,6 +60,7 @@ public class MessagesRepository : IMessagesRepository
         var entities = await WithContent(context.ChatMessagesEntities)
             .Where(x => x.ChatId == chatId)
             .OrderByDescending(x => x.SentTime)
+            .ThenByDescending(x => x.Id)
             .Skip(skip)
             .Take(take)
             .ToListAsync(cancellationToken);
@@ -107,6 +108,13 @@ public class MessagesRepository : IMessagesRepository
             .OrderByDescending(x => x.PinnedAt).ThenByDescending(x => x.Id)
             .ToListAsync(cancellationToken);
         return await ToModelsAsync(context, entities, cancellationToken);
+    }
+
+    public async Task<int> CountPinnedAsync(int chatId, CancellationToken cancellationToken = default)
+    {
+        await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken);
+        return await context.ChatMessagesEntities
+            .CountAsync(x => x.ChatId == chatId && x.PinnedAt != null, cancellationToken);
     }
 
     public async Task<List<ChatMessageModel>> GetChangesAsync(int chatId,
@@ -258,9 +266,11 @@ public class MessagesRepository : IMessagesRepository
         return entity.Revision;
     }
 
+    // Split: in one statement the images, videos, files and reactions of a message multiply each other's rows
     private static IQueryable<ChatMessageEntity> WithContent(IQueryable<ChatMessageEntity> messages) =>
         messages
             .AsNoTracking()
+            .AsSplitQuery()
             .Include(x => x.TextContent)
             .Include(x => x.Images)
             .Include(x => x.Videos)
@@ -306,6 +316,7 @@ public class MessagesRepository : IMessagesRepository
             : await context.ChatMessagesEntities
                 .AsNoTracking()
                 .IgnoreQueryFilters()
+                .AsSplitQuery()
                 .Include(x => x.Images)
                 .Include(x => x.Videos)
                 .Include(x => x.Files)

@@ -372,7 +372,7 @@ public class ChatSessionManagerTests
     {
         var chatId = await CreateChat("pins");
         StoreMessage(5, chatId);
-        _messages.Setup(r => r.GetPinnedAsync(chatId, It.IsAny<CancellationToken>())).ReturnsAsync([]);
+        _messages.Setup(r => r.CountPinnedAsync(chatId, It.IsAny<CancellationToken>())).ReturnsAsync(0);
         _messages.Setup(r => r.UpdateAsync(It.IsAny<ChatMessageModel>(), It.IsAny<CancellationToken>())).ReturnsAsync(9);
         Assert.Null(await _manager.SetPinnedAsync(chatId, 5, true, 2));
         var pinnedAt = _storedMessages[5].PinnedAt;
@@ -394,8 +394,7 @@ public class ChatSessionManagerTests
     {
         var chat = await CreateChat("limit");
         StoreMessage(5, chat);
-        _messages.Setup(r => r.GetPinnedAsync(chat, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(Enumerable.Repeat(_storedMessages[5], 100).ToList());
+        _messages.Setup(r => r.CountPinnedAsync(chat, It.IsAny<CancellationToken>())).ReturnsAsync(100);
         Assert.Equal(ErrorCode.InvalidRequest, await _manager.SetPinnedAsync(chat, 5, true, 2));
         _storedMessages[5].SetPinned(true, 1, DateTimeOffset.UtcNow);
         Assert.Null(await _manager.SetPinnedAsync(chat, 5, true, 2));

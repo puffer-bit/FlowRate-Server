@@ -492,7 +492,7 @@ public class ChatSessionManager : IChatSessionManager
             if (message.IsSystem) return ErrorCode.InsufficientPermissions;
             if (message.IsPinned == pinned) return null;
             // Bound the independently loaded list of pins.
-            if (pinned && (await _messagesRepository.GetPinnedAsync(sessionId)).Count >= 100)
+            if (pinned && await _messagesRepository.CountPinnedAsync(sessionId) >= 100)
                 return ErrorCode.InvalidRequest;
             message.SetPinned(pinned, userId, DateTimeOffset.UtcNow);
             message.MarkChanged(await _messagesRepository.UpdateAsync(message));
@@ -545,25 +545,31 @@ public class ChatSessionManager : IChatSessionManager
             if (anchor == null || (anchor.IsDeleted && direction == ChatHistoryDirection.Around))
                 return (ErrorCode.MessageNotFound, null);
             var revision = await _messagesRepository.GetRevisionAsync(sessionId);
+            // One message more than asked says whether there are more on that side, with no query of its own
             List<ChatMessageModel> messages;
+            bool older, newer;
             switch (direction)
             {
                 case ChatHistoryDirection.Before:
-                    messages = await _messagesRepository.GetBeforeAsync(sessionId, messageId, take);
+                    (messages, older) = TrimFirst(await _messagesRepository.GetBeforeAsync(sessionId, messageId, take + 1), take);
+                    newer = (await _messagesRepository.GetAfterAsync(sessionId,
+                        messages.Count > 0 ? messages[^1].Id : messageId, 1)).Count > 0;
                     break;
                 case ChatHistoryDirection.After:
-                    messages = await _messagesRepository.GetAfterAsync(sessionId, messageId, take);
+                    (messages, newer) = TrimLast(await _messagesRepository.GetAfterAsync(sessionId, messageId, take + 1), take);
+                    older = (await _messagesRepository.GetBeforeAsync(sessionId,
+                        messages.Count > 0 ? messages[0].Id : messageId, 1)).Count > 0;
                     break;
                 default:
-                    messages = await _messagesRepository.GetBeforeAsync(sessionId, messageId, take / 2);
-                    messages.Add(anchor!);
-                    messages.AddRange(await _messagesRepository.GetAfterAsync(sessionId, messageId, take - take / 2 - 1));
+                    (messages, older) = TrimFirst(
+                        await _messagesRepository.GetBeforeAsync(sessionId, messageId, take / 2 + 1), take / 2);
+                    messages.Add(anchor);
+                    var afterTake = take - take / 2 - 1;
+                    (var after, newer) = TrimLast(
+                        await _messagesRepository.GetAfterAsync(sessionId, messageId, afterTake + 1), afterTake);
+                    messages.AddRange(after);
                     break;
             }
-            var first = messages.Count > 0 ? messages[0].Id : messageId;
-            var last = messages.Count > 0 ? messages[^1].Id : messageId;
-            var older = (await _messagesRepository.GetBeforeAsync(sessionId, first, 1)).Count > 0;
-            var newer = (await _messagesRepository.GetAfterAsync(sessionId, last, 1)).Count > 0;
             return (null, new ChatHistoryWindow(messages, revision, older, newer));
         }
         catch (Exception exception)
@@ -918,6 +924,24 @@ public class ChatSessionManager : IChatSessionManager
         {
             _logger.LogWarning(e, "Deleting the files of removed messages failed.");
         }
+    }
+
+    /// <summary>Drops the oldest message of one more than <paramref name="take"/>, telling whether it was there.</summary>
+    private static (List<ChatMessageModel> messages, bool more) TrimFirst(List<ChatMessageModel> messages, int take)
+    {
+        if (messages.Count <= take)
+            return (messages, false);
+        messages.RemoveRange(0, messages.Count - take);
+        return (messages, true);
+    }
+
+    /// <summary>Drops the newest message of one more than <paramref name="take"/>, telling whether it was there.</summary>
+    private static (List<ChatMessageModel> messages, bool more) TrimLast(List<ChatMessageModel> messages, int take)
+    {
+        if (messages.Count <= take)
+            return (messages, false);
+        messages.RemoveRange(take, messages.Count - take);
+        return (messages, true);
     }
 
     private SemaphoreSlim MessageWriteLockOf(int sessionId) =>
