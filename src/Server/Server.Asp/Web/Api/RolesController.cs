@@ -1,6 +1,8 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Server.Application.Abstractions.Persistence;
-using Server.Application.Orchestrator.Roles;
+using Server.Application.Coordinator.Roles;
+using Server.Application.Orchestrator.Control;
 using Server.Application.Orchestrator.Settings;
 using Server.Asp.Web.Api.Contracts;
 using Server.Core.Models.User;
@@ -10,13 +12,14 @@ namespace Server.Asp.Web.Api;
 /// <summary>
 /// Coordinator roles and who has them, for the browser control panel. The panel acts as the system user, which
 /// may do anything; it is the way to make the first administrator. Clients change the same roles through the
-/// coordinator, so both go through <see cref="IRoleService"/>.
+/// coordinator, so both go through its <see cref="IRoleService"/>: only while it runs, stopped it is only read.
 /// </summary>
+[Authorize]
 [ApiController]
 [Route(PanelRoutes.Coordinator)]
 [Produces("application/json")]
 public class RolesController(
-    IRoleService roleService,
+    ICoordinatorControl control,
     ICoordinatorSettingsService settingsService,
     IUserRepository userRepository) : ControllerBase
 {
@@ -29,7 +32,7 @@ public class RolesController(
         if (!await ExistsAsync(id, ct))
             return NotFound();
 
-        return Ok((await roleService.LoadAsync(id, ct)).ToDtos());
+        return Ok((await control.GetRolesAsync(id, ct)).Select(role => role.ToDto()).ToList());
     }
 
     [HttpPost("roles")]
@@ -37,10 +40,11 @@ public class RolesController(
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<RoleDto>> CreateRole(string id, RoleChangeDto role, CancellationToken ct)
     {
-        if (!await ExistsAsync(id, ct))
-            return NotFound();
+        var (roles, refusal) = await RolesAsync(id, ct);
+        if (roles == null)
+            return refusal!;
 
-        var result = await roleService.CreateAsync(id, Panel, role.ToChange(), ct);
+        var result = await roles.CreateAsync(Panel, role.ToChange(), ct);
         return result.Status == RoleOperationStatus.Done ? result.Value!.ToDto() : Failure(result.Status);
     }
 
@@ -51,10 +55,11 @@ public class RolesController(
     public async Task<ActionResult<RoleDto>> UpdateRole(string id, int roleId, UpdateRoleDto role,
         CancellationToken ct)
     {
-        if (!await ExistsAsync(id, ct))
-            return NotFound();
+        var (roles, refusal) = await RolesAsync(id, ct);
+        if (roles == null)
+            return refusal!;
 
-        var result = await roleService.UpdateAsync(id, Panel, roleId, role.ToChange(), role.ExpectedRevision, ct);
+        var result = await roles.UpdateAsync(Panel, roleId, role.ToChange(), role.ExpectedRevision, ct);
         return result.Status == RoleOperationStatus.Done ? result.Value!.ToDto() : Failure(result.Status);
     }
 
@@ -64,10 +69,11 @@ public class RolesController(
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> DeleteRole(string id, int roleId, CancellationToken ct)
     {
-        if (!await ExistsAsync(id, ct))
-            return NotFound();
+        var (roles, refusal) = await RolesAsync(id, ct);
+        if (roles == null)
+            return refusal!;
 
-        var result = await roleService.DeleteAsync(id, Panel, roleId, ct);
+        var result = await roles.DeleteAsync(Panel, roleId, ct);
         return result.Status == RoleOperationStatus.Done ? NoContent() : Failure(result.Status);
     }
 
@@ -78,10 +84,11 @@ public class RolesController(
     public async Task<ActionResult<IReadOnlyList<RoleDto>>> ReorderRoles(string id, ReorderRolesDto order,
         CancellationToken ct)
     {
-        if (!await ExistsAsync(id, ct))
-            return NotFound();
+        var (roles, refusal) = await RolesAsync(id, ct);
+        if (roles == null)
+            return refusal!;
 
-        var result = await roleService.ReorderAsync(id, Panel, order.RoleIds, ct);
+        var result = await roles.ReorderAsync(Panel, order.RoleIds, ct);
         return result.Status == RoleOperationStatus.Done ? Ok(result.Value!.ToDtos()) : Failure(result.Status);
     }
 
@@ -106,10 +113,11 @@ public class RolesController(
     public async Task<ActionResult<IReadOnlyList<int>>> AssignRole(string id, int userId, int roleId,
         CancellationToken ct)
     {
-        if (!await ExistsAsync(id, ct))
-            return NotFound();
+        var (roles, refusal) = await RolesAsync(id, ct);
+        if (roles == null)
+            return refusal!;
 
-        var result = await roleService.AssignAsync(id, Panel, userId, roleId, ct);
+        var result = await roles.AssignAsync(Panel, userId, roleId, ct);
         return result.Status == RoleOperationStatus.Done ? Ok(result.Value!.Order().ToList()) : Failure(result.Status);
     }
 
@@ -120,15 +128,28 @@ public class RolesController(
     public async Task<ActionResult<IReadOnlyList<int>>> UnassignRole(string id, int userId, int roleId,
         CancellationToken ct)
     {
-        if (!await ExistsAsync(id, ct))
-            return NotFound();
+        var (roles, refusal) = await RolesAsync(id, ct);
+        if (roles == null)
+            return refusal!;
 
-        var result = await roleService.UnassignAsync(id, Panel, userId, roleId, ct);
+        var result = await roles.UnassignAsync(Panel, userId, roleId, ct);
         return result.Status == RoleOperationStatus.Done ? Ok(result.Value!.Order().ToList()) : Failure(result.Status);
     }
 
     private async Task<bool> ExistsAsync(string id, CancellationToken ct) =>
         await settingsService.GetAsync(id, ct) != null;
+
+    /// <summary>The roles of the running coordinator to change; else the answer: no such coordinator, or start it.</summary>
+    private async Task<(IRoleService? Roles, ActionResult? Refusal)> RolesAsync(string id, CancellationToken ct)
+    {
+        if (!await ExistsAsync(id, ct))
+            return (null, NotFound());
+        return control.RolesOf(id) is { } roles
+            ? (roles, null)
+            : (null, Problem(statusCode: StatusCodes.Status409Conflict,
+                title: "Start the coordinator before changing roles.",
+                type: PanelProblems.CoordinatorNotRunning));
+    }
 
     private ObjectResult Failure(RoleOperationStatus status) => status switch
     {

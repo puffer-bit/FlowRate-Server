@@ -22,6 +22,8 @@ public sealed class SessionVisibility : IDisposable
     private readonly Lock _lock = new();
     // The sessions each user was last told about, from its first full list on
     private readonly Dictionary<int, HashSet<int>> _shown = new();
+    // What decides who sees each session, as it was when it last changed: a new message changes nothing of it
+    private readonly Dictionary<int, string> _audiences = new();
 
     private ICoordinatorPermissions? _permissions;
     private ISessionManager? _sessions;
@@ -69,11 +71,12 @@ public sealed class SessionVisibility : IDisposable
     }
 
     /// <summary>Sends something that happened in a session to the connected users who may see it.</summary>
-    public void Send(int sessionId, BaseMessage message)
+    /// <param name="alsoTo">A user it concerns, who is told even when they may no longer see the session.</param>
+    public void Send(int sessionId, BaseMessage message, int? alsoTo = null)
     {
         if (_sessions != null && _sessions.TryGetSessionModel(sessionId, out var session))
-            _messageSender.BroadcastMessage(ConnectedUsers().Where(userId => CanView(userId, session)).ToList(),
-                message);
+            _messageSender.BroadcastMessage(ConnectedUsers()
+                .Where(userId => userId == alsoTo || CanView(userId, session)).ToList(), message);
     }
 
     public void Created(SessionModel session)
@@ -90,8 +93,12 @@ public sealed class SessionVisibility : IDisposable
     /// Sends the changed session to those who may see it; those who no longer may get it deleted, those who now
     /// may get it created.
     /// </summary>
+    public event Action? AudienceChanged;
+
     public void Reconfigured(SessionModel session)
     {
+        if (TakeAudience(session))
+            AudienceChanged?.Invoke();
         foreach (var userId in ConnectedUsers())
             Update(userId, session, ReconfiguredNotification(session));
     }
@@ -99,10 +106,15 @@ public sealed class SessionVisibility : IDisposable
     /// <summary>Tells everyone; a client that never had the session ignores it.</summary>
     public void Deleted(int sessionId, BaseMessage notification)
     {
+        AudienceChanged?.Invoke();
+        List<int> recipients;
         lock (_lock)
-            foreach (var shown in _shown.Values)
-                shown.Remove(sessionId);
-        _messageSender.BroadcastMessage(notification);
+        {
+            _audiences.Remove(sessionId);
+            recipients = _shown.Where(pair => pair.Value.Contains(sessionId)).Select(pair => pair.Key).ToList();
+            foreach (var shown in _shown.Values) shown.Remove(sessionId);
+        }
+        _messageSender.BroadcastMessage(recipients, notification);
     }
 
     /// <summary>Brings the session lists of the users in step with what they may see now.</summary>
@@ -142,6 +154,35 @@ public sealed class SessionVisibility : IDisposable
         };
         if (message != null)
             _messageSender.SendMessageByUserId(userId, message);
+    }
+
+    /// <returns>Whether who may see the session changed since it was last taken; true the first time.</returns>
+    private bool TakeAudience(SessionModel session)
+    {
+        var audience = AudienceOf(session);
+        lock (_lock)
+        {
+            if (_audiences.TryGetValue(session.Id, out var previous) && previous == audience)
+                return false;
+            _audiences[session.Id] = audience;
+            return true;
+        }
+    }
+
+    /// <summary>Everything the permissions in a session are decided by, see CoordinatorRoles.</summary>
+    private static string AudienceOf(SessionModel session)
+    {
+        var overrides = string.Join(';', session.PermissionOverrides
+            .OrderBy(o => o.RoleId)
+            .Select(o => $"{o.RoleId}:{(ulong)o.Allow}:{(ulong)o.Deny}"));
+        return session switch
+        {
+            ChatSessionModel chat =>
+                $"chat|{chat.Kind}|{chat.OwnerUserId}|{string.Join(',', chat.MemberIds.Order())}|{overrides}",
+            HybridSessionModel hybrid =>
+                $"hybrid|{hybrid.CallModeratorId}|{(hybrid.CallDevices is { } devices ? string.Join(',', devices.Keys.Order()) : "-")}|{overrides}",
+            _ => $"{session.SessionType}|{overrides}"
+        };
     }
 
     private IEnumerable<int> ConnectedUsers() =>

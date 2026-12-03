@@ -1,5 +1,5 @@
 using Server.Core.Models.Orchestrator;
-using Server.Infrastructure.Database.Entities;
+using Server.Database.Entities;
 
 namespace Server.Infrastructure.Mappers;
 
@@ -46,7 +46,8 @@ public static class OrchestratorEntityMapper
                 CityName = entity.CityName,
                 Locale = entity.Locale
             },
-            IsFirstLaunch = entity.IsFirstLaunch
+            IsFirstLaunch = entity.IsFirstLaunch,
+            PanelRequiresTwoFactor = entity.PanelRequiresTwoFactor
         };
     }
 
@@ -82,7 +83,8 @@ public static class OrchestratorEntityMapper
             RegionCode = model.Region.RegionCode,
             CityName = model.Region.CityName,
             Locale = model.Region.Locale,
-            IsFirstLaunch = model.IsFirstLaunch
+            IsFirstLaunch = model.IsFirstLaunch,
+            PanelRequiresTwoFactor = model.PanelRequiresTwoFactor
         };
     }
 }

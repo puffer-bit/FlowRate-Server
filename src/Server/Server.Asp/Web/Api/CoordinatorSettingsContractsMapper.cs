@@ -1,3 +1,4 @@
+using Server.Application.Abstractions.Push;
 using Server.Application.Abstractions.Sfu;
 using Server.Application.Orchestrator.Settings;
 using Server.Asp.Web.Api.Contracts;
@@ -9,7 +10,8 @@ namespace Server.Asp.Web.Api;
 
 public static class CoordinatorSettingsContractsMapper
 {
-    public static CoordinatorSettingsDto ToSettingsDto(this CoordinatorInstanceModel model) => new(
+    public static CoordinatorSettingsDto ToSettingsDto(this CoordinatorInstanceModel model,
+        PushTransport pushTransport = PushTransport.None) => new(
         model.Id,
         model.Revision,
         model.Name,
@@ -20,23 +22,61 @@ public static class CoordinatorSettingsContractsMapper
         model.MaxOnlineUsers,
         model.MaxUsers,
         new MotdSettingsDto { IsEnabled = model.Motd.IsEnabled, Text = model.Motd.Text },
-        new AccessListSettingsDto { AllowedIps = model.AccessList.AllowedIps, BannedIps = model.AccessList.BannedIps },
-        new HeartbeatSettingsDto
-        {
-            IntervalSeconds = model.Heartbeat.IntervalSeconds, TimeoutSeconds = model.Heartbeat.TimeoutSeconds
-        },
-        new MediaSettingsDto
-        {
-            MaxFileSizeBytes = model.Media.MaxFileSizeBytes, StorageQuotaBytes = model.Media.StorageQuotaBytes
-        },
-        new UploadSettingsDto
-        {
-            MaxUnattachedPerUser = model.Uploads.MaxUnattachedUploadsPerUser,
-            UnattachedLifetimeHours = model.Uploads.UnattachedLifetimeHours,
-            TokenLifetimeMinutes = model.Uploads.TokenLifetimeMinutes
-        },
+        new AccessListSettingsDto { AllowedIps = model.AccessList.AllowedIps },
+        model.Heartbeat.ToDto(),
+        model.Media.ToDto(),
+        model.Uploads.ToDto(),
         model.RateLimits.ToDto(),
-        model.SfuNodeIds);
+        model.SfuNodeIds,
+        model.MaxBots,
+        model.AreLinkPreviewsEnabled,
+        model.Proxy.ToDto(),
+        pushTransport);
+
+    /// <summary>The values a new coordinator starts with, for the panel to reset sections of a form to.</summary>
+    public static CoordinatorSettingsDefaultsDto DefaultsDto { get; } = new(
+        CoordinatorHeartbeatSettings.Default.ToDto(),
+        CoordinatorMediaSettings.Default.ToDto(),
+        CoordinatorUploadSettings.Default.ToDto(),
+        CoordinatorRateLimitSettings.Default.ToDto(),
+        CoordinatorInstanceModel.DefaultMaxBots);
+
+    public static HeartbeatSettingsDto ToDto(this CoordinatorHeartbeatSettings heartbeat) => new()
+    {
+        IntervalSeconds = heartbeat.IntervalSeconds, TimeoutSeconds = heartbeat.TimeoutSeconds
+    };
+
+    public static MediaSettingsDto ToDto(this CoordinatorMediaSettings media) => new()
+    {
+        MaxFileSizeBytes = media.MaxFileSizeBytes, StorageQuotaBytes = media.StorageQuotaBytes,
+        ImageMaxSide = media.ImageMaxSide, ImageQuality = media.ImageQuality,
+        AllowOriginalImages = media.AllowOriginalImages, VideoMaxSide = media.VideoMaxSide,
+        AllowOriginalVideos = media.AllowOriginalVideos
+    };
+
+    public static UploadSettingsDto ToDto(this CoordinatorUploadSettings uploads) => new()
+    {
+        MaxUnattachedPerUser = uploads.MaxUnattachedUploadsPerUser,
+        UnattachedLifetimeHours = uploads.UnattachedLifetimeHours,
+        TokenLifetimeMinutes = uploads.TokenLifetimeMinutes
+    };
+
+    public static ProxySettingsDto ToDto(this CoordinatorProxySettings proxy) => new(
+        proxy.Host, proxy.Port, proxy.Username, !string.IsNullOrEmpty(proxy.Password), proxy.RemoteDns,
+        proxy.LinkPreviews, proxy.PushFcm, proxy.PushRelay);
+
+    public static ProxyChange ToChange(this UpdateProxySettingsDto proxy) => new()
+    {
+        Host = proxy.Host,
+        Port = proxy.Port,
+        Username = proxy.Username,
+        NewPassword = proxy.NewPassword,
+        RemovePassword = proxy.RemovePassword,
+        RemoteDns = proxy.RemoteDns,
+        LinkPreviews = proxy.LinkPreviews,
+        PushFcm = proxy.PushFcm,
+        PushRelay = proxy.PushRelay
+    };
 
     public static RateLimitSettingsDto ToDto(this CoordinatorRateLimitSettings limits) => new()
     {
@@ -83,19 +123,26 @@ public static class CoordinatorSettingsContractsMapper
         RemovePassword = settings.RemovePassword,
         MaxOnlineUsers = settings.MaxOnlineUsers,
         MaxUsers = settings.MaxUsers,
+        MaxBots = settings.MaxBots,
         IsMotdEnabled = settings.Motd.IsEnabled,
         MotdText = settings.Motd.Text,
         AllowedIps = settings.AccessList.AllowedIps,
-        BannedIps = settings.AccessList.BannedIps,
         HeartbeatIntervalSeconds = settings.Heartbeat.IntervalSeconds,
         HeartbeatTimeoutSeconds = settings.Heartbeat.TimeoutSeconds,
         MaxFileSizeBytes = settings.Media.MaxFileSizeBytes,
         StorageQuotaBytes = settings.Media.StorageQuotaBytes,
+        ImageMaxSide = settings.Media.ImageMaxSide,
+        ImageQuality = settings.Media.ImageQuality,
+        AllowOriginalImages = settings.Media.AllowOriginalImages,
+        VideoMaxSide = settings.Media.VideoMaxSide,
+        AllowOriginalVideos = settings.Media.AllowOriginalVideos,
         MaxUnattachedUploadsPerUser = settings.Uploads.MaxUnattachedPerUser,
         UnattachedUploadLifetimeHours = settings.Uploads.UnattachedLifetimeHours,
         MediaTokenLifetimeMinutes = settings.Uploads.TokenLifetimeMinutes,
         RateLimits = settings.RateLimits.ToChange(),
-        SfuNodeIds = settings.SfuNodeIds
+        SfuNodeIds = settings.SfuNodeIds,
+        AreLinkPreviewsEnabled = settings.AreLinkPreviewsEnabled,
+        Proxy = settings.Proxy?.ToChange()
     };
 
     public static RateLimitsChange ToChange(this RateLimitSettingsDto limits) => new()

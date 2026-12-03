@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using Serilog;
+using Server.Database;
 using Shared.Serialization;
 using Server.Infrastructure.Database;
 using Server.Infrastructure.Coordinator.Connection.Gateway;
@@ -16,12 +17,11 @@ using Microsoft.Extensions.Options;
 using Server.Application.Orchestrator.SFUPool;
 using Server.Application.Orchestrator.Bootstrap;
 using Server.Application.Orchestrator.Settings;
-using Server.Application.Orchestrator.Roles;
-using Server.Application.Orchestrator.Security;
 using Server.Application.Options;
 using Server.Asp.Configuration;
 using Server.Asp.Diagnostics;
 using Server.Asp.Web;
+using Server.Asp.Web.Auth;
 using Server.Infrastructure.Options;
 using Server.Infrastructure.Security;
 using Server.Application.Abstractions.Persistence;
@@ -39,6 +39,11 @@ namespace Server.Asp
     {
         public static async Task<int> Main(string[] args)
         {
+            if (args.FirstOrDefault() == "import-sqlite")
+                return await Commands.ImportSqliteCommand.RunAsync(args[1..]);
+            if (args.FirstOrDefault() == "reset-panel-accounts")
+                return await Commands.ResetPanelAccountsCommand.RunAsync(args[1..]);
+
             try
             {
                 Console.WriteLine("Configuring services...");
@@ -104,9 +109,11 @@ namespace Server.Asp
             services.AddProblemDetails();
             services.AddOpenApi();
             services.AddPanel();
+            services.AddPanelAuthentication();
 
             // Only what is needed before the database is read; everything else lives in the database
             services.AddValidatedOptions<StorageOptions>(StorageOptions.SectionName);
+            services.AddValidatedOptions<DatabaseOptions>(DatabaseOptions.SectionName);
             services.AddValidatedOptions<CertificateOptions>(CertificateOptions.SectionName);
             services.AddValidatedOptions<OrchestratorOptions>(OrchestratorOptions.SectionName);
             services.AddValidatedOptions<PushOptions>(PushOptions.SectionName);
@@ -137,10 +144,11 @@ namespace Server.Asp
             services.AddHostedService<OrchestratorService>();
 
             services.AddPooledDbContextFactory<ServerDbContext>((provider, options) =>
-                options.UseSqlite(provider.GetRequiredService<IOptions<StorageOptions>>().Value.DatabaseConnectionString)
-                    .AddInterceptors(new SqliteSynchronousInterceptor()));
+                options.UseServerDatabase(provider.GetRequiredService<IOptions<DatabaseOptions>>().Value,
+                    provider.GetRequiredService<IOptions<StorageOptions>>().Value));
             
             services.AddSingleton<ServerCertificate>();
+            services.AddSingleton<IDatabaseInfo, DatabaseInfo>();
             services.AddSingleton(ProtocolJsonContext.Default.Options);
             services.AddSingleton<IMessageSerializer, MessageSerializer>();
             
@@ -151,20 +159,22 @@ namespace Server.Asp
             services.AddSingleton<ISfuNodeRegistry, SfuNodeRegistry>();
             services.AddSingleton<IOrchestratorInstanceContext, OrchestratorInstanceContext>();
             services.AddSingleton<IOrchestratorInstance, OrchestratorInstance>();
+            services.AddSingleton<Server.Application.Orchestrator.Control.ICoordinatorControl, Server.Application.Orchestrator.Control.CoordinatorControl>();
+            services.AddSingleton<Server.Application.Orchestrator.Restart.IServerRestartNotice, Server.Application.Orchestrator.Restart.ServerRestartNotice>();
             services.AddSingleton<ConfigurationSeeder>();
             services.AddSingleton<ICoordinatorSettingsStore, CoordinatorSettingsStore>();
             services.AddSingleton<ISfuNodeStore, SfuNodeStore>();
             services.AddSingleton<ICoordinatorSettingsService, CoordinatorSettingsService>();
-            services.AddSingleton<IRoleService, RoleService>();
-            services.AddSingleton<IUserSecurityService, UserSecurityService>();
             services.AddSingleton(TimeProvider.System);
             services.AddSingleton<IListenEndpointProbe, ListenEndpointProbe>();
             
             services.AddSingleton<IOrchestratorInstanceRepository, OrchestratorInstanceRepository>();
             services.AddSingleton<IUserRepository, UserRepository>();
+            services.AddSingleton<IBanRepository, BanRepository>();
             services.AddSingleton<ICoordinatorInstanceRepository, CoordinatorInstanceRepository>();
             services.AddSingleton<IVideoSessionRepository, VideoSessionRepository>();
             services.AddSingleton<IMessagesRepository, MessagesRepository>();
+            services.AddSingleton<ILinkPreviewRepository, LinkPreviewRepository>();
             services.AddSingleton<IChatReadStateRepository, ChatReadStateRepository>();
             services.AddSingleton<IChatSessionRepository, ChatSessionRepository>();
             services.AddSingleton<ISessionsRepository, SessionsRepository>();
@@ -175,14 +185,21 @@ namespace Server.Asp
             services.AddSingleton<IMediaUploadRepository, MediaUploadRepository>();
             services.AddSingleton<IPushDeviceRepository>(provider =>
                 new PushDeviceRepository(provider.GetRequiredService<IDbContextFactory<ServerDbContext>>()));
-            services.AddSingleton<IPushSender>(provider =>
-                PushSenderFactory.Create(provider.GetRequiredService<IOptions<PushOptions>>().Value));
+            // Every coordinator gets a sender of its own, which goes through its proxy
+            services.AddSingleton(provider => new PushSenderFactory(
+                provider.GetRequiredService<IOptions<PushOptions>>().Value,
+                provider.GetRequiredService<ILogger<PushSenderFactory>>()));
+            services.AddSingleton<IPushSenderFactory>(provider => provider.GetRequiredService<PushSenderFactory>());
             
             services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
             services.AddSingleton<ITwoFactorService, TwoFactorService>();
             services.AddSingleton<IPasskeyService, PasskeyService>();
             services.AddSingleton<IUserSecurityDataRepository, UserSecurityDataRepository>();
             services.AddSingleton<IUserPasskeyRepository, UserPasskeyRepository>();
+            services.AddSingleton<IUserSessionRepository, UserSessionRepository>();
+            services.AddSingleton<IUserLoginCodeRepository, UserLoginCodeRepository>();
+            services.AddSingleton<IPanelAccountRepository, PanelAccountRepository>();
+            services.AddSingleton<IPanelSessionRepository, PanelSessionRepository>();
         }
 
         private static void ConfigureMiddleware(WebApplication app)
@@ -190,7 +207,7 @@ namespace Server.Asp
             if (app.Environment.IsDevelopment())
             {
                 // The schema the panel frontend generates its API types from
-                app.MapOpenApi();
+                app.MapOpenApi().AllowAnonymous();
             }
             else
             {
@@ -204,10 +221,17 @@ namespace Server.Asp
         public class OrchestratorService(
             IOrchestratorInstance orchestratorInstance,
             IHostApplicationLifetime lifetime,
+            Server.Application.Orchestrator.Restart.IServerRestartNotice restartNotice,
             ILogger logger) : BackgroundService
         {
             protected override async Task ExecuteAsync(CancellationToken stoppingToken)
             {
+                // An announced restart that restarts by itself stops the process; its supervisor starts it again
+                restartNotice.Due += () =>
+                {
+                    logger.Information("The announced restart is due. Stopping the server.");
+                    lifetime.StopApplication();
+                };
                 try
                 {
                     await orchestratorInstance.Configure();
@@ -228,7 +252,7 @@ namespace Server.Asp
             {
                 try
                 {
-                    await orchestratorInstance.StopAsync(cancellationToken);
+                    await orchestratorInstance.StopAsync(cancellationToken, restartNotice.GoingDown());
                 }
                 catch (Exception e)
                 {

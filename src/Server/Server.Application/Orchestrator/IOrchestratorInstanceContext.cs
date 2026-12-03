@@ -19,8 +19,8 @@ namespace Server.Application.Orchestrator {
 
         // Time properties
         string TimeZoneId { get; set; }
-        DateTime FirstLaunchTime { get; set; }
-        DateTime CurrentLaunchTime { get; set; }
+        DateTimeOffset FirstLaunchTime { get; set; }
+        DateTimeOffset CurrentLaunchTime { get; set; }
 
         // Hardware and Software parametrs
         string OperatingSystem { get; set; }
@@ -36,7 +36,8 @@ namespace Server.Application.Orchestrator {
         
         // Security parametrs
         ConcurrentBag<string> AllowedIPs { get; init; }
-        ConcurrentBag<string> BannedIPs { get; init; }
+        /// <summary>Every control panel administrator logs in with a one-time code as well as the password.</summary>
+        bool PanelRequiresTwoFactor { get; set; }
         
         // DB actions
         void CreateContext();

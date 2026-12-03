@@ -1,4 +1,6 @@
 using System.Net;
+using System.Text;
+using Server.Core.Models.Coordinator.Settings;
 using Shared.Validation;
 
 namespace Server.Application.Orchestrator.Settings;
@@ -11,8 +13,12 @@ public static class CoordinatorSettingsValidator
 {
     private const int MaxHeartbeatSeconds = 3600;
 
+    private const int MaxProxyHostLength = 253;
+    private const int MaxProxyCredentialBytes = 255;
+
+    /// <param name="currentProxy">The saved proxy, whose password a change may keep.</param>
     public static IReadOnlyDictionary<string, string[]> Validate(CoordinatorSettingsChange change,
-        IReadOnlySet<int> knownSfuNodeIds)
+        IReadOnlySet<int> knownSfuNodeIds, CoordinatorProxySettings? currentProxy = null)
     {
         var errors = new Errors();
 
@@ -42,12 +48,14 @@ public static class CoordinatorSettingsValidator
             errors.Add(CoordinatorSettingsFields.MaxOnlineUsers,
                 "More users cannot be online than may be registered.");
 
-        if (change.MotdText?.Length > Limits.MotdTextMaxLength)
+        if (change.MaxBots < 0)
+            errors.Add(CoordinatorSettingsFields.MaxBots, "The bot limit cannot be negative.");
+
+        if (change.MotdText?.Length > Limits.MOTDTextMaxLength)
             errors.Add(CoordinatorSettingsFields.MotdText,
-                $"The message cannot be longer than {Limits.MotdTextMaxLength} characters.");
+                $"The message cannot be longer than {Limits.MOTDTextMaxLength} characters.");
 
         ValidateIps(errors, CoordinatorSettingsFields.AllowedIps, change.AllowedIps);
-        ValidateIps(errors, CoordinatorSettingsFields.BannedIps, change.BannedIps);
 
         if (change.HeartbeatIntervalSeconds is < 1 or > MaxHeartbeatSeconds)
             errors.Add(CoordinatorSettingsFields.HeartbeatInterval,
@@ -62,6 +70,15 @@ public static class CoordinatorSettingsValidator
             errors.Add(CoordinatorSettingsFields.MaxFileSize, "The largest file must be at least one byte.");
         if (change.StorageQuotaBytes < 0)
             errors.Add(CoordinatorSettingsFields.StorageQuota, "The quota cannot be negative; 0 leaves it unlimited.");
+        if (change.ImageMaxSide is < Limits.ChatImageCompressedSideMin or > Limits.ChatImageMaxSide)
+            errors.Add(CoordinatorSettingsFields.ImageMaxSide,
+                $"The side of compressed images must be from {Limits.ChatImageCompressedSideMin} to {Limits.ChatImageMaxSide} pixels.");
+        if (change.ImageQuality is < Limits.ChatImageQualityMin or > Limits.ChatImageQualityMax)
+            errors.Add(CoordinatorSettingsFields.ImageQuality,
+                $"The quality of compressed images must be from {Limits.ChatImageQualityMin} to {Limits.ChatImageQualityMax}.");
+        if (change.VideoMaxSide is < Limits.ChatVideoCompressedSideMin or > Limits.ChatVideoCompressedSideMax)
+            errors.Add(CoordinatorSettingsFields.VideoMaxSide,
+                $"The side of compressed videos must be from {Limits.ChatVideoCompressedSideMin} to {Limits.ChatVideoCompressedSideMax} pixels.");
 
         ValidateUploads(errors, change);
         ValidateRateLimits(errors, change.RateLimits);
@@ -69,7 +86,65 @@ public static class CoordinatorSettingsValidator
         foreach (var unknownId in change.SfuNodeIds.Where(id => !knownSfuNodeIds.Contains(id)).Distinct())
             errors.Add(CoordinatorSettingsFields.SfuNodeIds, $"There is no SFU node {unknownId}.");
 
+        if (change.Proxy != null)
+            ValidateProxy(errors, change.Proxy, currentProxy ?? CoordinatorProxySettings.Disabled);
+
         return errors.ToDictionary();
+    }
+
+    /// <summary>The proxy alone, as when it is tried out before saving.</summary>
+    public static IReadOnlyDictionary<string, string[]> ValidateProxy(ProxyChange proxy, CoordinatorProxySettings current)
+    {
+        var errors = new Errors();
+        ValidateProxy(errors, proxy, current);
+        return errors.ToDictionary();
+    }
+
+    private static void ValidateProxy(Errors errors, ProxyChange proxy, CoordinatorProxySettings current)
+    {
+        if (proxy.HasHost)
+        {
+            var host = proxy.Host!.Trim();
+            if (host.Length > MaxProxyHostLength
+                || Uri.CheckHostName(host) is not (UriHostNameType.Dns or UriHostNameType.IPv4 or UriHostNameType.IPv6))
+                errors.Add(CoordinatorSettingsFields.ProxyHost,
+                    "Enter a host name or an IP address without a scheme or port.");
+            ValidatePort(errors, CoordinatorSettingsFields.ProxyPort, proxy.Port);
+        }
+
+        if (proxy.RemovePassword && proxy.NewPassword != null)
+            errors.Add(CoordinatorSettingsFields.ProxyNewPassword, "Either set a new password or remove it, not both.");
+        else if (proxy.NewPassword is { Length: 0 })
+            errors.Add(CoordinatorSettingsFields.ProxyNewPassword, "The password cannot be empty; remove it instead.");
+        else if (proxy.NewPassword != null && Encoding.UTF8.GetByteCount(proxy.NewPassword) > MaxProxyCredentialBytes)
+            errors.Add(CoordinatorSettingsFields.ProxyNewPassword,
+                $"The password cannot be longer than {MaxProxyCredentialBytes} bytes.");
+
+        var username = proxy.Username?.Trim();
+        if (!string.IsNullOrEmpty(username))
+        {
+            if (Encoding.UTF8.GetByteCount(username) > MaxProxyCredentialBytes)
+                errors.Add(CoordinatorSettingsFields.ProxyUsername,
+                    $"The username cannot be longer than {MaxProxyCredentialBytes} bytes.");
+            var password = proxy.RemovePassword ? null : proxy.NewPassword ?? current.Password;
+            if (string.IsNullOrEmpty(password))
+                errors.Add(CoordinatorSettingsFields.ProxyNewPassword, "A username needs a password.");
+        }
+        else if (proxy.NewPassword is { Length: > 0 })
+            errors.Add(CoordinatorSettingsFields.ProxyUsername, "A password needs a username.");
+
+        foreach (var (field, route) in new[]
+                 {
+                     (CoordinatorSettingsFields.ProxyLinkPreviews, proxy.LinkPreviews),
+                     (CoordinatorSettingsFields.ProxyPushFcm, proxy.PushFcm),
+                     (CoordinatorSettingsFields.ProxyPushRelay, proxy.PushRelay)
+                 })
+        {
+            if (!Enum.IsDefined(route))
+                errors.Add(field, "Unknown route.");
+            else if (route != ProxyRoute.Off && !proxy.HasHost)
+                errors.Add(field, "Set up the proxy first, or keep this service straight.");
+        }
     }
 
     private static void ValidateUploads(Errors errors, CoordinatorSettingsChange change)
@@ -151,17 +226,27 @@ public static class CoordinatorSettingsFields
     public const string NewPassword = "NewPassword";
     public const string MaxOnlineUsers = "MaxOnlineUsers";
     public const string MaxUsers = "MaxUsers";
+    public const string MaxBots = "MaxBots";
     public const string MotdText = "Motd.Text";
     public const string AllowedIps = "AccessList.AllowedIps";
-    public const string BannedIps = "AccessList.BannedIps";
     public const string HeartbeatInterval = "Heartbeat.IntervalSeconds";
     public const string HeartbeatTimeout = "Heartbeat.TimeoutSeconds";
     public const string MaxFileSize = "Media.MaxFileSizeBytes";
     public const string StorageQuota = "Media.StorageQuotaBytes";
+    public const string ImageMaxSide = "Media.ImageMaxSide";
+    public const string ImageQuality = "Media.ImageQuality";
+    public const string VideoMaxSide = "Media.VideoMaxSide";
     public const string MaxUnattachedUploads = "Uploads.MaxUnattachedPerUser";
     public const string UnattachedUploadLifetime = "Uploads.UnattachedLifetimeHours";
     public const string MediaTokenLifetime = "Uploads.TokenLifetimeMinutes";
     public const string SfuNodeIds = "SfuNodeIds";
+    public const string ProxyHost = "Proxy.Host";
+    public const string ProxyPort = "Proxy.Port";
+    public const string ProxyUsername = "Proxy.Username";
+    public const string ProxyNewPassword = "Proxy.NewPassword";
+    public const string ProxyLinkPreviews = "Proxy.LinkPreviews";
+    public const string ProxyPushFcm = "Proxy.PushFcm";
+    public const string ProxyPushRelay = "Proxy.PushRelay";
 
     /// <summary>A field of the rate limits, as "RateLimits.ChatWrite"; a rate adds ".Count" or ".PeriodSeconds".</summary>
     public static string RateLimit(string name) => $"RateLimits.{name}";

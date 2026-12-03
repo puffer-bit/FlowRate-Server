@@ -1,8 +1,7 @@
 using Server.Application.Coordinator.Messaging;
 using Server.Application.Mappers;
-using Server.Application.Orchestrator.Roles;
+using Server.Application.Coordinator.Roles;
 using Shared.Enums;
-using Shared.Enums.Coordinator;
 using Shared.Models;
 using Shared.Models.Requests.Coordinator;
 
@@ -12,13 +11,11 @@ public class DeleteRoleHandler : IMessageHandler<CoordinatorDeleteRoleRequest>
 {
     private readonly IMessageSender _messageSender;
     private readonly IRoleService _roleService;
-    private readonly string _coordinatorInstanceId;
 
-    public DeleteRoleHandler(IMessageSender messageSender, IRoleService roleService, string coordinatorInstanceId)
+    public DeleteRoleHandler(IMessageSender messageSender, IRoleService roleService)
     {
         _messageSender = messageSender;
         _roleService = roleService;
-        _coordinatorInstanceId = coordinatorInstanceId;
     }
 
     public async Task<HandleMessageResult> HandleMessage(CoordinatorDeleteRoleRequest? request, string connectionId)
@@ -26,12 +23,9 @@ public class DeleteRoleHandler : IMessageHandler<CoordinatorDeleteRoleRequest>
         if (request == null)
             return HandleMessageResult.ForbiddenRequest;
 
-        var result = await _roleService.DeleteAsync(_coordinatorInstanceId, request.SenderId, request.RoleId);
-        _messageSender.SendMessageById(connectionId, request.ToResponse(result.Status.ToResult()));
+        var result = await _roleService.DeleteAsync(request.SenderId, request.RoleId);
+        _messageSender.SendMessageById(connectionId, request.Answer(result.Status.ToResult(), request.ToResponse));
 
         return HandleMessageResult.NoError;
     }
-
-    public BaseMessage? CreateFailureResponse(CoordinatorDeleteRoleRequest request) =>
-        request.ToResponse(CoordinatorRoleResult.InternalError);
 }

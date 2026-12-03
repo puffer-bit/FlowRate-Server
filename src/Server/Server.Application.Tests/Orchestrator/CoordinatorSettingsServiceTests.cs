@@ -18,7 +18,7 @@ public class CoordinatorSettingsServiceTests
     private readonly CoordinatorSettingsService _service;
     private readonly Mock<IListenEndpointProbe> _probe = new();
     private readonly CoordinatorInstanceModel _model =
-        CoordinatorInstanceModel.Create("coordinator", "127.0.0.1", 5000, DateTime.UtcNow, passwordHash: "old-hash");
+        CoordinatorInstanceModel.Create("coordinator", "127.0.0.1", 5000, DateTimeOffset.UtcNow, passwordHash: "old-hash");
 
     public CoordinatorSettingsServiceTests()
     {
@@ -167,6 +167,64 @@ public class CoordinatorSettingsServiceTests
     }
 
     [Fact]
+    public async Task Update_WithAProxy_StoresItAndKeepsThePasswordAfterwards()
+    {
+        var proxy = new ProxyChange
+        {
+            Host = " proxy.local ", Port = 1080, Username = "user", NewPassword = "secret",
+            LinkPreviews = ProxyRoute.Fallback, PushFcm = ProxyRoute.Always
+        };
+        await _service.UpdateAsync(_model.Id, Change() with { Proxy = proxy, AreLinkPreviewsEnabled = false }, 0);
+        await _service.UpdateAsync(_model.Id, Change() with { Proxy = proxy with { NewPassword = null } }, 1);
+
+        var saved = (await _store.GetAsync(_model.Id))!;
+        Assert.Equal(new CoordinatorProxySettings("proxy.local", 1080, "user", "secret",
+            linkPreviews: ProxyRoute.Fallback, pushFcm: ProxyRoute.Always), saved.Proxy);
+        Assert.False(saved.AreLinkPreviewsEnabled);
+    }
+
+    [Fact]
+    public async Task Update_WithoutAProxy_KeepsTheSavedOne()
+    {
+        await _service.UpdateAsync(_model.Id, Change() with
+        {
+            Proxy = new ProxyChange { Host = "proxy.local", Port = 1080, LinkPreviews = ProxyRoute.Always }
+        }, 0);
+
+        // As from a client, whose protocol does not carry the proxy
+        await _service.UpdateAsync(_model.Id, Change(), 1);
+
+        var saved = (await _store.GetAsync(_model.Id))!;
+        Assert.Equal("proxy.local", saved.Proxy.Host);
+        Assert.Equal(ProxyRoute.Always, saved.Proxy.LinkPreviews);
+        Assert.True(saved.AreLinkPreviewsEnabled);
+    }
+
+    [Fact]
+    public async Task Update_DroppingTheUsername_DropsThePassword()
+    {
+        var proxy = new ProxyChange { Host = "proxy.local", Port = 1080, Username = "user", NewPassword = "secret" };
+        await _service.UpdateAsync(_model.Id, Change() with { Proxy = proxy }, 0);
+        await _service.UpdateAsync(_model.Id, Change() with { Proxy = proxy with { Username = "", NewPassword = null } }, 1);
+
+        var saved = (await _store.GetAsync(_model.Id))!.Proxy;
+        Assert.Null(saved.Username);
+        Assert.Null(saved.Password);
+    }
+
+    [Fact]
+    public async Task Update_AUsernameWithoutAnyPassword_IsRefused()
+    {
+        var result = await _service.UpdateAsync(_model.Id, Change() with
+        {
+            Proxy = new ProxyChange { Host = "proxy.local", Port = 1080, Username = "user" }
+        }, 0);
+
+        Assert.Equal(CoordinatorSettingsUpdateStatus.Invalid, result.Status);
+        Assert.Contains(CoordinatorSettingsFields.ProxyNewPassword, result.Errors.Keys);
+    }
+
+    [Fact]
     public async Task SfuNodes_AreListedByName()
     {
         var nodes = await _service.GetSfuNodesAsync();
@@ -234,6 +292,6 @@ public class CoordinatorSettingsServiceTests
         private static CoordinatorInstanceModel Copy(CoordinatorInstanceModel m) =>
             new(m.Id, m.Name, m.IsDefault, m.Ip, m.Port, m.CreateTime, m.FirstLaunchTime, m.CurrentLaunchTime,
                 m.MaxOnlineUsers, m.MaxUsers, m.Motd, m.AccessList, m.Heartbeat, m.Media, m.Uploads, m.RateLimits,
-                m.SfuNodeIds, m.PasswordHash, m.Revision);
+                m.SfuNodeIds, m.PasswordHash, m.Revision, m.MaxBots, m.AreLinkPreviewsEnabled, m.Proxy);
     }
 }

@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Server.Application.Coordinator.Events;
+using Server.Application.Coordinator.Roles;
 using Server.Application.Coordinator.Users;
 using Server.Asp.Web.Realtime;
 using Server.Core.Models.HybridSession;
@@ -55,11 +56,25 @@ public class CoordinatorPanelEventsTests
         var users = new Mock<IUserManager>();
         _events.Watch(users.Object);
 
-        var alice = UserModel.Create(CoordinatorId, "alice", null, DateTime.UtcNow);
+        var alice = UserModel.Create(CoordinatorId, "alice", null, DateTimeOffset.UtcNow);
         users.Raise(u => u.UserConnected += null, alice);
         users.Raise(u => u.UserUpdated += null, alice);
         users.Raise(u => u.UserDisconnected += null, alice, "bye");
 
         _notifier.Verify(n => n.NotifyCoordinatorChanged(CoordinatorId), Times.Exactly(3));
+    }
+
+    [Fact]
+    public void WatchedRoles_Change_NotifiesThePanelOfThisCoordinator()
+    {
+        var roles = new Mock<IRoleService>();
+        _events.Watch(roles.Object);
+
+        roles.Raise(r => r.RolesChanged += null, new RolesChange(
+            new Server.Core.Models.Roles.RoleSet([
+                new Server.Core.Models.Roles.RoleModel(1, CoordinatorId, "@everyone", null, 0, Permission.None, true, 0)]),
+            true, new Dictionary<int, IReadOnlyList<int>>()));
+
+        _notifier.Verify(n => n.NotifyCoordinatorRolesChanged(CoordinatorId), Times.Once);
     }
 }

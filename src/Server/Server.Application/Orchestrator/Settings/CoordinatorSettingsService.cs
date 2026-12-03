@@ -53,7 +53,7 @@ public class CoordinatorSettingsService : ICoordinatorSettingsService
                     new Dictionary<string, string[]>());
 
             var nodeIds = (await _sfuNodeStore.GetAllAsync(ct)).Select(node => node.Id).ToHashSet();
-            var errors = CoordinatorSettingsValidator.Validate(change, nodeIds);
+            var errors = CoordinatorSettingsValidator.Validate(change, nodeIds, model.Proxy);
             if (errors.Count == 0)
                 errors = CheckEndpoint(model, change);
             if (errors.Count > 0)
@@ -109,17 +109,25 @@ public class CoordinatorSettingsService : ICoordinatorSettingsService
         model.Rename(change.Name.Trim());
         model.Listen(change.Ip.Trim(), change.Port);
         model.SetUserLimits(change.MaxOnlineUsers, change.MaxUsers);
+        if (change.MaxBots is { } maxBots)
+            model.SetBotLimit(maxBots);
         model.SetMotd(new MotdSettings(change.IsMotdEnabled,
             string.IsNullOrWhiteSpace(change.MotdText) ? null : change.MotdText.Trim()));
-        model.SetAccessList(new AccessListSettings(change.AllowedIps.Distinct(), change.BannedIps.Distinct()));
+        model.SetAccessList(new AccessListSettings(change.AllowedIps.Distinct()));
         model.SetHeartbeat(new CoordinatorHeartbeatSettings(change.HeartbeatIntervalSeconds,
             change.HeartbeatTimeoutSeconds));
 
-        model.SetMedia(new CoordinatorMediaSettings(change.MaxFileSizeBytes, change.StorageQuotaBytes));
+        model.SetMedia(new CoordinatorMediaSettings(change.MaxFileSizeBytes, change.StorageQuotaBytes,
+            change.ImageMaxSide, change.ImageQuality, change.AllowOriginalImages, change.VideoMaxSide,
+            change.AllowOriginalVideos));
         model.SetUploads(new CoordinatorUploadSettings(change.MaxUnattachedUploadsPerUser,
             change.UnattachedUploadLifetimeHours, change.MediaTokenLifetimeMinutes));
         model.SetRateLimits(change.RateLimits.ToSettings());
         model.AssignSfuNodes(change.SfuNodeIds);
+        if (change.AreLinkPreviewsEnabled is { } areLinkPreviewsEnabled)
+            model.SetLinkPreviews(areLinkPreviewsEnabled);
+        if (change.Proxy is { } proxy)
+            model.SetProxy(proxy.ToSettings(model.Proxy));
 
         if (change.RemovePassword)
             model.SetPassword(null);

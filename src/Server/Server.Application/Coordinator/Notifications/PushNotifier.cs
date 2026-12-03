@@ -1,5 +1,6 @@
 using Server.Core.Models.Push;
 using Shared.Enums;
+using Shared.Enums.User;
 using Server.Application.Coordinator.Roles;
 using System.Text;
 using System.Threading.Channels;
@@ -97,9 +98,16 @@ public sealed class PushNotifier : IEventHandler<ChatSessionMessageAddedEvent>, 
 
         var devices = await _devices.GetAllAsync(_coordinatorInstanceId, cancellationToken);
         var recipients = new List<PushDeviceModel>();
+        var doNotDisturb = new Dictionary<int, bool>();
         foreach (var device in devices.Where(device => device.UserId != message.SenderUserId
                                                        && !userManager.TryGetConnectedUser(device.UserId, out _)))
         {
+            // Do not disturb silences everything, mentions too
+            if (!doNotDisturb.TryGetValue(device.UserId, out var isSilenced))
+                doNotDisturb[device.UserId] = isSilenced = await IsDoNotDisturbAsync(userManager, device.UserId);
+            if (isSilenced)
+                continue;
+
             // Nothing of a chat reaches a user who may not see it
             if ((await permissions.PermissionsInAsync(device.UserId, chat)).HasFlag(Permission.ViewSessions))
                 recipients.Add(device);
@@ -165,6 +173,37 @@ public sealed class PushNotifier : IEventHandler<ChatSessionMessageAddedEvent>, 
         return builder.ToString();
     }
 
+    /// <summary>Rings the phones of the members whose ring started, and takes it away where it stopped.</summary>
+    public async Task NotifyCallAsync(Push.CallPush push)
+    {
+        if (!_sender.IsEnabled || _userManager == null || push.Recipients.Count == 0)
+            return;
+        var caller = await _userManager.GetUserAsync(push.Call.CallerId);
+        var callerName = caller?.Username ?? "";
+        var devices = await _devices.GetAllAsync(_coordinatorInstanceId, _stopping.Token);
+        foreach (var recipient in push.Recipients)
+        {
+            // Do not disturb does not ring; a ring that stops is still taken away
+            if (recipient.IsRinging && await IsDoNotDisturbAsync(_userManager, recipient.UserId))
+                continue;
+
+            var payload = PushPayload.CreateCall(_coordinatorInstanceId, push.GroupName ?? callerName, callerName,
+                caller?.AvatarUrl, push.Call, recipient);
+            foreach (var device in devices.Where(d => d.UserId == recipient.UserId))
+            {
+                var result = await _sender.SendAsync(new PushMessage(device.Token, device.Platform, device.KeyId,
+                    PushCipher.Encrypt(device.Key, payload), TimeToLiveSeconds: 45), _stopping.Token);
+                if (result.Status == PushSendStatus.TokenInvalid)
+                    await _devices.RemoveAsync(_coordinatorInstanceId, device.Token, _stopping.Token);
+                else if (result.Status == PushSendStatus.Failed)
+                    _logger.LogWarning("Call push to user {UserId} failed: {Detail}", device.UserId, result.Detail);
+            }
+        }
+    }
+
+    private static async Task<bool> IsDoNotDisturbAsync(IUserManager userManager, int userId) =>
+        (await userManager.GetUserAsync(userId))?.Status == UserStatus.DoNotDisturb;
+
     public Task DrainAsync()
     {
         _queue.Writer.TryComplete();
@@ -175,5 +214,7 @@ public sealed class PushNotifier : IEventHandler<ChatSessionMessageAddedEvent>, 
     {
         _queue.Writer.TryComplete();
         _stopping.Cancel();
+        // The sender is the coordinator's own, made for this notifier
+        (_sender as IDisposable)?.Dispose();
     }
 }

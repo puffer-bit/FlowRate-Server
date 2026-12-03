@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Options;
+using Server.Networking;
 using Server.Push;
 
 namespace Server.PushRelay;
@@ -9,6 +10,7 @@ public class Program
 {
     private const int MaxRequestBodySize = 8 * 1024;
     private static readonly TimeSpan FcmTimeout = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan FcmConnectionLifetime = TimeSpan.FromMinutes(5);
 
     public static async Task Main(string[] args)
     {
@@ -27,16 +29,29 @@ public class Program
             {
                 var results = new List<ValidationResult>();
                 return Validator.TryValidateObject(options, new ValidationContext(options), results, true);
-            }, "The Relay section is not valid: ServiceAccountPath must point to an existing key file and the limits must be positive.")
+            }, "The Relay section is not valid: ServiceAccountPath must point to an existing key file, the limits must be positive and a Proxy must be a socks5:// URL.")
             .ValidateOnStart();
 
         builder.Services.ConfigureHttpJsonOptions(json =>
             json.SerializerOptions.TypeInfoResolverChain.Insert(0, RelayJsonContext.Default));
 
         builder.Services.AddSingleton(provider => new RelayLimiter(provider.GetRequiredService<IOptions<RelayOptions>>().Value));
-        builder.Services.AddSingleton<IFcmClient>(provider => new FcmClient(
-            new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { Timeout = FcmTimeout },
-            new ServiceAccountKeyFile(provider.GetRequiredService<IOptions<RelayOptions>>().Value.ServiceAccountPath)));
+        builder.Services.AddSingleton<IFcmClient>(provider =>
+        {
+            var options = provider.GetRequiredService<IOptions<RelayOptions>>().Value;
+            var logger = provider.GetRequiredService<ILogger<FcmClient>>();
+            var route = options.ToRouteOptions();
+            var handler = new RoutedHttpHandler(route, ProxyHandlers.ByName(
+                () => new SocketsHttpHandler { PooledConnectionLifetime = FcmConnectionLifetime }, FcmConnectionLifetime))
+            {
+                FellBack = (uri, reason) => logger.LogDebug(reason,
+                    "{Host} cannot be reached straight; going through the proxy.", uri.Host),
+                ProxyFailed = (uri, failure) => logger.LogWarning("The proxy failed for {Host}: {Reason}",
+                    uri.Host, failure.Message)
+            };
+            return new FcmClient(new HttpClient(handler) { Timeout = FcmTimeout },
+                new ServiceAccountKeyFile(options.ServiceAccountPath));
+        });
 
         overrideServices?.Invoke(builder.Services);
 

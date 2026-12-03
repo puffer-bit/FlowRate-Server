@@ -1,8 +1,9 @@
-using Server.Application.Orchestrator.Roles;
+using Server.Application.Coordinator.Roles;
 using Server.Asp.Web.Api.Contracts;
 using Server.Core.Models.Roles;
 using Server.Core.Models.User;
 using Shared.Enums;
+using Shared.Enums.User;
 
 namespace Server.Asp.Web.Api;
 
@@ -30,7 +31,16 @@ public static class RoleContractsMapper
         user.Id,
         user.Username,
         user.DisplayName,
+        user.Prefix,
         user.State,
+        user.Kind,
+        user.IsConnected ? user.OwnPresence : UserStatus.Offline,
+        user.Device?.Platform,
+        user.OwnerUserId,
+        user.Ip,
+        user.RegionName,
+        user.RegionCode,
+        user.FirstConnectionTime,
         user.LastConnectionTime,
         user.RoleIds.Order().ToList());
 }

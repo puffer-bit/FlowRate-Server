@@ -5,7 +5,7 @@ using Server.Push;
 
 namespace Server.Infrastructure.Push;
 
-public sealed class RelayPushSender : IPushSender
+public sealed class RelayPushSender : IPushSender, IDisposable
 {
     private readonly HttpClient _httpClient;
     private readonly Uri _endpoint;
@@ -18,9 +18,11 @@ public sealed class RelayPushSender : IPushSender
 
     public bool IsEnabled => true;
 
+    public void Dispose() => _httpClient.Dispose();
+
     public async Task<PushSendResult> SendAsync(PushMessage message, CancellationToken cancellationToken = default)
     {
-        var request = new RelayPushRequest(message.Token, message.Platform.ToFcm(), message.KeyId, message.Payload);
+        var request = new RelayPushRequest(message.Token, message.Platform.ToFcm(), message.KeyId, message.Payload, message.TimeToLiveSeconds);
 
         try
         {

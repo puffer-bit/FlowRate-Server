@@ -47,10 +47,25 @@ public sealed class ReorderRolesDto
 }
 
 /// <param name="RoleIds">The roles of the user, without the everyone role.</param>
+/// <param name="Status">
+/// Offline while not connected; otherwise the status the user sees on themselves, invisible included.
+/// </param>
+/// <param name="Platform">The platform of the device others see; null while not connected.</param>
+/// <param name="OwnerUserId">The user who made the bot; null for people.</param>
+/// <param name="Ip">The address of the last connection.</param>
 public sealed record CoordinatorUserDto(
     int Id,
     string Username,
     string? DisplayName,
+    string? Prefix,
     UserState State,
-    DateTime LastConnectionAtUtc,
+    UserKind Kind,
+    UserStatus Status,
+    string? Platform,
+    int? OwnerUserId,
+    string? Ip,
+    string? RegionName,
+    string? RegionCode,
+    DateTimeOffset FirstConnectionAtUtc,
+    DateTimeOffset LastConnectionAtUtc,
     IReadOnlyList<int> RoleIds);

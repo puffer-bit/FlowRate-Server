@@ -35,6 +35,141 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/panel/coordinators/{id}/bans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["BanDTO"][];
+                        "application/json": components["schemas"]["BanDTO"][];
+                        "text/json": components["schemas"]["BanDTO"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateBan"];
+                    "text/json": components["schemas"]["CreateBan"];
+                    "application/*+json": components["schemas"]["CreateBan"];
+                };
+            };
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/panel/coordinators/{id}/bans/{banId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    banId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/panel/coordinator-settings/defaults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CoordinatorSettingsDefaultsDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/panel/coordinators/{id}/settings": {
         parameters: {
             query?: never;
@@ -117,6 +252,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/panel/coordinators/{id}/proxy/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ProxyCheckRequestDto"];
+                    "text/json": components["schemas"]["ProxyCheckRequestDto"];
+                    "application/*+json": components["schemas"]["ProxyCheckRequestDto"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProxyCheckDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ValidationProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/panel/sfu-nodes": {
         parameters: {
             query?: never;
@@ -145,7 +332,41 @@ export interface paths {
             };
         };
         put?: never;
-        post?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateSfuNodeDto"];
+                    "text/json": components["schemas"]["CreateSfuNodeDto"];
+                    "application/*+json": components["schemas"]["CreateSfuNodeDto"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SfuNodeDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ValidationProblemDetails"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -187,6 +408,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/panel/coordinators": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateCoordinatorDto"];
+                    "text/json": components["schemas"]["CreateCoordinatorDto"];
+                    "application/*+json": components["schemas"]["CreateCoordinatorDto"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CoordinatorCreatedDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ValidationProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Service Unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/panel/coordinators/{id}": {
         parameters: {
             query?: never;
@@ -218,6 +507,162 @@ export interface paths {
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/panel/restart-notice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RestartNoticeDto"];
+                    };
+                };
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": unknown;
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AnnounceRestartDto"];
+                    "text/json": components["schemas"]["AnnounceRestartDto"];
+                    "application/*+json": components["schemas"]["AnnounceRestartDto"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RestartNoticeDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ValidationProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": unknown;
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/panel/restart-notice/now": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["RestartNowDto"];
+                    "text/json": components["schemas"]["RestartNowDto"];
+                    "application/*+json": components["schemas"]["RestartNowDto"];
+                };
+            };
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": unknown;
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ValidationProblemDetails"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -554,6 +999,200 @@ export interface paths {
                 };
             };
         };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/panel/sfu-nodes/{id}/credentials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SfuCredentialsDto"];
+                    "text/json": components["schemas"]["SfuCredentialsDto"];
+                    "application/*+json": components["schemas"]["SfuCredentialsDto"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SfuNodeDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ValidationProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/panel/coordinators/{id}/users/{userId}/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    userId: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UserDeviceDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/panel/coordinators/{id}/users/{userId}/devices/{deviceId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    userId: number;
+                    deviceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": unknown;
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/panel/coordinators/{id}/users/{userId}/login-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    userId: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LoginCodeDto"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -926,8 +1565,32 @@ export interface components {
     schemas: {
         AccessListSettingsDto: {
             allowedIps?: string[];
-            bannedIps?: string[];
         };
+        AnnounceRestartDto: {
+            reason: components["schemas"]["ServerRestartReason"];
+            /** Format: int32 */
+            delayMinutes: number;
+            message?: null | string;
+            /** @default false */
+            restartsAtEnd: boolean;
+        };
+        BanDTO: {
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["BanKind"];
+            /** Format: int32 */
+            userId: null | number;
+            address: null | string;
+            reason: string;
+            /** Format: int32 */
+            createdBy: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            expiresAt: null | string;
+        };
+        /** @enum {unknown} */
+        BanKind: "Account" | "Ip" | "Hardware";
         ConnectedUserDto: {
             /** Format: int32 */
             id: number;
@@ -936,11 +1599,24 @@ export interface components {
             status: components["schemas"]["UserStatus"];
             /** Format: date-time */
             connectedAtUtc: string;
+            kind: components["schemas"]["UserKind"];
+        };
+        CoordinatorCreatedDto: {
+            id: string;
+            state: components["schemas"]["CoordinatorState"];
         };
         CoordinatorDetailsDto: {
             summary: components["schemas"]["CoordinatorSummaryDto"];
             sessions: components["schemas"]["HybridSessionDto"][];
             users: components["schemas"]["ConnectedUserDto"][];
+        };
+        CoordinatorSettingsDefaultsDto: {
+            heartbeat: components["schemas"]["HeartbeatSettingsDto"];
+            media: components["schemas"]["MediaSettingsDto"];
+            uploads: components["schemas"]["UploadSettingsDto"];
+            rateLimits: components["schemas"]["RateLimitSettingsDto"];
+            /** Format: int32 */
+            maxBots: number;
         };
         CoordinatorSettingsDto: {
             id: string;
@@ -963,6 +1639,15 @@ export interface components {
             uploads: components["schemas"]["UploadSettingsDto"];
             rateLimits: components["schemas"]["RateLimitSettingsDto"];
             sfuNodeIds: number[];
+            /**
+             * Format: int32
+             * @default 0
+             */
+            maxBots: number;
+            /** @default true */
+            areLinkPreviewsEnabled: boolean;
+            proxy?: null | components["schemas"]["ProxySettingsDto"];
+            pushTransport?: components["schemas"]["PushTransport"];
         };
         /** @enum {unknown} */
         CoordinatorState: "Offline" | "Starting" | "Online" | "Restarting" | "Closing" | "Failed" | "Closed";
@@ -987,40 +1672,99 @@ export interface components {
             id: number;
             username: string;
             displayName: null | string;
+            prefix: null | string;
             state: components["schemas"]["UserState"];
+            kind: components["schemas"]["UserKind"];
+            status: components["schemas"]["UserStatus"];
+            platform: null | string;
+            /** Format: int32 */
+            ownerUserId: null | number;
+            ip: null | string;
+            regionName: null | string;
+            regionCode: null | string;
+            /** Format: date-time */
+            firstConnectionAtUtc: string;
             /** Format: date-time */
             lastConnectionAtUtc: string;
             roleIds: number[];
         };
+        CreateBan: {
+            /** Format: int32 */
+            userId: number;
+            kind: components["schemas"]["BanKind"];
+            reason?: null | string;
+            /** Format: date-time */
+            expiresAt?: null | string;
+            address?: null | string;
+        };
+        CreateCoordinatorDto: {
+            name: string;
+            ip: string;
+            /** Format: int32 */
+            port?: number;
+            /** Format: int32 */
+            maxOnlineUsers?: number;
+            /** Format: int32 */
+            maxUsers?: number;
+            sfuNodeIds: number[];
+        };
+        CreateSfuNodeDto: {
+            name: string;
+            host: string;
+            /** Format: int32 */
+            port?: number;
+            isSecured?: boolean;
+            username?: null | string;
+            password?: null | string;
+        };
+        /** @enum {unknown} */
+        DeviceLoginMethod: "Registration" | "Recovery" | "Factors" | "LoginCode" | "DeviceLink" | "Legacy";
         HeartbeatSettingsDto: {
             /** Format: int32 */
             intervalSeconds?: number;
             /** Format: int32 */
             timeoutSeconds?: number;
         };
+        /** @enum {unknown} */
+        HttpRoute: "Direct" | "Proxy" | null;
         HybridSessionDto: {
             /** Format: int32 */
             id: number;
             name: string;
             /** Format: int32 */
-            hostId: number;
-            /** Format: int32 */
             capacity: null | number;
             engineType: components["schemas"]["WebRTCEngine"];
-            isHostMustApprove: boolean;
+            isApprovalRequired: boolean;
             state: components["schemas"]["HybridSessionNodeState"];
             peers: components["schemas"]["PeerDto"][];
         };
         /** @enum {unknown} */
-        HybridSessionNodeState: "Active" | "WaitingForSfuNode";
+        HybridSessionNodeState: "Active" | "WaitingForSFUNode";
         /** @enum {unknown} */
         HybridSessionPeerState: "New" | "WaitingForApprove" | "Connecting" | "WaitingForServer" | "Connected" | "Closed";
         JsonElement: unknown;
+        LoginCodeDto: {
+            code: string;
+            /** Format: date-time */
+            expiresAtUtc: string;
+            /** Format: int32 */
+            port: null | number;
+            certificateFingerprint: string;
+            host: null | string;
+        };
         MediaSettingsDto: {
             /** Format: int64 */
             maxFileSizeBytes?: number;
             /** Format: int64 */
             storageQuotaBytes?: number;
+            /** Format: int32 */
+            imageMaxSide?: number;
+            /** Format: int32 */
+            imageQuality?: number;
+            allowOriginalImages?: boolean;
+            /** Format: int32 */
+            videoMaxSide?: number;
+            allowOriginalVideos?: boolean;
         };
         MotdSettingsDto: {
             isEnabled?: boolean;
@@ -1029,6 +1773,80 @@ export interface components {
         PanelEvent: {
             type: string;
             coordinatorId?: null | string;
+        };
+        PanelAccountDto: {
+            /** Format: uuid */
+            id: string;
+            username: string;
+            hasTwoFactor: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            lastLoginAt: null | string;
+        };
+        PanelAuthStateDto: {
+            setupRequired: boolean;
+            account: null | components["schemas"]["PanelAccountDto"];
+            requiresTwoFactor: boolean;
+        };
+        PanelChangePasswordDto: {
+            currentPassword: string;
+            newPassword: string;
+        };
+        PanelCodeDto: {
+            code: string;
+        };
+        PanelLoginDto: {
+            username: string;
+            password: string;
+            code?: null | string;
+        };
+        PanelLoginResponseDto: {
+            status: components["schemas"]["PanelLoginStatus"];
+            account: null | components["schemas"]["PanelAccountDto"];
+            twoFactorSetup: null | components["schemas"]["PanelTwoFactorSetupDto"];
+            /** Format: int32 */
+            retryAfterSeconds: null | number;
+        };
+        /** @enum {string} */
+        PanelLoginStatus: "SignedIn" | "Invalid" | "TwoFactorRequired" | "InvalidCode" | "TwoFactorSetupRequired" | "TooManyAttempts";
+        PanelNewAccountDto: {
+            username: string;
+            password: string;
+        };
+        PanelSecurityDto: {
+            requiresTwoFactor: boolean;
+        };
+        PanelSessionDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            lastUsedAt: string;
+            /** Format: date-time */
+            expiresAt: string;
+            address: null | string;
+            userAgent: null | string;
+            isCurrent: boolean;
+        };
+        PanelSetupDto: {
+            code: string;
+            username: string;
+            password: string;
+        };
+        PanelTwoFactorOfferDto: {
+            secret: string;
+            uri: string;
+        };
+        PanelTwoFactorSetupDto: {
+            ticket: string;
+            secret: string;
+            uri: string;
+        };
+        PanelTwoFactorSetupLoginDto: {
+            ticket: string;
+            code: string;
         };
         PanelOverviewDto: {
             serverVersion: string;
@@ -1068,6 +1886,49 @@ export interface components {
             detail?: null | string;
             instance?: null | string;
         };
+        ProxyCheckDto: {
+            success: boolean;
+            route: null | components["schemas"]["HttpRoute"];
+            /** Format: double */
+            elapsedMs: number;
+            detail: null | string;
+            error: null | string;
+        };
+        ProxyCheckRequestDto: {
+            service?: components["schemas"]["ProxyService"];
+            route?: components["schemas"]["ProxyRoute"];
+            url?: null | string;
+            host?: null | string;
+            /** Format: int32 */
+            port?: number;
+            username?: null | string;
+            newPassword?: null | string;
+            removePassword?: boolean;
+            remoteDns?: boolean;
+            linkPreviews?: components["schemas"]["ProxyRoute"];
+            pushFcm?: components["schemas"]["ProxyRoute"];
+            pushRelay?: components["schemas"]["ProxyRoute"];
+        };
+        /** @enum {unknown} */
+        ProxyRoute: "Off" | "Fallback" | "Always";
+        /** @enum {unknown} */
+        ProxyService: "LinkPreviews" | "PushFcm" | "PushRelay";
+        ProxySettingsDto: {
+            host: null | string;
+            /** Format: int32 */
+            port: number;
+            username: null | string;
+            hasPassword: boolean;
+            remoteDns: boolean;
+            linkPreviews: components["schemas"]["ProxyRoute"];
+            pushFcm: components["schemas"]["ProxyRoute"];
+            pushRelay: components["schemas"]["ProxyRoute"];
+        };
+        /**
+         * @default None
+         * @enum {unknown}
+         */
+        PushTransport: "None" | "Fcm" | "Relay";
         RateLimitSettingsDto: {
             global: components["schemas"]["RequestRateDto"];
             authenticationPerIp: components["schemas"]["RequestRateDto"];
@@ -1103,6 +1964,16 @@ export interface components {
             /** Format: double */
             periodSeconds?: number;
         };
+        RestartNoticeDto: {
+            reason: components["schemas"]["ServerRestartReason"];
+            /** Format: date-time */
+            at: string;
+            message: null | string;
+            restartsAtEnd: boolean;
+        };
+        RestartNowDto: {
+            message?: null | string;
+        };
         RoleChangeDto: {
             name: string;
             /** Format: int32 */
@@ -1122,11 +1993,17 @@ export interface components {
             /** Format: int64 */
             revision: number;
         };
+        /** @enum {unknown} */
+        ServerRestartReason: "Restart" | "Update" | "Shutdown";
         SetPasswordDto: {
             password?: null | string;
         };
+        SfuCredentialsDto: {
+            username?: null | string;
+            password?: null | string;
+        };
         /** @enum {unknown} */
-        SfuNodeConnectionState: "Connecting" | "Connected" | "Unresponsive" | "Disconnected";
+        SFUNodeConnectionState: "Connecting" | "Connected" | "Unresponsive" | "Disconnected";
         SfuNodeDto: {
             /** Format: int32 */
             id: number;
@@ -1139,7 +2016,7 @@ export interface components {
             status: null | components["schemas"]["SfuNodeStatusDto"];
         };
         SfuNodeStatusDto: {
-            state: components["schemas"]["SfuNodeConnectionState"];
+            state: components["schemas"]["SFUNodeConnectionState"];
             /** Format: double */
             pingMs: null | number;
             /** Format: date-time */
@@ -1178,6 +2055,8 @@ export interface components {
             maxOnlineUsers?: number;
             /** Format: int32 */
             maxUsers?: number;
+            /** Format: int32 */
+            maxBots?: null | number;
             motd: components["schemas"]["MotdSettingsDto"];
             accessList: components["schemas"]["AccessListSettingsDto"];
             heartbeat: components["schemas"]["HeartbeatSettingsDto"];
@@ -1185,6 +2064,20 @@ export interface components {
             uploads: components["schemas"]["UploadSettingsDto"];
             rateLimits: components["schemas"]["RateLimitSettingsDto"];
             sfuNodeIds: number[];
+            areLinkPreviewsEnabled?: null | boolean;
+            proxy?: null | components["schemas"]["UpdateProxySettingsDto"];
+        };
+        UpdateProxySettingsDto: {
+            host?: null | string;
+            /** Format: int32 */
+            port?: number;
+            username?: null | string;
+            newPassword?: null | string;
+            removePassword?: boolean;
+            remoteDns?: boolean;
+            linkPreviews?: components["schemas"]["ProxyRoute"];
+            pushFcm?: components["schemas"]["ProxyRoute"];
+            pushRelay?: components["schemas"]["ProxyRoute"];
         };
         UpdateRoleDto: {
             /** Format: int64 */
@@ -1202,6 +2095,25 @@ export interface components {
             /** Format: int32 */
             tokenLifetimeMinutes?: number;
         };
+        UserDeviceDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            platform: string;
+            appVersion: string;
+            /** Format: date-time */
+            createdAtUtc: string;
+            /** Format: date-time */
+            lastUsedAtUtc: string;
+            /** Format: date-time */
+            expiresAtUtc: string;
+            lastAddress: null | string;
+            isTemporary: boolean;
+            addedBy: components["schemas"]["DeviceLoginMethod"];
+            isOnline: boolean;
+        };
+        /** @enum {unknown} */
+        UserKind: "User" | "Bot" | "DebugBot";
         UserSecurityDto: {
             hasPassword: boolean;
             isTwoFactorEnabled: boolean;
@@ -1212,7 +2124,7 @@ export interface components {
         /** @enum {unknown} */
         UserState: "Unknown" | "Banned" | "Suspended" | "Normal" | "System";
         /** @enum {unknown} */
-        UserStatus: "Offline" | "Online" | "Away" | "DoNotDisturb" | "Invisible";
+        UserStatus: "Offline" | "Online" | "Away" | "DoNotDisturb" | "Invisible" | "Idle" | "Sleeping";
         ValidationProblemDetails: {
             type?: null | string;
             title?: null | string;

@@ -1,8 +1,7 @@
 using Server.Application.Coordinator.Messaging;
 using Server.Application.Mappers;
-using Server.Application.Orchestrator.Roles;
+using Server.Application.Coordinator.Roles;
 using Shared.Enums;
-using Shared.Enums.Coordinator;
 using Shared.Models;
 using Shared.Models.Requests.Coordinator;
 
@@ -12,13 +11,11 @@ public class UnassignRoleHandler : IMessageHandler<CoordinatorUnassignRoleReques
 {
     private readonly IMessageSender _messageSender;
     private readonly IRoleService _roleService;
-    private readonly string _coordinatorInstanceId;
 
-    public UnassignRoleHandler(IMessageSender messageSender, IRoleService roleService, string coordinatorInstanceId)
+    public UnassignRoleHandler(IMessageSender messageSender, IRoleService roleService)
     {
         _messageSender = messageSender;
         _roleService = roleService;
-        _coordinatorInstanceId = coordinatorInstanceId;
     }
 
     public async Task<HandleMessageResult> HandleMessage(CoordinatorUnassignRoleRequest? request, string connectionId)
@@ -26,13 +23,11 @@ public class UnassignRoleHandler : IMessageHandler<CoordinatorUnassignRoleReques
         if (request == null)
             return HandleMessageResult.ForbiddenRequest;
 
-        var result = await _roleService.UnassignAsync(_coordinatorInstanceId, request.SenderId, request.UserTargetId,
+        var result = await _roleService.UnassignAsync(request.SenderId, request.TargetUserId,
             request.RoleId);
-        _messageSender.SendMessageById(connectionId, request.ToResponse(result.Status.ToResult(), result.Value?.ToList()));
+        _messageSender.SendMessageById(connectionId, request.Answer(result.Status.ToResult(),
+            () => request.ToResponse(result.Value!.ToList())));
 
         return HandleMessageResult.NoError;
     }
-
-    public BaseMessage? CreateFailureResponse(CoordinatorUnassignRoleRequest request) =>
-        request.ToResponse(CoordinatorRoleResult.InternalError);
 }

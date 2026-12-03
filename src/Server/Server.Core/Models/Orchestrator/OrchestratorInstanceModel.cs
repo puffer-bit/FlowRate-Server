@@ -16,8 +16,8 @@ public sealed record OrchestratorInstanceModel
     public int MaxUsers { get; init; }
 
     public string? TimeZoneId { get; init; }
-    public DateTime FirstLaunchTime { get; init; }
-    public DateTime CurrentLaunchTime { get; init; }
+    public DateTimeOffset FirstLaunchTime { get; init; }
+    public DateTimeOffset CurrentLaunchTime { get; init; }
 
     public SfuConnectionSettings SfuConnection { get; init; } = new();
 
@@ -25,6 +25,9 @@ public sealed record OrchestratorInstanceModel
     public OrchestratorRegionInfo Region { get; init; } = new();
 
     public bool IsFirstLaunch { get; init; } = true;
+
+    /// <summary>Every control panel administrator logs in with a one-time code as well as the password.</summary>
+    public bool PanelRequiresTwoFactor { get; init; }
 
     public const int DefaultMaxCoordinators = 4;
 }
