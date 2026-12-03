@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Server.Application.Orchestrator.SFUPool;
 using Server.Application.Orchestrator.Settings;
@@ -13,6 +14,7 @@ namespace Server.Asp.Web.Api;
 /// Coordinator settings for the browser control panel. Clients change the same settings through the coordinator,
 /// so both go through <see cref="ICoordinatorSettingsService"/> and every open panel hears of a change either way.
 /// </summary>
+[Authorize]
 [ApiController]
 [Route(PanelRoutes.Api)]
 [Produces("application/json")]

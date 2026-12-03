@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Server.Application.Coordinator.Authentication;
 using Server.Application.Orchestrator.Control;
@@ -11,6 +12,7 @@ namespace Server.Asp.Web.Api;
 /// them up and takes them away when a user lost a device; users then log in with them. Changes go through the
 /// running coordinator; a stopped one is only read.
 /// </summary>
+[Authorize]
 [ApiController]
 [Route(PanelRoutes.Coordinator + "/users/{userId:int}/security")]
 [Produces("application/json")]

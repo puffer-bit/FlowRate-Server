@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Server.Application.Abstractions.Persistence;
 using Server.Application.Coordinator.Roles;
@@ -13,6 +14,7 @@ namespace Server.Asp.Web.Api;
 /// may do anything; it is the way to make the first administrator. Clients change the same roles through the
 /// coordinator, so both go through its <see cref="IRoleService"/>: only while it runs, stopped it is only read.
 /// </summary>
+[Authorize]
 [ApiController]
 [Route(PanelRoutes.Coordinator)]
 [Produces("application/json")]

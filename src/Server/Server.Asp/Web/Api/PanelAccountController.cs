@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Server.Application.Panel;
 using Server.Asp.Web.Api.Contracts;
@@ -6,6 +7,7 @@ using Server.Asp.Web.Auth;
 namespace Server.Asp.Web.Api;
 
 /// <summary>The signed-in administrator's own account: password, one-time codes and signed-in browsers.</summary>
+[Authorize]
 [ApiController]
 [Route(PanelRoutes.Api + "/account")]
 [Produces("application/json")]

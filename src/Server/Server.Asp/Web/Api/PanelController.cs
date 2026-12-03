@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Server.Application.Orchestrator.Settings;
 using Server.Application.Orchestrator;
@@ -6,6 +7,7 @@ using Server.Asp.Web.Api.Contracts;
 namespace Server.Asp.Web.Api;
 
 /// <summary>Read-only monitoring data for the browser control panel.</summary>
+[Authorize]
 [ApiController]
 [Route(PanelRoutes.Api)]
 [Produces("application/json")]

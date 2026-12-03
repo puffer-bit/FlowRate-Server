@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Server.Application.Orchestrator.Control;
 using Server.Application.Orchestrator.Settings;
@@ -11,6 +12,7 @@ using Shared.Validation;
 
 namespace Server.Asp.Web.Api;
 
+[Authorize]
 [ApiController]
 [Route(PanelRoutes.Coordinator + "/bans")]
 public class BansController(ICoordinatorControl control, ICoordinatorSettingsService settings) : ControllerBase

@@ -1,4 +1,5 @@
 using System.Net;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 using Server.Application.Abstractions.Persistence;
@@ -16,6 +17,7 @@ namespace Server.Asp.Web.Api;
 /// one-time login code that adds a new device when the user has nothing else left to log in with. Both go through the
 /// running coordinator; a stopped one only lists the devices.
 /// </summary>
+[Authorize]
 [ApiController]
 [Route(PanelRoutes.Coordinator + "/users/{userId:int}")]
 [Produces("application/json")]

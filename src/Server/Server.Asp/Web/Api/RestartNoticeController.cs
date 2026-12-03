@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Server.Application.Orchestrator.Restart;
 using Shared.Enums;
@@ -10,6 +11,7 @@ namespace Server.Asp.Web.Api;
 /// Warns the users of every coordinator before a restart, an update or a shutdown. The warning only tells; the
 /// server stops when it is stopped, or by itself at the time for a restart that asks for it.
 /// </summary>
+[Authorize]
 [ApiController]
 [Route(PanelRoutes.Api + "/restart-notice")]
 [Produces("application/json")]

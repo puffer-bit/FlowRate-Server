@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Server.Application.Orchestrator.SFUPool;
 using Server.Application.Orchestrator.Settings;
@@ -6,6 +7,7 @@ using Server.Core.Models.Orchestrator;
 
 namespace Server.Asp.Web.Api;
 
+[Authorize]
 [ApiController]
 [Route(PanelRoutes.Api + "/sfu-nodes")]
 [Produces("application/json")]
