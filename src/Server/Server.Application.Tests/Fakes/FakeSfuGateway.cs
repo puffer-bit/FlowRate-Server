@@ -50,6 +50,7 @@ internal sealed class FakeSfuGateway : ISFUGateway
 
     public IReadOnlyList<string> Calls => _calls.ToList();
     public ConcurrentQueue<OutboundMediaSettings> OutboundSettings { get; } = new();
+    public ConcurrentQueue<OutboundOffer> Offers { get; } = new();
     public ConcurrentQueue<InboundMediaSettings> InboundSettings { get; } = new();
 
     public int CallCount(string name) => Calls.Count(call => call == name || call.StartsWith(name + ":"));
@@ -93,15 +94,16 @@ internal sealed class FakeSfuGateway : ISFUGateway
     }
 
     public Task<(SFUOutboundCreateResult result, Outbound? outbound)> AddOutbound(int sessionId, int userId,
-        MediaSourceType sourceType, MediaType mediaType, OutboundMediaSettings settings)
+        MediaSourceType sourceType, MediaType mediaType, OutboundMediaSettings settings, OutboundOffer offer)
     {
         Record($"AddOutbound:{userId}");
         OutboundSettings.Enqueue(settings);
+        Offers.Enqueue(offer);
         var id = Interlocked.Increment(ref _outboundCounter);
         return Task.FromResult<(SFUOutboundCreateResult, Outbound?)>((SFUOutboundCreateResult.NoError,
             new Outbound
             {
-                Id = $"out-{id}", UserId = userId, SSRC = (uint)id, SourceType = sourceType, MediaType = mediaType,
+                Id = $"out-{id}", UserId = userId, SSRC = offer.SSRC, SourceType = sourceType, MediaType = mediaType,
                 MimeType = "audio/opus", PayloadType = 100, ClockRate = 48000, Channels = 2
             }));
     }

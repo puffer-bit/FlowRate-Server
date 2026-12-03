@@ -23,7 +23,7 @@ public class HybridSessionStartVoiceShareHandler : HybridSessionRequestHandler<H
 
     protected override async Task<BaseMessage> HandleAsync(HybridSessionStartVoiceRequest request, IHybridSession session)
     {
-        var (result, outbound) = await session.PeerManager.StartVoiceShareAsync(request.SenderId);
+        var (result, outbound) = await session.PeerManager.StartVoiceShareAsync(request.SenderId, request.Offer);
         return request.Answer(result, () => request.ToResponse(outbound!));
     }
 }

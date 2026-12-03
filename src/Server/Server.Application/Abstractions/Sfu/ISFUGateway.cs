@@ -41,8 +41,13 @@ public interface ISFUGateway
         int userId,
         DTLSParameters dtlsParameters);
     Task ClosePeerTransport(int sessionId, int userId);
+    /// <summary>
+    /// Creates the producer of a stream the client offered: with its SSRCs, the payload type it offered the
+    /// codec of the settings under and its extension ids. <see cref="SFUOutboundCreateResult.UnsupportedMediaType"/>
+    /// when the offer has no such codec.
+    /// </summary>
     Task<(SFUOutboundCreateResult result, Outbound? outbound)> AddOutbound(int sessionId, int userId,
-        MediaSourceType sourceType, MediaType mediaType, OutboundMediaSettings settings);
+        MediaSourceType sourceType, MediaType mediaType, OutboundMediaSettings settings, OutboundOffer offer);
     Task<SFUOutboundCreateResult> PauseOutbound(int sessionId, string outboundId);
     Task<SFUOutboundCreateResult> ResumeOutbound(int sessionId, string outboundId);
     Task<SFUOutboundCreateResult> UpdateOutbound(int sessionId, int userId, Outbound outbound);
