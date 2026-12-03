@@ -99,6 +99,11 @@ internal sealed class FakeSfuGateway : ISFUGateway
         Record($"AddOutbound:{userId}");
         OutboundSettings.Enqueue(settings);
         Offers.Enqueue(offer);
+
+        // As the SFU: an offer without a codec it can carry is refused
+        if (offer.Codecs.Count == 0)
+            return Task.FromResult<(SFUOutboundCreateResult, Outbound?)>((SFUOutboundCreateResult.UnsupportedMediaType, null));
+
         var id = Interlocked.Increment(ref _outboundCounter);
         return Task.FromResult<(SFUOutboundCreateResult, Outbound?)>((SFUOutboundCreateResult.NoError,
             new Outbound

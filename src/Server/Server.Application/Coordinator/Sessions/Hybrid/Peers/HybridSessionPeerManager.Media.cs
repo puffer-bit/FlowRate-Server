@@ -273,10 +273,16 @@ public partial class HybridSessionPeerManager
         if (!sharer.IsAdmitted)
             return (ErrorCode.NotAdmitted, null, null);
 
-        // A running share keeps what it was started with; the sound is changed by starting it again
+        // A running share keeps its picture; the sound it was started without is added to it
         if (sharer.IsScreenShareActive && _screenOutbounds.TryGetValue(userId, out var active))
-            return (null, active,
-                sharer.IsScreenAudioActive ? _screenAudioOutbounds.GetValueOrDefault(userId) : null);
+        {
+            if (sharer.IsScreenAudioActive || audioOffer == null)
+                return (null, active,
+                    sharer.IsScreenAudioActive ? _screenAudioOutbounds.GetValueOrDefault(userId) : null);
+
+            var (addResult, added) = await AddScreenAudioAsync(sharer, active, audioOffer);
+            return (addResult, added == null ? null : active, added);
+        }
 
         var (videoResult, outbound) = await PublishScreenAsync(userId, MediaType.Video, offer, _screenOutbounds);
         if (outbound == null)
@@ -301,6 +307,43 @@ public partial class HybridSessionPeerManager
         _logger.LogTrace("Peer with ID {userId} successful started screen share, with audio: {withAudio}.", userId, withAudio);
         return (null, outbound, audioOutbound);
     }, timedOut: (ErrorCode.TimedOut, null, null));
+
+    /// <summary>
+    /// Gives a running share the sound it was started without: the producer, and the track of it to each
+    /// peer that watches the share already. The picture goes on meanwhile.
+    /// </summary>
+    /// <returns>The sound, or the error when there is none; the share goes on without it then.</returns>
+    private async Task<(ErrorCode? result, Outbound? audioOutbound)> AddScreenAudioAsync(Peer sharer, Outbound video,
+        OutboundOffer audioOffer)
+    {
+        var userId = sharer.UserId;
+        var (result, audioOutbound) = await PublishScreenAsync(userId, MediaType.Audio, audioOffer, _screenAudioOutbounds);
+        if (audioOutbound == null)
+            return (result, null);
+
+        sharer.SetScreenShareActive(true, hasAudio: true);
+
+        var watchers = _screenWatchers
+            .Where(key => key.OutboundId == video.Id)
+            .Select(key => key.ListenerUserId)
+            .ToList();
+
+        foreach (var listenerUserId in watchers)
+        {
+            if (!_peers.TryGetValue(listenerUserId, out var listener) || !listener.CanReceiveMedia)
+                continue;
+
+            // One watcher without the sound still sees the picture, and the others hear it
+            if (await WatchScreenOutboundAsync(listenerUserId, audioOutbound) is not { } inbound)
+                continue;
+
+            await _coordinatorEventBus.PublishAsync(new HybridSessionPeerStartedScreenShareEvent(Model.Id, userId,
+                listenerUserId, inbound, HasAudio: true));
+        }
+
+        _logger.LogTrace("Peer with ID {userId} added sound to its screen share, {count} watchers.", userId, watchers.Count);
+        return (null, audioOutbound);
+    }
 
     /// <summary>
     /// Resumes the screen outbound of the media type a previous share left paused, when the client offers

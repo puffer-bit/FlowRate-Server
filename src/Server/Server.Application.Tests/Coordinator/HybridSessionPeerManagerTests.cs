@@ -1076,6 +1076,55 @@ public class HybridSessionPeerManagerTests
     }
 
     [Fact]
+    public async Task StartScreenShare_AgainWithSound_AddsItAndHandsItToThoseWhoWatch()
+    {
+        var manager = await CreateManager();
+        await JoinAndConnect(manager, HostId, GuestId, OtherGuestId);
+        var (_, screen, silent) = await manager.StartScreenShareAsync(HostId, ScreenOffer);
+        await manager.SetScreenShareWatchAsync(GuestId, HostId, true);
+        Assert.Null(silent);
+
+        var (result, again, audio) = await manager.StartScreenShareAsync(HostId, ScreenOffer, ScreenAudioOffer);
+
+        Assert.Null(result);
+        Assert.Equal(screen, again);
+        Assert.NotNull(audio);
+        Assert.Equal(ScreenAudioOffer.SSRC, audio!.SSRC);
+        Assert.Equal(2, _gateway.CallCount($"AddOutbound:{HostId}"));
+        // The watcher gets the sound, the peer that does not watch does not
+        Assert.Equal(2, _gateway.CallCount($"AddInbound:{GuestId}"));
+        Assert.Equal(0, _gateway.CallCount($"AddInbound:{OtherGuestId}"));
+        var handed = Assert.Single(_events.Of<HybridSessionPeerStartedScreenShareEvent>(), evt => evt.ListenerUserId != null);
+        Assert.Equal(GuestId, handed.ListenerUserId);
+        Assert.NotNull(handed.Inbound);
+        Assert.True(handed.HasAudio);
+
+        // A later watcher gets both, and asking once more changes nothing
+        var (_, _, heard) = await manager.SetScreenShareWatchAsync(OtherGuestId, HostId, true);
+        Assert.NotNull(heard);
+        var (_, _, same) = await manager.StartScreenShareAsync(HostId, ScreenOffer, ScreenAudioOffer);
+        Assert.Equal(audio, same);
+        Assert.Equal(2, _gateway.CallCount($"AddOutbound:{HostId}"));
+    }
+
+    [Fact]
+    public async Task StartScreenShare_AgainWithSound_ThatTheSfuRefuses_KeepsThePicture()
+    {
+        var manager = await CreateManager();
+        await JoinAndConnect(manager, HostId, GuestId);
+        var (_, screen, _) = await manager.StartScreenShareAsync(HostId, ScreenOffer);
+
+        var (result, again, audio) = await manager.StartScreenShareAsync(HostId, ScreenOffer,
+            ScreenAudioOffer with { Codecs = [] });
+
+        Assert.NotNull(result);
+        Assert.Null(again);
+        Assert.Null(audio);
+        var (_, stillRunning, _) = await manager.StartScreenShareAsync(HostId, ScreenOffer);
+        Assert.Equal(screen, stillRunning);
+    }
+
+    [Fact]
     public async Task ConnectPeer_ConsumesTheVoiceThatIsAlreadyShared_ButNotTheScreen()
     {
         var manager = await CreateManager();
