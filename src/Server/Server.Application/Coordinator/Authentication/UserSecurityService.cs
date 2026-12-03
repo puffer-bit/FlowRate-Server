@@ -2,14 +2,16 @@ using System.Collections.Concurrent;
 using Microsoft.Extensions.Logging;
 using Server.Application.Abstractions.Persistence;
 using Server.Application.Abstractions.Security;
-using Server.Application.Orchestrator.Settings;
 using Server.Core.Models.User;
 using Shared.Validation;
 
-namespace Server.Application.Orchestrator.Security;
+namespace Server.Application.Coordinator.Authentication;
 
+/// <summary>The security of the users of one coordinator; it makes one for itself and lives as long as it.</summary>
+/// <param name="coordinatorName">The name the authenticator apps show beside the user, read when a secret is offered.</param>
 public sealed class UserSecurityService(
-    ICoordinatorSettingsService coordinators,
+    string coordinatorId,
+    Func<string> coordinatorName,
     IUserRepository users,
     IUserSecurityDataRepository securityData,
     IUserPasskeyRepository passkeys,
@@ -17,7 +19,7 @@ public sealed class UserSecurityService(
     ITwoFactorService twoFactor,
     IPasskeyService passkeyService,
     TimeProvider timeProvider,
-    ILogger<UserSecurityService> logger) : IUserSecurityService
+    ILogger logger) : IUserSecurityService
 {
     public const int PasswordMinLength = 8;
     private static readonly TimeSpan RegistrationLifetime = TimeSpan.FromMinutes(5);
@@ -27,14 +29,23 @@ public sealed class UserSecurityService(
     // One change of a user's data at a time, so two panels cannot overwrite each other's change
     private readonly SemaphoreSlim _lock = new(1, 1);
 
-    public async Task<UserSecurityOverview?> GetAsync(string coordinatorId, int userId, CancellationToken ct = default)
+    public Task<UserSecurityOverview?> GetAsync(int userId, CancellationToken ct = default) =>
+        ReadAsync(users, securityData, passkeys, passkeyService.IsAvailable, coordinatorId, userId, ct);
+
+    /// <summary>
+    /// What the user has set up, read from the database; the control panel reads it so while the coordinator is
+    /// stopped. Null when the coordinator has no such user.
+    /// </summary>
+    public static async Task<UserSecurityOverview?> ReadAsync(IUserRepository users,
+        IUserSecurityDataRepository securityData, IUserPasskeyRepository passkeys, bool passkeysAvailable,
+        string coordinatorId, int userId, CancellationToken ct = default)
     {
-        if (await FindUserAsync(coordinatorId, userId, ct) == null)
+        if (await FindUserAsync(users, coordinatorId, userId, ct) == null)
             return null;
 
-        var data = await LoadAsync(userId, ct);
+        var data = await securityData.GetByUserIdAsync(userId, ct) ?? UserSecurityData.CreateEmpty(userId);
         var keys = await passkeys.GetByUserIdAsync(userId, ct);
-        return new UserSecurityOverview(data, keys.OrderBy(key => key.CreatedAt).ToList(), passkeyService.IsAvailable);
+        return new UserSecurityOverview(data, keys.OrderBy(key => key.CreatedAt).ToList(), passkeysAvailable);
     }
 
     public async Task<bool> CheckProofAsync(int userId, string? password, string? twoFactorCode,
@@ -50,9 +61,9 @@ public sealed class UserSecurityService(
         return true;
     }
 
-    public Task<UserSecurityStatus> SetPasswordAsync(string coordinatorId, int userId, string? password,
+    public Task<UserSecurityStatus> SetPasswordAsync(int userId, string? password,
         CancellationToken ct = default) =>
-        ChangeAsync(coordinatorId, userId, ct, data =>
+        ChangeAsync(userId, ct, data =>
         {
             if (password == null)
             {
@@ -67,31 +78,30 @@ public sealed class UserSecurityService(
             return UserSecurityStatus.Done;
         });
 
-    public async Task<(UserSecurityStatus Status, TwoFactorOffer? Offer)> OfferTwoFactorAsync(string coordinatorId,
-        int userId, CancellationToken ct = default)
+    public async Task<(UserSecurityStatus Status, TwoFactorOffer? Offer)> OfferTwoFactorAsync(int userId,
+        CancellationToken ct = default)
     {
-        var coordinator = await coordinators.GetAsync(coordinatorId, ct);
-        var user = await FindUserAsync(coordinatorId, userId, ct);
-        if (coordinator == null || user == null)
+        var user = await FindUserAsync(userId, ct);
+        if (user == null)
             return (UserSecurityStatus.UserNotFound, null);
 
         TwoFactorOffer? offer = null;
-        var status = await ChangeAsync(coordinatorId, userId, ct, data =>
+        var status = await ChangeAsync(userId, ct, data =>
         {
             if (data.IsTwoFactorEnabled)
                 return UserSecurityStatus.Invalid;
 
             var secret = twoFactor.GenerateSecretKey();
             data.OfferTwoFactorKey(secret);
-            offer = new TwoFactorOffer(secret, twoFactor.GetQrCodeUri(user.Username, coordinator.Name, secret));
+            offer = new TwoFactorOffer(secret, twoFactor.GetQrCodeUri(user.Username, coordinatorName(), secret));
             return UserSecurityStatus.Done;
         });
         return (status, offer);
     }
 
-    public Task<UserSecurityStatus> EnableTwoFactorAsync(string coordinatorId, int userId, string code,
+    public Task<UserSecurityStatus> EnableTwoFactorAsync(int userId, string code,
         CancellationToken ct = default) =>
-        ChangeAsync(coordinatorId, userId, ct, data =>
+        ChangeAsync(userId, ct, data =>
         {
             if (!data.IsTwoFactorPending)
                 return UserSecurityStatus.Invalid;
@@ -102,20 +112,19 @@ public sealed class UserSecurityService(
             return UserSecurityStatus.Done;
         });
 
-    public Task<UserSecurityStatus> DisableTwoFactorAsync(string coordinatorId, int userId,
-        CancellationToken ct = default) =>
-        ChangeAsync(coordinatorId, userId, ct, data =>
+    public Task<UserSecurityStatus> DisableTwoFactorAsync(int userId, CancellationToken ct = default) =>
+        ChangeAsync(userId, ct, data =>
         {
             data.DisableTwoFactor();
             return UserSecurityStatus.Done;
         });
 
     public async Task<(UserSecurityStatus Status, string? OptionsJson)> BeginPasskeyRegistrationAsync(
-        string coordinatorId, int userId, CancellationToken ct = default)
+        int userId, CancellationToken ct = default)
     {
         if (!passkeyService.IsAvailable)
             return (UserSecurityStatus.Unavailable, null);
-        var user = await FindUserAsync(coordinatorId, userId, ct);
+        var user = await FindUserAsync(userId, ct);
         if (user == null)
             return (UserSecurityStatus.UserNotFound, null);
 
@@ -125,12 +134,12 @@ public sealed class UserSecurityService(
         return (UserSecurityStatus.Done, options);
     }
 
-    public async Task<UserSecurityStatus> RegisterPasskeyAsync(string coordinatorId, int userId, string? label,
+    public async Task<UserSecurityStatus> RegisterPasskeyAsync(int userId, string? label,
         string credentialJson, CancellationToken ct = default)
     {
         if (!passkeyService.IsAvailable)
             return UserSecurityStatus.Unavailable;
-        if (await FindUserAsync(coordinatorId, userId, ct) == null)
+        if (await FindUserAsync(userId, ct) == null)
             return UserSecurityStatus.UserNotFound;
 
         // The options are good for one answer, taken whether it holds or not
@@ -159,10 +168,10 @@ public sealed class UserSecurityService(
         return UserSecurityStatus.Done;
     }
 
-    public async Task<UserSecurityStatus> DeletePasskeyAsync(string coordinatorId, int userId, int passkeyId,
+    public async Task<UserSecurityStatus> DeletePasskeyAsync(int userId, int passkeyId,
         CancellationToken ct = default)
     {
-        if (await FindUserAsync(coordinatorId, userId, ct) == null)
+        if (await FindUserAsync(userId, ct) == null)
             return UserSecurityStatus.UserNotFound;
 
         await _lock.WaitAsync(ct);
@@ -191,10 +200,10 @@ public sealed class UserSecurityService(
         await securityData.UpdateAsync(data, ct);
     }
 
-    private async Task<UserSecurityStatus> ChangeAsync(string coordinatorId, int userId, CancellationToken ct,
+    private async Task<UserSecurityStatus> ChangeAsync(int userId, CancellationToken ct,
         Func<UserSecurityData, UserSecurityStatus> change)
     {
-        if (await FindUserAsync(coordinatorId, userId, ct) == null)
+        if (await FindUserAsync(userId, ct) == null)
             return UserSecurityStatus.UserNotFound;
 
         await _lock.WaitAsync(ct);
@@ -215,7 +224,11 @@ public sealed class UserSecurityService(
     private async Task<UserSecurityData> LoadAsync(int userId, CancellationToken ct) =>
         await securityData.GetByUserIdAsync(userId, ct) ?? UserSecurityData.CreateEmpty(userId);
 
-    private async Task<UserModel?> FindUserAsync(string coordinatorId, int userId, CancellationToken ct)
+    private Task<UserModel?> FindUserAsync(int userId, CancellationToken ct) =>
+        FindUserAsync(users, coordinatorId, userId, ct);
+
+    private static async Task<UserModel?> FindUserAsync(IUserRepository users, string coordinatorId, int userId,
+        CancellationToken ct)
     {
         var user = await users.GetByIdAsync(userId, ct);
         return user is { IsSystem: false } && user.CoordinatorInstanceId == coordinatorId ? user : null;

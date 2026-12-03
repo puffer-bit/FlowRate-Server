@@ -42,7 +42,6 @@ using Server.Application.Coordinator.Handlers.Settings;
 using Server.Application.Coordinator.Handlers.Roles;
 using Server.Application.Coordinator.Roles;
 using Server.Application.Coordinator.Handlers.Users.Security;
-using Server.Application.Orchestrator.Security;
 using Server.Application.Coordinator.Moderation;
 using Server.Application.Coordinator.Handlers.Users.Devices;
 using Server.Core.Models.Moderation;
@@ -111,10 +110,14 @@ public partial class CoordinatorInstanceFactory(IServiceProvider provider) : ICo
         var sessionLayout = New<SessionLayoutService>(logger, messageSender, id);
         ISessionManager sessionManager = New<SessionManager>(chatSessionManager, hybridSessionManager, sessionLayout,
             id);
-        var roles = New<CoordinatorRoles>(logger, userManager, messageSender, id);
+        // The roles and the users' security are this coordinator's own: the panel changes them through it
+        var roleService = New<RoleService>(logger, id);
+        var roles = New<CoordinatorRoles>(logger, roleService, userManager, messageSender);
+        var userSecurity = New<UserSecurityService>(id, new Func<string>(() => context.Model.Name), logger);
 
         // Events between them
         panelEvents.Watch(userManager);
+        panelEvents.Watch(roleService);
         pushNotifier.Watch(userManager, chatSessionManager, roles);
         visibility.Watch(roles, sessionManager, userManager);
         hybridSessionManager.WatchPermissions(roles, visibility);
@@ -139,11 +142,13 @@ public partial class CoordinatorInstanceFactory(IServiceProvider provider) : ICo
             return (await moderation.CheckAddressAsync(address))?.Reason;
         };
         var userSessions = new UserSessions(Get<IUserSessionRepository>(), connectionManager, id, time, logger);
+        var loginCodes = new LoginCodeIssuer(Get<IUserLoginCodeRepository>(), id, time);
 
         // Requests
         var parts = new Parts(id, logger, time, context, messageSender, connectionManager, heartbeatManager,
             authenticator, userManager, sessionManager, sessionLayout, chatSessionManager, hybridSessionManager,
-            mediaService, readService, roles, visibility, moderation, userSessions, pushSender);
+            mediaService, readService, roles, visibility, moderation, userSessions, pushSender, roleService,
+            userSecurity);
         var chatViewers = new ChatViewersHandler(chatSessionManager, userManager, roles, messageSender,
             connectionManager, visibility, logger);
         var handlers = CreateMessageHandlers(parts).Append(chatViewers)
@@ -172,7 +177,9 @@ public partial class CoordinatorInstanceFactory(IServiceProvider provider) : ICo
             chatViewers,
             moderation,
             linkPreviews,
-            userSessions);
+            userSessions,
+            userSecurity,
+            loginCodes);
     }
 
     private T Get<T>() where T : notnull => provider.GetRequiredService<T>();

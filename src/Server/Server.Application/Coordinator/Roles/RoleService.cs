@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using Microsoft.Extensions.Logging;
 using Server.Application.Abstractions.Persistence;
 using Server.Core.Models.Roles;
@@ -6,8 +5,9 @@ using Server.Core.Models.User;
 using Shared.Enums;
 using Shared.Validation;
 
-namespace Server.Application.Orchestrator.Roles;
+namespace Server.Application.Coordinator.Roles;
 
+/// <summary>The roles of one coordinator; it makes one for itself and lives as long as it.</summary>
 public class RoleService : IRoleService
 {
     public const string AdminRoleName = "Admin";
@@ -21,24 +21,26 @@ public class RoleService : IRoleService
     public event Action<RolesChange>? RolesChanged;
 
     private readonly IRoleRepository _repository;
-    private readonly ILogger<RoleService> _logger;
-    private readonly ConcurrentDictionary<string, RoleSet> _loaded = new();
+    private readonly ILogger _logger;
+    private readonly string _coordinatorId;
+    private RoleSet? _loaded;
 
     // Checks and saves of one change are one step, so two changes never interleave
     private readonly SemaphoreSlim _changeLock = new(1, 1);
 
-    public RoleService(IRoleRepository repository, ILogger<RoleService> logger)
+    public RoleService(IRoleRepository repository, ILogger logger, string coordinatorId)
     {
         _repository = repository;
         _logger = logger;
+        _coordinatorId = coordinatorId;
     }
 
-    public async Task<RoleSet> LoadAsync(string coordinatorId, CancellationToken ct = default)
+    public async Task<RoleSet> LoadAsync(CancellationToken ct = default)
     {
         await _changeLock.WaitAsync(ct);
         try
         {
-            return await LoadLockedAsync(coordinatorId, ct);
+            return await LoadLockedAsync(ct);
         }
         finally
         {
@@ -46,18 +48,15 @@ public class RoleService : IRoleService
         }
     }
 
-    public RoleSet GetLoaded(string coordinatorId) =>
-        _loaded.TryGetValue(coordinatorId, out var roles)
-            ? roles
-            : throw new InvalidOperationException($"Roles of coordinator {coordinatorId} are not loaded.");
+    public RoleSet Loaded =>
+        _loaded ?? throw new InvalidOperationException($"Roles of coordinator {_coordinatorId} are not loaded.");
 
-    public Task<IReadOnlyList<int>?> GetUserRoleIdsAsync(string coordinatorId, int userId,
-        CancellationToken ct = default) =>
-        _repository.GetUserRoleIdsAsync(coordinatorId, userId, ct);
+    public Task<IReadOnlyList<int>?> GetUserRoleIdsAsync(int userId, CancellationToken ct = default) =>
+        _repository.GetUserRoleIdsAsync(_coordinatorId, userId, ct);
 
-    public Task<RoleOperationResult<RoleModel>> CreateAsync(string coordinatorId, int actorId, RoleChange change,
+    public Task<RoleOperationResult<RoleModel>> CreateAsync(int actorId, RoleChange change,
         CancellationToken ct = default) =>
-        ChangeAsync<RoleModel>(coordinatorId, actorId, ct, async (roles, actor) =>
+        ChangeAsync<RoleModel>(actorId, ct, async (roles, actor) =>
         {
             if (!actor.Has(Permission.ManageRoles))
                 return Failed<RoleModel>(RoleOperationStatus.InsufficientPermissions);
@@ -69,22 +68,22 @@ public class RoleService : IRoleService
                 return Failed<RoleModel>(RoleOperationStatus.HierarchyViolation);
 
             // A new role goes right above the everyone role, where whoever may manage roles can manage it
-            var shifted = await FreshRolesAsync(coordinatorId, ct);
+            var shifted = await FreshRolesAsync(ct);
             foreach (var role in shifted)
                 role.MoveTo(role.Position + 1);
             await _repository.UpdatePositionsAsync(shifted, ct);
 
-            var created = RoleModel.Create(coordinatorId, change.Name, change.Color, 1, change.Permissions);
+            var created = RoleModel.Create(_coordinatorId, change.Name, change.Color, 1, change.Permissions);
             created.Id = await _repository.AddAsync(created, ct);
 
             _logger.LogInformation("Role {Name} ({RoleId}) of coordinator {Id} created by {ActorId}.",
-                created.Name, created.Id, coordinatorId, actorId);
+                created.Name, created.Id, _coordinatorId, actorId);
             return new Outcome<RoleModel>(new(RoleOperationStatus.Done, created), true, NoUsers);
         });
 
-    public Task<RoleOperationResult<RoleModel>> UpdateAsync(string coordinatorId, int actorId, int roleId,
+    public Task<RoleOperationResult<RoleModel>> UpdateAsync(int actorId, int roleId,
         RoleChange change, long expectedRevision, CancellationToken ct = default) =>
-        ChangeAsync<RoleModel>(coordinatorId, actorId, ct, async (roles, actor) =>
+        ChangeAsync<RoleModel>(actorId, ct, async (roles, actor) =>
         {
             if (roles.Find(roleId) is not { } role)
                 return Failed<RoleModel>(RoleOperationStatus.RoleNotFound);
@@ -103,13 +102,13 @@ public class RoleService : IRoleService
             await _repository.UpdateAsync(changed, ct);
 
             _logger.LogInformation("Role {Name} ({RoleId}) of coordinator {Id} changed by {ActorId}, revision {Revision}.",
-                changed.Name, roleId, coordinatorId, actorId, changed.Revision);
+                changed.Name, roleId, _coordinatorId, actorId, changed.Revision);
             return new Outcome<RoleModel>(new(RoleOperationStatus.Done, changed), true, NoUsers);
         });
 
-    public Task<RoleOperationResult<RoleModel>> DeleteAsync(string coordinatorId, int actorId, int roleId,
+    public Task<RoleOperationResult<RoleModel>> DeleteAsync(int actorId, int roleId,
         CancellationToken ct = default) =>
-        ChangeAsync<RoleModel>(coordinatorId, actorId, ct, async (roles, actor) =>
+        ChangeAsync<RoleModel>(actorId, ct, async (roles, actor) =>
         {
             if (roles.Find(roleId) is not { } role)
                 return Failed<RoleModel>(RoleOperationStatus.RoleNotFound);
@@ -123,21 +122,21 @@ public class RoleService : IRoleService
             var userIds = await _repository.DeleteAsync(roleId, ct);
 
             // Close the gap, so positions stay 1, 2, 3... above the everyone role
-            var remaining = await FreshRolesAsync(coordinatorId, ct);
+            var remaining = await FreshRolesAsync(ct);
             for (var i = 0; i < remaining.Count; i++)
                 remaining[i].MoveTo(i + 1);
             await _repository.UpdatePositionsAsync(remaining, ct);
 
             _logger.LogInformation("Role {Name} ({RoleId}) of coordinator {Id} deleted by {ActorId}.",
-                role.Name, roleId, coordinatorId, actorId);
+                role.Name, roleId, _coordinatorId, actorId);
             return new Outcome<RoleModel>(new(RoleOperationStatus.Done, role), true,
-                await UserRolesAsync(coordinatorId, userIds, ct));
+                await UserRolesAsync(userIds, ct));
         });
 
-    public async Task<RoleOperationResult<RoleSet>> ReorderAsync(string coordinatorId, int actorId,
+    public async Task<RoleOperationResult<RoleSet>> ReorderAsync(int actorId,
         IReadOnlyList<int> roleIds, CancellationToken ct = default)
     {
-        var result = await ChangeAsync<bool>(coordinatorId, actorId, ct, async (roles, actor) =>
+        var result = await ChangeAsync<bool>(actorId, ct, async (roles, actor) =>
         {
             if (!actor.Has(Permission.ManageRoles))
                 return Failed<bool>(RoleOperationStatus.InsufficientPermissions);
@@ -166,30 +165,28 @@ public class RoleService : IRoleService
 
             await _repository.UpdatePositionsAsync(moved, ct);
 
-            _logger.LogInformation("Roles of coordinator {Id} reordered by {ActorId}.", coordinatorId, actorId);
+            _logger.LogInformation("Roles of coordinator {Id} reordered by {ActorId}.", _coordinatorId, actorId);
             return new Outcome<bool>(new(RoleOperationStatus.Done, true), true, NoUsers);
         });
 
         return result.Status == RoleOperationStatus.Done
-            ? new RoleOperationResult<RoleSet>(RoleOperationStatus.Done, GetLoaded(coordinatorId))
+            ? new RoleOperationResult<RoleSet>(RoleOperationStatus.Done, Loaded)
             : RoleOperationResult<RoleSet>.Failed(result.Status);
     }
 
-    public Task<RoleOperationResult<IReadOnlyList<int>>> AssignAsync(string coordinatorId, int actorId, int userId,
+    public Task<RoleOperationResult<IReadOnlyList<int>>> AssignAsync(int actorId, int userId,
         int roleId, CancellationToken ct = default) =>
-        ChangeUserRoleAsync(coordinatorId, actorId, userId, roleId, assign: true, ct);
+        ChangeUserRoleAsync(actorId, userId, roleId, assign: true, ct);
 
-    public Task<RoleOperationResult<IReadOnlyList<int>>> UnassignAsync(string coordinatorId, int actorId,
-        int userId, int roleId, CancellationToken ct = default) =>
-        ChangeUserRoleAsync(coordinatorId, actorId, userId, roleId, assign: false, ct);
+    public Task<RoleOperationResult<IReadOnlyList<int>>> UnassignAsync(int actorId, int userId, int roleId, CancellationToken ct = default) =>
+        ChangeUserRoleAsync(actorId, userId, roleId, assign: false, ct);
 
-    private Task<RoleOperationResult<IReadOnlyList<int>>> ChangeUserRoleAsync(string coordinatorId, int actorId,
-        int userId, int roleId, bool assign, CancellationToken ct) =>
-        ChangeAsync<IReadOnlyList<int>>(coordinatorId, actorId, ct, async (roles, actor) =>
+    private Task<RoleOperationResult<IReadOnlyList<int>>> ChangeUserRoleAsync(int actorId, int userId, int roleId, bool assign, CancellationToken ct) =>
+        ChangeAsync<IReadOnlyList<int>>(actorId, ct, async (roles, actor) =>
         {
             if (roles.Find(roleId) is not { } role)
                 return Failed<IReadOnlyList<int>>(RoleOperationStatus.RoleNotFound);
-            if (await _repository.GetUserRoleIdsAsync(coordinatorId, userId, ct) is not { } targetRoleIds)
+            if (await _repository.GetUserRoleIdsAsync(_coordinatorId, userId, ct) is not { } targetRoleIds)
                 return Failed<IReadOnlyList<int>>(RoleOperationStatus.UserNotFound);
             if (!actor.Has(Permission.ManageRoles))
                 return Failed<IReadOnlyList<int>>(RoleOperationStatus.InsufficientPermissions);
@@ -213,7 +210,7 @@ public class RoleService : IRoleService
                 : targetRoleIds.Where(id => id != roleId).ToList();
 
             _logger.LogInformation("Role {RoleId} {Action} user {UserId} of coordinator {Id} by {ActorId}.",
-                roleId, assign ? "given to" : "taken from", userId, coordinatorId, actorId);
+                roleId, assign ? "given to" : "taken from", userId, _coordinatorId, actorId);
             return new Outcome<IReadOnlyList<int>>(new(RoleOperationStatus.Done, userRoleIds), false,
                 new Dictionary<int, IReadOnlyList<int>> { [userId] = userRoleIds });
         });
@@ -228,7 +225,7 @@ public class RoleService : IRoleService
     private static Outcome<T> Failed<T>(RoleOperationStatus status) =>
         new(RoleOperationResult<T>.Failed(status), false, NoUsers, Changed: false);
 
-    private async Task<RoleOperationResult<T>> ChangeAsync<T>(string coordinatorId, int actorId,
+    private async Task<RoleOperationResult<T>> ChangeAsync<T>(int actorId,
         CancellationToken ct, Func<RoleSet, Actor, Task<Outcome<T>>> change)
     {
         RolesChange? announced = null;
@@ -237,12 +234,12 @@ public class RoleService : IRoleService
         await _changeLock.WaitAsync(ct);
         try
         {
-            var roles = await LoadLockedAsync(coordinatorId, ct);
+            var roles = await LoadLockedAsync(ct);
 
             Actor actor;
             if (actorId == UserModel.SystemUserId)
                 actor = Actor.System(roles);
-            else if (await _repository.GetUserRoleIdsAsync(coordinatorId, actorId, ct) is { } actorRoleIds)
+            else if (await _repository.GetUserRoleIdsAsync(_coordinatorId, actorId, ct) is { } actorRoleIds)
                 actor = new Actor(roles, actorRoleIds, false);
             else
                 return RoleOperationResult<T>.Failed(RoleOperationStatus.InsufficientPermissions);
@@ -252,8 +249,8 @@ public class RoleService : IRoleService
 
             if (outcome is { Changed: true, Result.Status: RoleOperationStatus.Done })
             {
-                var reloaded = outcome.RolesModified ? await ReloadAsync(coordinatorId, ct) : roles;
-                announced = new RolesChange(coordinatorId, reloaded, outcome.RolesModified, outcome.UserRoles);
+                var reloaded = outcome.RolesModified ? await ReloadAsync(ct) : roles;
+                announced = new RolesChange(reloaded, outcome.RolesModified, outcome.UserRoles);
             }
         }
         finally
@@ -267,28 +264,28 @@ public class RoleService : IRoleService
         return result;
     }
 
-    private async Task<RoleSet> LoadLockedAsync(string coordinatorId, CancellationToken ct)
+    private async Task<RoleSet> LoadLockedAsync(CancellationToken ct)
     {
-        if (_loaded.TryGetValue(coordinatorId, out var loaded))
-            return loaded;
+        if (_loaded != null)
+            return _loaded;
 
-        var roles = await _repository.GetByCoordinatorAsync(coordinatorId, ct);
+        var roles = await _repository.GetByCoordinatorAsync(_coordinatorId, ct);
         if (!roles.Any(role => role.IsEveryone))
         {
-            await _repository.AddAsync(RoleModel.CreateEveryone(coordinatorId, DefaultEveryonePermissions), ct);
+            await _repository.AddAsync(RoleModel.CreateEveryone(_coordinatorId, DefaultEveryonePermissions), ct);
             if (roles.Count == 0)
                 await _repository.AddAsync(
-                    RoleModel.Create(coordinatorId, AdminRoleName, null, 1, Permission.Administrator), ct);
-            _logger.LogInformation("Default roles of coordinator {Id} created.", coordinatorId);
+                    RoleModel.Create(_coordinatorId, AdminRoleName, null, 1, Permission.Administrator), ct);
+            _logger.LogInformation("Default roles of coordinator {Id} created.", _coordinatorId);
         }
 
-        return await ReloadAsync(coordinatorId, ct);
+        return await ReloadAsync(ct);
     }
 
-    private async Task<RoleSet> ReloadAsync(string coordinatorId, CancellationToken ct)
+    private async Task<RoleSet> ReloadAsync(CancellationToken ct)
     {
-        var roles = new RoleSet(await _repository.GetByCoordinatorAsync(coordinatorId, ct));
-        _loaded[coordinatorId] = roles;
+        var roles = new RoleSet(await _repository.GetByCoordinatorAsync(_coordinatorId, ct));
+        _loaded = roles;
         return roles;
     }
 
@@ -296,8 +293,8 @@ public class RoleService : IRoleService
     /// Roles other than the everyone role as new objects, since the loaded ones are shared by readers and must
     /// not change before they are saved.
     /// </summary>
-    private async Task<List<RoleModel>> FreshRolesAsync(string coordinatorId, CancellationToken ct) =>
-        (await _repository.GetByCoordinatorAsync(coordinatorId, ct)).Where(role => !role.IsEveryone)
+    private async Task<List<RoleModel>> FreshRolesAsync(CancellationToken ct) =>
+        (await _repository.GetByCoordinatorAsync(_coordinatorId, ct)).Where(role => !role.IsEveryone)
         .OrderBy(role => role.Position).ToList();
 
     private static List<RoleModel> Fresh(IEnumerable<RoleModel> roles) => roles.Select(Copy).ToList();
@@ -306,12 +303,12 @@ public class RoleService : IRoleService
         new(role.Id, role.CoordinatorInstanceId, role.Name, role.Color, role.Position, role.Permissions,
             role.IsEveryone, role.Revision);
 
-    private async Task<IReadOnlyDictionary<int, IReadOnlyList<int>>> UserRolesAsync(string coordinatorId,
+    private async Task<IReadOnlyDictionary<int, IReadOnlyList<int>>> UserRolesAsync(
         IEnumerable<int> userIds, CancellationToken ct)
     {
         var userRoles = new Dictionary<int, IReadOnlyList<int>>();
         foreach (var userId in userIds)
-            userRoles[userId] = await _repository.GetUserRoleIdsAsync(coordinatorId, userId, ct) ?? [];
+            userRoles[userId] = await _repository.GetUserRoleIdsAsync(_coordinatorId, userId, ct) ?? [];
         return userRoles;
     }
 

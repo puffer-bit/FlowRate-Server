@@ -16,7 +16,7 @@ public class UserPasskeyRegisterHandler(IMessageSender messageSender, UserSecuri
             return HandleMessageResult.ForbiddenRequest;
 
         // Proven when the options were given; the passkey has to answer them
-        var status = await replies.Security.RegisterPasskeyAsync(replies.CoordinatorId, request.SenderId,
+        var status = await replies.Security.RegisterPasskeyAsync(request.SenderId,
             request.Label, request.CredentialJson);
         var (result, security) = await replies.AfterAsync(request.SenderId, status);
         messageSender.SendMessageById(connectionId, request.Answer(result, () => request.ToResponse(security!)));

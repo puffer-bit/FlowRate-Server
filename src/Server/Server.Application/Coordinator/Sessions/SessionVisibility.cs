@@ -22,6 +22,8 @@ public sealed class SessionVisibility : IDisposable
     private readonly Lock _lock = new();
     // The sessions each user was last told about, from its first full list on
     private readonly Dictionary<int, HashSet<int>> _shown = new();
+    // What decides who sees each session, as it was when it last changed: a new message changes nothing of it
+    private readonly Dictionary<int, string> _audiences = new();
 
     private ICoordinatorPermissions? _permissions;
     private ISessionManager? _sessions;
@@ -95,7 +97,8 @@ public sealed class SessionVisibility : IDisposable
 
     public void Reconfigured(SessionModel session)
     {
-        AudienceChanged?.Invoke();
+        if (TakeAudience(session))
+            AudienceChanged?.Invoke();
         foreach (var userId in ConnectedUsers())
             Update(userId, session, ReconfiguredNotification(session));
     }
@@ -107,6 +110,7 @@ public sealed class SessionVisibility : IDisposable
         List<int> recipients;
         lock (_lock)
         {
+            _audiences.Remove(sessionId);
             recipients = _shown.Where(pair => pair.Value.Contains(sessionId)).Select(pair => pair.Key).ToList();
             foreach (var shown in _shown.Values) shown.Remove(sessionId);
         }
@@ -150,6 +154,35 @@ public sealed class SessionVisibility : IDisposable
         };
         if (message != null)
             _messageSender.SendMessageByUserId(userId, message);
+    }
+
+    /// <returns>Whether who may see the session changed since it was last taken; true the first time.</returns>
+    private bool TakeAudience(SessionModel session)
+    {
+        var audience = AudienceOf(session);
+        lock (_lock)
+        {
+            if (_audiences.TryGetValue(session.Id, out var previous) && previous == audience)
+                return false;
+            _audiences[session.Id] = audience;
+            return true;
+        }
+    }
+
+    /// <summary>Everything the permissions in a session are decided by, see CoordinatorRoles.</summary>
+    private static string AudienceOf(SessionModel session)
+    {
+        var overrides = string.Join(';', session.PermissionOverrides
+            .OrderBy(o => o.RoleId)
+            .Select(o => $"{o.RoleId}:{(ulong)o.Allow}:{(ulong)o.Deny}"));
+        return session switch
+        {
+            ChatSessionModel chat =>
+                $"chat|{chat.Kind}|{chat.OwnerUserId}|{string.Join(',', chat.MemberIds.Order())}|{overrides}",
+            HybridSessionModel hybrid =>
+                $"hybrid|{hybrid.CallModeratorId}|{(hybrid.CallDevices is { } devices ? string.Join(',', devices.Keys.Order()) : "-")}|{overrides}",
+            _ => $"{session.SessionType}|{overrides}"
+        };
     }
 
     private IEnumerable<int> ConnectedUsers() =>

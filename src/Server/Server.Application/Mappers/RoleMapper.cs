@@ -1,6 +1,6 @@
 using Shared.Enums;
 using Server.Core.Models.Roles;
-using Server.Application.Orchestrator.Roles;
+using Server.Application.Coordinator.Roles;
 using Shared.Models.DataTransferObjects;
 
 namespace Server.Application.Mappers;

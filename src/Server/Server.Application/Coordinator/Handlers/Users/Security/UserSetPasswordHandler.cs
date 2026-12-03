@@ -21,7 +21,7 @@ public class UserSetPasswordHandler(IMessageSender messageSender, UserSecurityRe
             return HandleMessageResult.ForbiddenRequest;
         }
 
-        var status = await replies.Security.SetPasswordAsync(replies.CoordinatorId, request.SenderId,
+        var status = await replies.Security.SetPasswordAsync(request.SenderId,
             request.NewPassword);
         var (result, security) = await replies.AfterAsync(request.SenderId, status);
         messageSender.SendMessageById(connectionId, request.Answer(result, () => request.ToResponse(security!)));

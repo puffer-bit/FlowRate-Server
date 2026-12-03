@@ -1,6 +1,6 @@
 using Shared.Enums;
 using Server.Application.Mappers;
-using Server.Application.Orchestrator.Security;
+using Server.Application.Coordinator.Authentication;
 using Shared.Enums.User;
 using Shared.Models.DataTransferObjects;
 
@@ -9,10 +9,9 @@ namespace Server.Application.Coordinator.Handlers.Users.Security;
 /// <summary>
 /// What the handlers of the sender's account security share: the proof, and the state to answer with.
 /// </summary>
-public sealed class UserSecurityReplies(IUserSecurityService security, string coordinatorInstanceId)
+public sealed class UserSecurityReplies(IUserSecurityService security)
 {
     public IUserSecurityService Security => security;
-    public string CoordinatorId => coordinatorInstanceId;
 
     public Task<bool> IsProvenAsync(int userId, UserSecurityProofDTO? proof) =>
         security.CheckProofAsync(userId, proof?.Password, proof?.TwoFactorCode);
@@ -24,7 +23,7 @@ public sealed class UserSecurityReplies(IUserSecurityService security, string co
         if (status != UserSecurityStatus.Done)
             return (status.ToResult(), null);
 
-        var overview = await security.GetAsync(coordinatorInstanceId, userId);
+        var overview = await security.GetAsync(userId);
         return overview == null
             ? (ErrorCode.Internal, null)
             : (null, overview.ToDto());

@@ -3,6 +3,8 @@ using Server.Core.Models.Coordinator;
 using Server.Application.Coordinator.Events;
 using Server.Application.Coordinator.Sessions.Hybrid;
 using Server.Application.Coordinator.Snapshots;
+using Server.Application.Coordinator.Authentication;
+using Server.Application.Coordinator.Roles;
 
 namespace Server.Application.Coordinator;
 
@@ -42,4 +44,10 @@ public interface ICoordinatorInstance : IDisposable
     Task<IReadOnlySet<Guid>> GetOnlineDevicesAsync(int userId);
     /// <summary>Removes a device of the user; a connected one is disconnected. False when there is no such device.</summary>
     Task<bool> EndDeviceAsync(int userId, Guid deviceId);
+    /// <summary>A new one-time login code for the user.</summary>
+    Task<IssuedLoginCode> IssueLoginCodeAsync(int userId);
+    /// <summary>The roles and who has them; changes reach the connected users at once.</summary>
+    IRoleService Roles { get; }
+    /// <summary>Passwords, one-time codes and passkeys of the users.</summary>
+    IUserSecurityService UserSecurity { get; }
 }

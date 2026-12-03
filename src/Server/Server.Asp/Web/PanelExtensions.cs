@@ -12,7 +12,6 @@ public static class PanelExtensions
         services.AddPanelSse();
         services.AddHostedService<OrchestratorPanelEvents>();
         services.AddHostedService<CoordinatorSettingsPanelEvents>();
-        services.AddHostedService<RolePanelEvents>();
         services.AddHostedService<SfuNodePanelEvents>();
         return services;
     }

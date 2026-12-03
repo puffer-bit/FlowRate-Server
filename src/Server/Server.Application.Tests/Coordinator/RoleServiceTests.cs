@@ -1,11 +1,11 @@
 using Microsoft.Extensions.Logging.Abstractions;
-using Server.Application.Orchestrator.Roles;
+using Server.Application.Coordinator.Roles;
 using Server.Application.Tests.Fakes;
 using Server.Core.Models.Roles;
 using Server.Core.Models.User;
 using Shared.Enums;
 
-namespace Server.Application.Tests.Orchestrator;
+namespace Server.Application.Tests.Coordinator;
 
 public class RoleServiceTests
 {
@@ -22,22 +22,22 @@ public class RoleServiceTests
 
     public RoleServiceTests()
     {
-        _service = new RoleService(_repository, NullLogger<RoleService>.Instance);
+        _service = new RoleService(_repository, NullLogger.Instance, CoordinatorId);
         _service.RolesChanged += _changes.Add;
     }
 
-    private RoleModel Admin => _service.GetLoaded(CoordinatorId).Roles.Single(role => role.Name == "Admin");
-    private RoleModel Role(int id) => _service.GetLoaded(CoordinatorId).Find(id)!;
+    private RoleModel Admin => _service.Loaded.Roles.Single(role => role.Name == "Admin");
+    private RoleModel Role(int id) => _service.Loaded.Find(id)!;
 
     /// <summary>Default roles, a moderator role below the admin role and a member role below it.</summary>
     private async Task<(int Moderator, int Member)> SetUpAsync()
     {
-        await _service.LoadAsync(CoordinatorId);
-        var member = (await _service.CreateAsync(CoordinatorId, Panel,
+        await _service.LoadAsync();
+        var member = (await _service.CreateAsync(Panel,
             new RoleChange("Member", null, Permission.None))).Value!.Id;
-        var moderator = (await _service.CreateAsync(CoordinatorId, Panel,
+        var moderator = (await _service.CreateAsync(Panel,
             new RoleChange("Moderator", null, Permission.ManageRoles | Permission.KickMembers))).Value!.Id;
-        await _service.ReorderAsync(CoordinatorId, Panel, [member, moderator, Admin.Id]);
+        await _service.ReorderAsync(Panel, [member, moderator, Admin.Id]);
 
         _repository.AddUser(CoordinatorId, AdminUser, Admin.Id);
         _repository.AddUser(CoordinatorId, ModeratorUser, moderator);
@@ -50,7 +50,7 @@ public class RoleServiceTests
     [Fact]
     public async Task Load_NewCoordinator_CreatesEveryoneAndAdmin()
     {
-        var roles = await _service.LoadAsync(CoordinatorId);
+        var roles = await _service.LoadAsync();
 
         Assert.Equal(2, roles.Roles.Count);
         Assert.Equal(RoleService.DefaultEveryonePermissions, roles.Everyone.Permissions);
@@ -61,18 +61,18 @@ public class RoleServiceTests
     [Fact]
     public async Task Load_Twice_CreatesDefaultsOnce()
     {
-        await _service.LoadAsync(CoordinatorId);
-        var other = new RoleService(_repository, NullLogger<RoleService>.Instance);
+        await _service.LoadAsync();
+        var other = new RoleService(_repository, NullLogger.Instance, CoordinatorId);
 
-        Assert.Equal(2, (await other.LoadAsync(CoordinatorId)).Roles.Count);
+        Assert.Equal(2, (await other.LoadAsync()).Roles.Count);
     }
 
     [Fact]
     public async Task Create_GoesRightAboveEveryone_AndIsAnnounced()
     {
-        await _service.LoadAsync(CoordinatorId);
+        await _service.LoadAsync();
 
-        var result = await _service.CreateAsync(CoordinatorId, Panel, new RoleChange("Member", 0x123456, Permission.None));
+        var result = await _service.CreateAsync(Panel, new RoleChange("Member", 0x123456, Permission.None));
 
         Assert.Equal(RoleOperationStatus.Done, result.Status);
         Assert.Equal(1, Role(result.Value!.Id).Position);
@@ -87,7 +87,7 @@ public class RoleServiceTests
     {
         await SetUpAsync();
 
-        var result = await _service.CreateAsync(CoordinatorId, PlainUser, new RoleChange("X", null, Permission.None));
+        var result = await _service.CreateAsync(PlainUser, new RoleChange("X", null, Permission.None));
 
         Assert.Equal(RoleOperationStatus.InsufficientPermissions, result.Status);
         Assert.Empty(_changes);
@@ -98,7 +98,7 @@ public class RoleServiceTests
     {
         await SetUpAsync();
 
-        var result = await _service.CreateAsync(CoordinatorId, ModeratorUser,
+        var result = await _service.CreateAsync(ModeratorUser,
             new RoleChange("X", null, Permission.BanMembers));
 
         Assert.Equal(RoleOperationStatus.HierarchyViolation, result.Status);
@@ -107,9 +107,9 @@ public class RoleServiceTests
     [Fact]
     public async Task Create_InvalidName_IsRefused()
     {
-        await _service.LoadAsync(CoordinatorId);
+        await _service.LoadAsync();
 
-        var result = await _service.CreateAsync(CoordinatorId, Panel, new RoleChange("@everyone", null, Permission.None));
+        var result = await _service.CreateAsync(Panel, new RoleChange("@everyone", null, Permission.None));
 
         Assert.Equal(RoleOperationStatus.Invalid, result.Status);
     }
@@ -118,9 +118,9 @@ public class RoleServiceTests
     public async Task Update_StaleRevision_IsConflict_WithTheCurrentRole()
     {
         var (_, member) = await SetUpAsync();
-        await _service.UpdateAsync(CoordinatorId, Panel, member, new RoleChange("Members", null, Permission.None), 0);
+        await _service.UpdateAsync(Panel, member, new RoleChange("Members", null, Permission.None), 0);
 
-        var result = await _service.UpdateAsync(CoordinatorId, Panel, member,
+        var result = await _service.UpdateAsync(Panel, member,
             new RoleChange("Other", null, Permission.None), 0);
 
         Assert.Equal(RoleOperationStatus.Conflict, result.Status);
@@ -133,7 +133,7 @@ public class RoleServiceTests
     {
         var (moderator, _) = await SetUpAsync();
 
-        var result = await _service.UpdateAsync(CoordinatorId, ModeratorUser, moderator,
+        var result = await _service.UpdateAsync(ModeratorUser, moderator,
             new RoleChange("Boss", null, Permission.ManageRoles), 0);
 
         Assert.Equal(RoleOperationStatus.HierarchyViolation, result.Status);
@@ -143,9 +143,9 @@ public class RoleServiceTests
     public async Task Update_KeepsPermissionsTheActorLacks_WhenNotAdded()
     {
         var (_, member) = await SetUpAsync();
-        await _service.UpdateAsync(CoordinatorId, Panel, member, new RoleChange("Member", null, Permission.BanMembers), 0);
+        await _service.UpdateAsync(Panel, member, new RoleChange("Member", null, Permission.BanMembers), 0);
 
-        var result = await _service.UpdateAsync(CoordinatorId, ModeratorUser, member,
+        var result = await _service.UpdateAsync(ModeratorUser, member,
             new RoleChange("Members", null, Permission.BanMembers | Permission.KickMembers), 1);
 
         Assert.Equal(RoleOperationStatus.Done, result.Status);
@@ -157,10 +157,10 @@ public class RoleServiceTests
     {
         var (moderator, member) = await SetUpAsync();
 
-        var result = await _service.DeleteAsync(CoordinatorId, Panel, moderator);
+        var result = await _service.DeleteAsync(Panel, moderator);
 
         Assert.Equal(RoleOperationStatus.Done, result.Status);
-        Assert.Null(_service.GetLoaded(CoordinatorId).Find(moderator));
+        Assert.Null(_service.Loaded.Find(moderator));
         Assert.Equal(1, Role(member).Position);
         Assert.Equal(2, Admin.Position);
         var change = Assert.Single(_changes);
@@ -173,8 +173,8 @@ public class RoleServiceTests
     {
         await SetUpAsync();
 
-        var result = await _service.DeleteAsync(CoordinatorId, Panel,
-            _service.GetLoaded(CoordinatorId).Everyone.Id);
+        var result = await _service.DeleteAsync(Panel,
+            _service.Loaded.Everyone.Id);
 
         Assert.Equal(RoleOperationStatus.Invalid, result.Status);
     }
@@ -184,7 +184,7 @@ public class RoleServiceTests
     {
         var (moderator, _) = await SetUpAsync();
 
-        var result = await _service.ReorderAsync(CoordinatorId, Panel, [moderator, Admin.Id]);
+        var result = await _service.ReorderAsync(Panel, [moderator, Admin.Id]);
 
         Assert.Equal(RoleOperationStatus.Conflict, result.Status);
     }
@@ -194,7 +194,7 @@ public class RoleServiceTests
     {
         var (moderator, member) = await SetUpAsync();
 
-        var result = await _service.ReorderAsync(CoordinatorId, ModeratorUser, [moderator, member, Admin.Id]);
+        var result = await _service.ReorderAsync(ModeratorUser, [moderator, member, Admin.Id]);
 
         Assert.Equal(RoleOperationStatus.HierarchyViolation, result.Status);
         Assert.Equal(2, Role(moderator).Position);
@@ -205,7 +205,7 @@ public class RoleServiceTests
     {
         var (moderator, member) = await SetUpAsync();
 
-        var result = await _service.ReorderAsync(CoordinatorId, Panel, [moderator, member, Admin.Id]);
+        var result = await _service.ReorderAsync(Panel, [moderator, member, Admin.Id]);
 
         Assert.Equal(RoleOperationStatus.Done, result.Status);
         Assert.Equal(1, Role(moderator).Position);
@@ -218,7 +218,7 @@ public class RoleServiceTests
     {
         var (_, member) = await SetUpAsync();
 
-        var result = await _service.AssignAsync(CoordinatorId, ModeratorUser, PlainUser, member);
+        var result = await _service.AssignAsync(ModeratorUser, PlainUser, member);
 
         Assert.Equal(RoleOperationStatus.Done, result.Status);
         Assert.Equal([member], result.Value!);
@@ -233,7 +233,7 @@ public class RoleServiceTests
     {
         var (_, member) = await SetUpAsync();
 
-        var result = await _service.AssignAsync(CoordinatorId, ModeratorUser, OtherModeratorUser, member);
+        var result = await _service.AssignAsync(ModeratorUser, OtherModeratorUser, member);
 
         Assert.Equal(RoleOperationStatus.HierarchyViolation, result.Status);
     }
@@ -243,7 +243,7 @@ public class RoleServiceTests
     {
         var (moderator, _) = await SetUpAsync();
 
-        var result = await _service.AssignAsync(CoordinatorId, ModeratorUser, PlainUser, moderator);
+        var result = await _service.AssignAsync(ModeratorUser, PlainUser, moderator);
 
         Assert.Equal(RoleOperationStatus.HierarchyViolation, result.Status);
     }
@@ -253,8 +253,8 @@ public class RoleServiceTests
     {
         await SetUpAsync();
 
-        var result = await _service.AssignAsync(CoordinatorId, Panel, PlainUser,
-            _service.GetLoaded(CoordinatorId).Everyone.Id);
+        var result = await _service.AssignAsync(Panel, PlainUser,
+            _service.Loaded.Everyone.Id);
 
         Assert.Equal(RoleOperationStatus.Invalid, result.Status);
     }
@@ -265,7 +265,7 @@ public class RoleServiceTests
         await SetUpAsync();
         _repository.AddUser("other", 50);
 
-        var result = await _service.AssignAsync(CoordinatorId, Panel, 50, Admin.Id);
+        var result = await _service.AssignAsync(Panel, 50, Admin.Id);
 
         Assert.Equal(RoleOperationStatus.UserNotFound, result.Status);
     }
@@ -275,10 +275,10 @@ public class RoleServiceTests
     {
         await SetUpAsync();
 
-        var result = await _service.AssignAsync(CoordinatorId, Panel, PlainUser, Admin.Id);
+        var result = await _service.AssignAsync(Panel, PlainUser, Admin.Id);
 
         Assert.Equal(RoleOperationStatus.Done, result.Status);
-        Assert.Equal(Permission.All, _service.GetLoaded(CoordinatorId).PermissionsOf(result.Value!));
+        Assert.Equal(Permission.All, _service.Loaded.PermissionsOf(result.Value!));
     }
 
     [Fact]
@@ -286,7 +286,7 @@ public class RoleServiceTests
     {
         var (moderator, _) = await SetUpAsync();
 
-        var result = await _service.AssignAsync(CoordinatorId, Panel, ModeratorUser, moderator);
+        var result = await _service.AssignAsync(Panel, ModeratorUser, moderator);
 
         Assert.Equal(RoleOperationStatus.Done, result.Status);
         Assert.Empty(_changes);
@@ -297,7 +297,7 @@ public class RoleServiceTests
     {
         var (moderator, _) = await SetUpAsync();
 
-        var result = await _service.UnassignAsync(CoordinatorId, AdminUser, ModeratorUser, moderator);
+        var result = await _service.UnassignAsync(AdminUser, ModeratorUser, moderator);
 
         Assert.Equal(RoleOperationStatus.Done, result.Status);
         Assert.Empty(_repository.RolesOf(ModeratorUser));

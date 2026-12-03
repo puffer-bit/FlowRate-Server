@@ -1,6 +1,8 @@
 using Shared.Enums;
 using Shared.Models.DataTransferObjects;
 using Shared.Models.Requests.Coordinator;
+using Server.Application.Coordinator.Authentication;
+using Server.Application.Coordinator.Roles;
 
 namespace Server.Application.Coordinator;
 
@@ -19,6 +21,16 @@ public partial class CoordinatorInstance
         .ToHashSet();
 
     public Task<bool> EndDeviceAsync(int userId, Guid deviceId) => RequireDevices().EndAsync(userId, deviceId);
+
+    public Task<IssuedLoginCode> IssueLoginCodeAsync(int userId) =>
+        (_loginCodes ?? throw new InvalidOperationException("This coordinator was built without login codes."))
+        .IssueAsync(userId);
+
+    public IRoleService Roles =>
+        _roles?.Service ?? throw new InvalidOperationException("This coordinator was built without roles.");
+
+    public IUserSecurityService UserSecurity =>
+        _userSecurity ?? throw new InvalidOperationException("This coordinator was built without user security.");
 
     private Moderation.ModerationService RequireModeration() =>
         _moderation ?? throw new InvalidOperationException("This coordinator was built without moderation.");

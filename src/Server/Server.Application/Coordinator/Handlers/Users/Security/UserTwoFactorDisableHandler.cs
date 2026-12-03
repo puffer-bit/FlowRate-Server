@@ -21,7 +21,7 @@ public class UserTwoFactorDisableHandler(IMessageSender messageSender, UserSecur
             return HandleMessageResult.ForbiddenRequest;
         }
 
-        var status = await replies.Security.DisableTwoFactorAsync(replies.CoordinatorId, request.SenderId);
+        var status = await replies.Security.DisableTwoFactorAsync(request.SenderId);
         var (result, security) = await replies.AfterAsync(request.SenderId, status);
         messageSender.SendMessageById(connectionId, request.Answer(result, () => request.ToResponse(security!)));
         return HandleMessageResult.NoError;

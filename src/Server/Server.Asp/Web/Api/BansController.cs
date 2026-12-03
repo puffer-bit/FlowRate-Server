@@ -39,7 +39,8 @@ public class BansController(ICoordinatorControl control, ICoordinatorSettingsSer
 
     private IActionResult Answer(ControlResult result) => result.Error switch
     {
-        _ when !result.IsRunning => Problem(statusCode: 409, title: "Start the coordinator before changing bans."),
+        _ when !result.IsRunning => Problem(statusCode: 409, title: "Start the coordinator before changing bans.",
+            type: PanelProblems.CoordinatorNotRunning),
         null => NoContent(),
         ErrorCode.UserNotFound or ErrorCode.BanNotFound => NotFound(),
         ErrorCode.Conflict => Problem(statusCode: 409, title: "An active ban for this target already exists."),

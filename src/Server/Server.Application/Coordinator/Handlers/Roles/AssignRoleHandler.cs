@@ -1,6 +1,6 @@
 using Server.Application.Coordinator.Messaging;
 using Server.Application.Mappers;
-using Server.Application.Orchestrator.Roles;
+using Server.Application.Coordinator.Roles;
 using Shared.Enums;
 using Shared.Models;
 using Shared.Models.Requests.Coordinator;
@@ -11,13 +11,11 @@ public class AssignRoleHandler : IMessageHandler<CoordinatorAssignRoleRequest>
 {
     private readonly IMessageSender _messageSender;
     private readonly IRoleService _roleService;
-    private readonly string _coordinatorInstanceId;
 
-    public AssignRoleHandler(IMessageSender messageSender, IRoleService roleService, string coordinatorInstanceId)
+    public AssignRoleHandler(IMessageSender messageSender, IRoleService roleService)
     {
         _messageSender = messageSender;
         _roleService = roleService;
-        _coordinatorInstanceId = coordinatorInstanceId;
     }
 
     public async Task<HandleMessageResult> HandleMessage(CoordinatorAssignRoleRequest? request, string connectionId)
@@ -25,7 +23,7 @@ public class AssignRoleHandler : IMessageHandler<CoordinatorAssignRoleRequest>
         if (request == null)
             return HandleMessageResult.ForbiddenRequest;
 
-        var result = await _roleService.AssignAsync(_coordinatorInstanceId, request.SenderId, request.TargetUserId,
+        var result = await _roleService.AssignAsync(request.SenderId, request.TargetUserId,
             request.RoleId);
         _messageSender.SendMessageById(connectionId, request.Answer(result.Status.ToResult(),
             () => request.ToResponse(result.Value!.ToList())));

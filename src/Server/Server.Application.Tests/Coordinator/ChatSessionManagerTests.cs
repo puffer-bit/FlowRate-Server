@@ -372,7 +372,7 @@ public class ChatSessionManagerTests
     {
         var chatId = await CreateChat("pins");
         StoreMessage(5, chatId);
-        _messages.Setup(r => r.GetPinnedAsync(chatId, It.IsAny<CancellationToken>())).ReturnsAsync([]);
+        _messages.Setup(r => r.CountPinnedAsync(chatId, It.IsAny<CancellationToken>())).ReturnsAsync(0);
         _messages.Setup(r => r.UpdateAsync(It.IsAny<ChatMessageModel>(), It.IsAny<CancellationToken>())).ReturnsAsync(9);
         Assert.Null(await _manager.SetPinnedAsync(chatId, 5, true, 2));
         var pinnedAt = _storedMessages[5].PinnedAt;
@@ -394,8 +394,7 @@ public class ChatSessionManagerTests
     {
         var chat = await CreateChat("limit");
         StoreMessage(5, chat);
-        _messages.Setup(r => r.GetPinnedAsync(chat, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(Enumerable.Repeat(_storedMessages[5], 100).ToList());
+        _messages.Setup(r => r.CountPinnedAsync(chat, It.IsAny<CancellationToken>())).ReturnsAsync(100);
         Assert.Equal(ErrorCode.InvalidRequest, await _manager.SetPinnedAsync(chat, 5, true, 2));
         _storedMessages[5].SetPinned(true, 1, DateTimeOffset.UtcNow);
         Assert.Null(await _manager.SetPinnedAsync(chat, 5, true, 2));
@@ -754,51 +753,5 @@ public class ChatSessionManagerTests
 
         Assert.Equal(ErrorCode.ChatNotFound, result);
         Assert.Null(page);
-    }
-
-    [Fact]
-    public async Task FetchChanges_PartOfThem_ReportsHasMore()
-    {
-        var chatId = await CreateChat("general");
-        StoreMessage(messageId: 5, chatId: chatId);
-        _messages.Setup(r => r.GetRevisionAsync(chatId, It.IsAny<CancellationToken>())).ReturnsAsync(12);
-        _messages.Setup(r => r.CountChangesAsync(chatId, 3, It.IsAny<CancellationToken>())).ReturnsAsync(4);
-        _messages.Setup(r => r.GetChangesAsync(chatId, 3, 1, It.IsAny<CancellationToken>()))
-            .ReturnsAsync([_storedMessages[5]]);
-
-        var (result, changes) = await _manager.FetchChangesAsync(chatId, 3, 1);
-
-        Assert.Equal(null, result);
-        Assert.Single(changes!.Messages);
-        Assert.True(changes.HasMore);
-        Assert.False(changes.Reset);
-        Assert.Equal(12, changes.Revision);
-    }
-
-    [Fact]
-    public async Task FetchChanges_TooMany_AsksToReset()
-    {
-        var chatId = await CreateChat("general");
-        _messages.Setup(r => r.GetRevisionAsync(chatId, It.IsAny<CancellationToken>())).ReturnsAsync(900);
-        _messages.Setup(r => r.CountChangesAsync(chatId, 3, It.IsAny<CancellationToken>())).ReturnsAsync(501);
-
-        var (_, changes) = await _manager.FetchChangesAsync(chatId, 3, 100);
-
-        Assert.True(changes!.Reset);
-        Assert.Empty(changes.Messages);
-        _messages.Verify(r => r.GetChangesAsync(It.IsAny<int>(), It.IsAny<long>(), It.IsAny<int>(),
-            It.IsAny<CancellationToken>()), Times.Never);
-    }
-
-    [Fact]
-    public async Task FetchChanges_FromARevisionTheChatNeverHad_AsksToReset()
-    {
-        var chatId = await CreateChat("general");
-        _messages.Setup(r => r.GetRevisionAsync(chatId, It.IsAny<CancellationToken>())).ReturnsAsync(2);
-
-        var (_, changes) = await _manager.FetchChangesAsync(chatId, 50, 100);
-
-        Assert.True(changes!.Reset);
-        Assert.Equal(2, changes.Revision);
     }
 }

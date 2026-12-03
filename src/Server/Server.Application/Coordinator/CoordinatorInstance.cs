@@ -41,6 +41,8 @@ public partial class CoordinatorInstance : ICoordinatorInstance
     private readonly LinkPreviews.LinkPreviewService? _linkPreviews;
     private readonly Moderation.ModerationService? _moderation;
     private readonly Authentication.UserSessions? _devices;
+    private readonly Authentication.IUserSecurityService? _userSecurity;
+    private readonly Authentication.LoginCodeIssuer? _loginCodes;
 
     public CoordinatorInstance(
         ICoordinatorInstanceContext coordinatorInstanceContext,
@@ -59,9 +61,13 @@ public partial class CoordinatorInstance : ICoordinatorInstance
         CoordinatorRoles? roles = null,
         IDisposable? chatViewers = null, Moderation.ModerationService? moderation = null,
         LinkPreviews.LinkPreviewService? linkPreviews = null,
-        Authentication.UserSessions? devices = null)
+        Authentication.UserSessions? devices = null,
+        Authentication.IUserSecurityService? userSecurity = null,
+        Authentication.LoginCodeIssuer? loginCodes = null)
     {
         _devices = devices;
+        _userSecurity = userSecurity;
+        _loginCodes = loginCodes;
         _linkPreviews = linkPreviews;
         _chatViewers = chatViewers;
         _moderation = moderation;

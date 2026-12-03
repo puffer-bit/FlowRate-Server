@@ -42,7 +42,6 @@ using Server.Application.Coordinator.Handlers.Settings;
 using Server.Application.Coordinator.Handlers.Roles;
 using Server.Application.Coordinator.Roles;
 using Server.Application.Coordinator.Handlers.Users.Security;
-using Server.Application.Orchestrator.Security;
 using Server.Application.Coordinator.Moderation;
 using Server.Application.Coordinator.Handlers.Users.Devices;
 using Server.Core.Models.Moderation;
@@ -76,7 +75,9 @@ public partial class CoordinatorInstanceFactory
         SessionVisibility Visibility,
         ModerationService Moderation,
         UserSessions Devices,
-        IPushSender PushSender);
+        IPushSender PushSender,
+        IRoleService Roles,
+        IUserSecurityService UserSecurity);
 
     private IEnumerable<IMessageHandler> CreateMessageHandlers(Parts p) =>
         LoginHandlers(p).Concat(SecurityHandlers(p)).Concat(SessionHandlers(p)).Concat(VoiceHandlers(p))
@@ -109,8 +110,7 @@ public partial class CoordinatorInstanceFactory
     private IEnumerable<IMessageHandler> SecurityHandlers(Parts p)
     {
         var users = Get<IUserRepository>();
-        var securityReplies = new UserSecurityReplies(Get<IUserSecurityService>(),
-            p.Id);
+        var securityReplies = new UserSecurityReplies(p.UserSecurity);
         yield return new UserSecurityInfoHandler(p.Sender, securityReplies);
         yield return new UserSetPasswordHandler(p.Sender, securityReplies);
         yield return new UserTwoFactorSetupHandler(p.Sender, securityReplies);
@@ -219,12 +219,12 @@ public partial class CoordinatorInstanceFactory
         yield return New<CoordinatorSettingsHandler>(p.Sender, p.Id);
         yield return New<CoordinatorUpdateSettingsHandler>(p.Logger, p.Sender, p.Id);
         yield return new CoordinatorRolesHandler(p.Sender, p.Permissions);
-        yield return New<CreateRoleHandler>(p.Sender, p.Id);
-        yield return New<UpdateRoleHandler>(p.Sender, p.Id);
-        yield return New<DeleteRoleHandler>(p.Sender, p.Id);
-        yield return New<ReorderRolesHandler>(p.Sender, p.Id);
-        yield return New<AssignRoleHandler>(p.Sender, p.Id);
-        yield return New<UnassignRoleHandler>(p.Sender, p.Id);
+        yield return new CreateRoleHandler(p.Sender, p.Roles);
+        yield return new UpdateRoleHandler(p.Sender, p.Roles);
+        yield return new DeleteRoleHandler(p.Sender, p.Roles);
+        yield return new ReorderRolesHandler(p.Sender, p.Roles);
+        yield return new AssignRoleHandler(p.Sender, p.Roles);
+        yield return new UnassignRoleHandler(p.Sender, p.Roles);
         yield return New<HeartbeatActionHandler>(p.Heartbeat, p.Sender);
         yield return New<CoordinatorInfoActionHandler>(p.Logger, p.Context, p.Sender, p.UserManager);
     }
