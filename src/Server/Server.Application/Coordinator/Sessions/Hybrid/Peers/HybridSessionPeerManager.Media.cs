@@ -21,7 +21,7 @@ public partial class HybridSessionPeerManager
     private readonly HashSet<(int ListenerUserId, string OutboundId)> _screenWatchers = new();
     private readonly HashSet<string> _readyInbounds = new();
 
-    public Task<(ErrorCode? result, Outbound? outbound)> StartVoiceShareAsync(int userId) =>
+    public Task<(ErrorCode? result, Outbound? outbound)> StartVoiceShareAsync(int userId, OutboundOffer offer) =>
         LockedAsync<(ErrorCode? result, Outbound? outbound)>(async () =>
     {
         if (!EnsureReady("start voice share", userId))
@@ -37,14 +37,21 @@ public partial class HybridSessionPeerManager
             return (ErrorCode.NotAdmitted, null);
 
         if (_voiceOutbounds.TryGetValue(userId, out var existing))
-            return (null, existing);
+        {
+            if (existing.SSRC == offer.SSRC)
+                return (null, existing);
+
+            // The client offers the voice anew, in another section: the old producer gets nothing any more
+            if (!await ReplaceOutboundAsync(userId, existing, _voiceOutbounds))
+                return (ErrorCode.SFUError, null);
+        }
 
         var (result, outbound) = await Gateway.AddOutbound(Model.Id, userId, MediaSourceType.Microphone, MediaType.Audio,
-            Model.Media.ForOutbound(MediaSourceType.Microphone, MediaType.Audio));
+            Model.Media.ForOutbound(MediaSourceType.Microphone, MediaType.Audio), offer);
         if (result != SFUOutboundCreateResult.NoError || outbound == null)
         {
             _logger.LogError("Peer with ID {userId} failed to start voice. SFU service return error: {error}", userId, result);
-            return (ErrorCode.SFUError, null);
+            return (OutboundError(result), null);
         }
 
         _voiceOutbounds[userId] = outbound;
@@ -199,7 +206,7 @@ public partial class HybridSessionPeerManager
         return null;
     }
 
-    public Task<(ErrorCode? result, Outbound? outbound)> StartVideoShareAsync(int userId) =>
+    public Task<(ErrorCode? result, Outbound? outbound)> StartVideoShareAsync(int userId, OutboundOffer offer) =>
         LockedAsync<(ErrorCode? result, Outbound? outbound)>(async () =>
     {
         if (!EnsureReady("start camera", userId))
@@ -209,12 +216,18 @@ public partial class HybridSessionPeerManager
         if (!peer.IsAdmitted)
             return (ErrorCode.NotAdmitted, null);
         if (_cameraOutbounds.TryGetValue(userId, out var existing))
-            return (null, existing);
+        {
+            if (existing.SSRC == offer.SSRC)
+                return (null, existing);
+
+            if (!await ReplaceOutboundAsync(userId, existing, _cameraOutbounds))
+                return (ErrorCode.SFUError, null);
+        }
 
         var (result, outbound) = await Gateway.AddOutbound(Model.Id, userId, MediaSourceType.Camera, MediaType.Video,
-            Model.Media.ForOutbound(MediaSourceType.Camera, MediaType.Video));
+            Model.Media.ForOutbound(MediaSourceType.Camera, MediaType.Video), offer);
         if (result != SFUOutboundCreateResult.NoError || outbound == null)
-            return (ErrorCode.SFUError, null);
+            return (OutboundError(result), null);
 
         _cameraOutbounds[userId] = outbound;
         peer.SetCameraActive(true);
@@ -245,7 +258,7 @@ public partial class HybridSessionPeerManager
     }, timedOut: ErrorCode.TimedOut);
 
     public Task<(ErrorCode? result, Outbound? outbound, Outbound? audioOutbound)> StartScreenShareAsync(
-        int userId, bool withAudio) => LockedAsync<(ErrorCode? result, Outbound? outbound, Outbound? audioOutbound)>(async () =>
+        int userId, OutboundOffer offer, OutboundOffer? audioOffer = null) => LockedAsync<(ErrorCode? result, Outbound? outbound, Outbound? audioOutbound)>(async () =>
     {
         if (!EnsureReady("start screen share", userId))
             return (ErrorCode.SFUUnavailable, null, null);
@@ -260,23 +273,30 @@ public partial class HybridSessionPeerManager
         if (!sharer.IsAdmitted)
             return (ErrorCode.NotAdmitted, null, null);
 
-        // A running share keeps what it was started with; the sound is changed by starting it again
+        // A running share keeps its picture; the sound it was started without is added to it
         if (sharer.IsScreenShareActive && _screenOutbounds.TryGetValue(userId, out var active))
-            return (null, active,
-                sharer.IsScreenAudioActive ? _screenAudioOutbounds.GetValueOrDefault(userId) : null);
-
-        var outbound = await PublishScreenAsync(userId, MediaType.Video, _screenOutbounds);
-        if (outbound == null)
-            return (ErrorCode.SFUError, null, null);
-
-        Outbound? audioOutbound = null;
-        if (withAudio)
         {
-            audioOutbound = await PublishScreenAsync(userId, MediaType.Audio, _screenAudioOutbounds);
+            if (sharer.IsScreenAudioActive || audioOffer == null)
+                return (null, active,
+                    sharer.IsScreenAudioActive ? _screenAudioOutbounds.GetValueOrDefault(userId) : null);
+
+            var (addResult, added) = await AddScreenAudioAsync(sharer, active, audioOffer);
+            return (addResult, added == null ? null : active, added);
+        }
+
+        var (videoResult, outbound) = await PublishScreenAsync(userId, MediaType.Video, offer, _screenOutbounds);
+        if (outbound == null)
+            return (videoResult, null, null);
+
+        var withAudio = audioOffer != null;
+        Outbound? audioOutbound = null;
+        if (audioOffer != null)
+        {
+            (var audioResult, audioOutbound) = await PublishScreenAsync(userId, MediaType.Audio, audioOffer, _screenAudioOutbounds);
             if (audioOutbound == null)
             {
                 await Gateway.PauseOutbound(Model.Id, outbound.Id);
-                return (ErrorCode.SFUError, null, null);
+                return (audioResult, null, null);
             }
         }
 
@@ -289,49 +309,102 @@ public partial class HybridSessionPeerManager
     }, timedOut: (ErrorCode.TimedOut, null, null));
 
     /// <summary>
-    /// Resumes the screen outbound of the media type a previous share left paused, or creates it.
+    /// Gives a running share the sound it was started without: the producer, and the track of it to each
+    /// peer that watches the share already. The picture goes on meanwhile.
     /// </summary>
-    /// <returns>Null when the SFU failed.</returns>
-    private async Task<Outbound?> PublishScreenAsync(int userId, MediaType mediaType, Dictionary<int, Outbound> outbounds)
+    /// <returns>The sound, or the error when there is none; the share goes on without it then.</returns>
+    private async Task<(ErrorCode? result, Outbound? audioOutbound)> AddScreenAudioAsync(Peer sharer, Outbound video,
+        OutboundOffer audioOffer)
+    {
+        var userId = sharer.UserId;
+        var (result, audioOutbound) = await PublishScreenAsync(userId, MediaType.Audio, audioOffer, _screenAudioOutbounds);
+        if (audioOutbound == null)
+            return (result, null);
+
+        sharer.SetScreenShareActive(true, hasAudio: true);
+
+        var watchers = _screenWatchers
+            .Where(key => key.OutboundId == video.Id)
+            .Select(key => key.ListenerUserId)
+            .ToList();
+
+        foreach (var listenerUserId in watchers)
+        {
+            if (!_peers.TryGetValue(listenerUserId, out var listener) || !listener.CanReceiveMedia)
+                continue;
+
+            // One watcher without the sound still sees the picture, and the others hear it
+            if (await WatchScreenOutboundAsync(listenerUserId, audioOutbound) is not { } inbound)
+                continue;
+
+            await _coordinatorEventBus.PublishAsync(new HybridSessionPeerStartedScreenShareEvent(Model.Id, userId,
+                listenerUserId, inbound, HasAudio: true));
+        }
+
+        _logger.LogTrace("Peer with ID {userId} added sound to its screen share, {count} watchers.", userId, watchers.Count);
+        return (null, audioOutbound);
+    }
+
+    /// <summary>
+    /// Resumes the screen outbound of the media type a previous share left paused, when the client offers
+    /// it in the same stream again and the settings are the same, or creates it.
+    /// </summary>
+    /// <returns>The outbound, or the error when there is none.</returns>
+    private async Task<(ErrorCode? result, Outbound? outbound)> PublishScreenAsync(int userId, MediaType mediaType,
+        OutboundOffer offer, Dictionary<int, Outbound> outbounds)
     {
         var media = Model.Media;
         if (outbounds.TryGetValue(userId, out var outbound))
         {
-            if (_screenMediaSettings.GetValueOrDefault(outbound.Id) == media)
+            if (_screenMediaSettings.GetValueOrDefault(outbound.Id) == media && outbound.SSRC == offer.SSRC)
             {
                 var resumeResult = await Gateway.ResumeOutbound(Model.Id, outbound.Id);
                 if (resumeResult == SFUOutboundCreateResult.NoError)
-                    return outbound;
+                    return (null, outbound);
 
                 _logger.LogError("Peer with ID {userId} failed to resume screen share {mediaType}. SFU service return error: {error}",
                     userId, mediaType, resumeResult);
-                return null;
+                return (ErrorCode.SFUError, null);
             }
 
-            // Paused producers and their consumers keep their original codecs and buffering settings.
-            // Replace them inside the existing peer transport when the session settings changed.
-            var removeResult = await Gateway.RemoveOutbound(Model.Id, userId, outbound.Id);
-            if (removeResult != SFUOutboundCreateResult.NoError)
-                return null;
-
-            ForgetInbounds(outbound.Id);
-            outbounds.Remove(userId);
-            _screenMediaSettings.Remove(outbound.Id);
+            // Paused producers and their consumers keep their original codecs and buffering settings, and
+            // their SSRC. Replace them inside the existing peer transport when the session settings changed
+            // or the client offers the screen in another stream.
+            if (!await ReplaceOutboundAsync(userId, outbound, outbounds))
+                return (ErrorCode.SFUError, null);
         }
 
         var (result, created) = await Gateway.AddOutbound(Model.Id, userId, MediaSourceType.Screen, mediaType,
-            media.ForOutbound(MediaSourceType.Screen, mediaType));
+            media.ForOutbound(MediaSourceType.Screen, mediaType), offer);
         if (result != SFUOutboundCreateResult.NoError || created == null)
         {
             _logger.LogError("Peer with ID {userId} failed to start screen share {mediaType}. SFU service return error: {error}",
                 userId, mediaType, result);
-            return null;
+            return (OutboundError(result), null);
         }
 
         outbounds[userId] = created;
         _screenMediaSettings[created.Id] = media;
-        return created;
+        return (null, created);
     }
+
+    /// <summary>Removes an outbound the client offers anew, with its consumers, before the new one is created.</summary>
+    /// <returns>False when the SFU failed.</returns>
+    private async Task<bool> ReplaceOutboundAsync(int userId, Outbound outbound, Dictionary<int, Outbound> outbounds)
+    {
+        var removeResult = await Gateway.RemoveOutbound(Model.Id, userId, outbound.Id);
+        if (removeResult != SFUOutboundCreateResult.NoError)
+            return false;
+
+        ForgetInbounds(outbound.Id);
+        outbounds.Remove(userId);
+        _screenMediaSettings.Remove(outbound.Id);
+        return true;
+    }
+
+    /// <summary>An offer without the codec of the session is the client's to fix, anything else the SFU's.</summary>
+    private static ErrorCode OutboundError(SFUOutboundCreateResult result) =>
+        result == SFUOutboundCreateResult.UnsupportedMediaType ? ErrorCode.UnsupportedMedia : ErrorCode.SFUError;
 
     public Task<ErrorCode?> StopScreenShareAsync(int initiatorId, int userId) => LockedAsync<ErrorCode?>(async () =>
     {

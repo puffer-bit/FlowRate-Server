@@ -23,7 +23,7 @@ public class HybridSessionStartVideoShareHandler : HybridSessionRequestHandler<H
 
     protected override async Task<BaseMessage> HandleAsync(HybridSessionStartVideoRequest request, IHybridSession session)
     {
-        var (result, outbound) = await session.PeerManager.StartVideoShareAsync(request.SenderId);
+        var (result, outbound) = await session.PeerManager.StartVideoShareAsync(request.SenderId, request.Offer);
         return request.Answer(result, () => request.ToResponse(outbound!));
     }
 }

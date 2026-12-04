@@ -9,6 +9,8 @@ enum ProtoSFUResultStatus {
   SUCCESS = 0;
   ERROR = 1;
   NOT_FOUND = 2;
+  // What the client offers to send is nothing the session uses
+  UNSUPPORTED_MEDIA = 3;
 }
 
 message SessionRequest {
@@ -75,6 +77,35 @@ message OutboundSettings {
   bool dtx = 6;
 }
 
+// A codec of an offered stream, under the payload type of the offer of the client
+message OfferedCodec {
+  string mime_type = 1;
+  uint32 payload_type = 2;
+  uint32 clock_rate = 3;
+  uint32 channels = 4;
+  // The fmtp line as the offer has it
+  string parameters = 5;
+  // 0 when the client resends nothing of it
+  uint32 rtx_payload_type = 6;
+}
+
+message OfferedHeaderExtension {
+  string uri = 1;
+  uint32 id = 2;
+}
+
+// A stream the client offers to send, read from its own offer: the producer takes its SSRCs, payload
+// types and extension ids as they are
+message OutboundOffer {
+  string mid = 1;
+  uint32 ssrc = 2;
+  uint32 rtx_ssrc = 3;
+  repeated OfferedCodec codecs = 4;
+  repeated OfferedHeaderExtension header_extensions = 5;
+  // Simulcast layers; refused while the SFU takes a single stream
+  repeated string rids = 6;
+}
+
 message AddOutboundRequest {
   int32 session_id = 1;
   int32 user_id = 2;
@@ -82,19 +113,21 @@ message AddOutboundRequest {
   ProtoMediaType media_type = 4;
   // Absent for the values used before there were settings
   OutboundSettings settings = 5;
+  OutboundOffer offer = 6;
 }
 
 message AddOutboundResponse {
   ProtoSFUResultStatus status = 1;
   string producer_id = 2;
+  // The SSRC of the offer
   uint32 ssrc = 3;
   string error_message = 4;
   RtpCodec codec = 5;
-  // The stream the client retransmits lost packets on; 0 when the track has none
+  // The stream the client retransmits lost packets on, as it offered it; 0 when the track has none
   uint32 rtx_payload_type = 6;
   uint32 rtx_ssrc = 7;
   // The id the SFU reads the transport-wide sequence number under, answered with transport-cc
-  // feedback; 0 when it gives none
+  // feedback, as the client offered it; 0 when it gives none
   uint32 transport_cc_extension_id = 8;
 }
 

@@ -533,12 +533,12 @@ public sealed class ChatCallTests : IDisposable
         var authorizer = new Server.Application.Coordinator.Roles.RequestAuthorizer(
             Mock.Of<Server.Application.Coordinator.Roles.ICoordinatorPermissions>(), _manager,
             Mock.Of<Server.Application.Coordinator.Sessions.ISessionManager>());
-        Assert.True(await authorizer.IsAllowedAsync(new Shared.Models.Requests.SessionActions.HybridSession.HybridSessionStartVoiceRequest(7) { SenderId = 1 }));
-        Assert.True(await authorizer.IsAllowedAsync(new Shared.Models.Requests.SessionActions.HybridSession.HybridSessionStartVideoRequest(7) { SenderId = 1 }));
-        Assert.True(await authorizer.IsAllowedAsync(new Shared.Models.Requests.SessionActions.HybridSession.HybridSessionStartScreenShareRequest(7, false) { SenderId = 1 }));
+        Assert.True(await authorizer.IsAllowedAsync(new Shared.Models.Requests.SessionActions.HybridSession.HybridSessionStartVoiceRequest(7, new Shared.Models.Media.OutboundOffer { Mid = "0", SSRC = 1, Codecs = [] }) { SenderId = 1 }));
+        Assert.True(await authorizer.IsAllowedAsync(new Shared.Models.Requests.SessionActions.HybridSession.HybridSessionStartVideoRequest(7, new Shared.Models.Media.OutboundOffer { Mid = "0", SSRC = 1, Codecs = [] }) { SenderId = 1 }));
+        Assert.True(await authorizer.IsAllowedAsync(new Shared.Models.Requests.SessionActions.HybridSession.HybridSessionStartScreenShareRequest(7, new Shared.Models.Media.OutboundOffer { Mid = "0", SSRC = 1, Codecs = [] }) { SenderId = 1 }));
         // Rung but not joined yet
-        Assert.False(await authorizer.IsAllowedAsync(new Shared.Models.Requests.SessionActions.HybridSession.HybridSessionStartVoiceRequest(7) { SenderId = 2 }));
-        Assert.False(await authorizer.IsAllowedAsync(new Shared.Models.Requests.SessionActions.HybridSession.HybridSessionStartVoiceRequest(7) { SenderId = 3 }));
+        Assert.False(await authorizer.IsAllowedAsync(new Shared.Models.Requests.SessionActions.HybridSession.HybridSessionStartVoiceRequest(7, new Shared.Models.Media.OutboundOffer { Mid = "0", SSRC = 1, Codecs = [] }) { SenderId = 2 }));
+        Assert.False(await authorizer.IsAllowedAsync(new Shared.Models.Requests.SessionActions.HybridSession.HybridSessionStartVoiceRequest(7, new Shared.Models.Media.OutboundOffer { Mid = "0", SSRC = 1, Codecs = [] }) { SenderId = 3 }));
         Assert.True(await authorizer.IsAllowedAsync(new Shared.Models.Requests.SessionActions.Generic.KickFromSessionRequest(7, 2, null) { SenderId = 1 }));
     }
 
