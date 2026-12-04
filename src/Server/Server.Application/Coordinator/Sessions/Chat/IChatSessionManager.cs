@@ -56,6 +56,10 @@ public interface IChatSessionManager
     /// deleted or no longer shows that address meanwhile.
     /// </summary>
     Task SetLinkPreviewAsync(int sessionId, int messageId, ChatLinkPreviewModel preview);
-    /// <param name="mayDeleteAny">The user may delete messages of others, by their coordinator roles.</param>
-    Task<ErrorCode?> DeleteMessageAsync(int sessionId, int messageId, int userId, bool mayDeleteAny = false);
+    /// <param name="mayDeleteOthersOf">
+    /// Whether the user may delete a message of the given author, who is someone else; null when they may not
+    /// delete messages of others at all. The owner of a group deletes any message of it without this.
+    /// </param>
+    Task<ErrorCode?> DeleteMessageAsync(int sessionId, int messageId, int userId,
+        Func<int, Task<bool>>? mayDeleteOthersOf = null);
 }

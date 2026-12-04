@@ -204,7 +204,7 @@ public class ChatSessionManagerTests
             Assert.Equal(ErrorCode.InsufficientPermissions,
                 await _manager.EditMessageAsync(group.Id, notification.Message.Id, "forged", 1));
             Assert.Equal(ErrorCode.InsufficientPermissions,
-                await _manager.DeleteMessageAsync(group.Id, notification.Message.Id, 1, true));
+                await _manager.DeleteMessageAsync(group.Id, notification.Message.Id, 1, _ => Task.FromResult(true)));
             Assert.Equal(ErrorCode.InsufficientPermissions,
                 await _manager.SetPinnedAsync(group.Id, notification.Message.Id, true, 1));
             Assert.Equal(ErrorCode.InsufficientPermissions,

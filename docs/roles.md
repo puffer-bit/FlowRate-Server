@@ -39,7 +39,7 @@ be renamed, given a color, moved, deleted, assigned or unassigned. Only its perm
 | `KickMembers`               | Kicking from any hybrid session.                                                |
 | `BanMembers`                | Global account/IP bans, freezing and reinstatement.                    |
 | `ApproveMembers`            | Approving or rejecting users who wait to enter a hybrid session.                |
-| `ManageMessages`            | Deleting other users' chat messages.                                            |
+| `ManageMessages`            | Deleting other users' chat messages (in server channels, of users below one's role) and pinning. |
 | `ManageUsers`               | Changing other users' names and avatars.                                        |
 | `ViewSessions`              | Access to server channels; channel overrides can further restrict visibility.   |
 
@@ -65,19 +65,20 @@ A role manages only what is below it:
   actor's highest role.
 - **Granting permissions:** an actor cannot add a permission they do not have themselves. A role may keep
   permissions it already has when someone without them edits it.
-- **Acting on a user** (kick, ban, rename, assign or unassign roles) requires the target's highest role to be
-  strictly below the actor's. This applies to administrators too, so two users with the same highest role
+- **Acting on a user** (kick, ban, freeze, rename, move, approve or reject, assign or unassign roles, delete
+  their messages in a server channel) requires the target's highest role to be strictly below the actor's. This applies to administrators too, so two users with the same highest role
   cannot act on each other. Acting on yourself is always allowed.
 - **Reordering:** roles at or above the actor's highest role must keep their positions. A moved role must stay
   below the actor.
 
 ### No session owners
 
-Sessions have no host or owner: the creator of a voice session has no rights in it beyond their roles. Managing,
+Sessions have no host or owner: the creator of a voice session or a server channel has no rights in it beyond
+their roles, and does not delete messages of others there without `ManageMessages`. Managing,
 kicking and approving come only from `ManageSessions`, `KickMembers` and `ApproveMembers`. In a session that asks
 for approval (`IsApprovalRequired`), users with `ApproveMembers` there come in at once; the rest wait for one of them.
 Private chats are separate from roles: membership decides, and the owner of a group (`OwnerUserId`) alone changes its
-members and name.
+members and name, and deletes any message of it.
 
 ### The system user and the panel
 

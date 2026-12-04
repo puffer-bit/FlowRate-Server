@@ -64,8 +64,10 @@ public static class RequestPolicies
 
         KickFromSessionRequest request =>
             InSession(request.SessionId, Permission.KickMembers).Against(request.TargetUserId),
-        ApproveUserRequest request => InSession(request.SessionId, Permission.ApproveMembers),
-        RejectUserRequest request => InSession(request.SessionId, Permission.ApproveMembers),
+        ApproveUserRequest request =>
+            InSession(request.SessionId, Permission.ApproveMembers).Against(request.TargetUserId),
+        RejectUserRequest request =>
+            InSession(request.SessionId, Permission.ApproveMembers).Against(request.TargetUserId),
 
         HybridSessionJoinRequest request => InSession(request.SessionId, View | Permission.JoinSessions),
         HybridSessionStartVoiceRequest request => InSession(request.SessionId, View | Permission.Speak),
@@ -95,7 +97,8 @@ public static class RequestPolicies
         ChatHistoryWindowRequest request => InSession(request.ChatId, View),
         SetMessageReactionRequest request => InSession(request.ChatId, View | Permission.SendMessages),
         EditMessageRequest request => InSession(request.ChatId, View | Permission.SendMessages),
-        // Deleting messages of others needs ManageMessages; the chat checks it, knowing the author
+        // Deleting messages of others needs ManageMessages and, in a server channel, a role above the author;
+        // the handler checks both, knowing the author
         DeleteMessageRequest request => InSession(request.ChatId, View),
         ChatSessionMessageRequest request => InSession(request.ChatId, View),
         ChatSessionHistoryPageRequest request => InSession(request.ChatId, View),
