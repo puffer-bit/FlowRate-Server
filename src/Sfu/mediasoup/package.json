@@ -9,7 +9,7 @@
     "start": "node dist/main.js",
     "dev": "tsx main.ts"
   },
-  "license": "MIT",
+  "license": "AGPL-3.0-only",
   "type": "module",
   "dependencies": {
     "@grpc/grpc-js": "^1.14.4",
