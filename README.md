@@ -333,6 +333,12 @@ For source builds, tests, and repository layout, see the [development guide](DEV
 
 ## License
 
-[MIT](LICENSE)
+FlowRate Server is licensed under the [GNU Affero General Public License v3.0](LICENSE) (`AGPL-3.0-only`),
+starting with version 0.5.1. Releases up to 0.4.1 were published under the MIT License and stay under it.
+
+Run a modified server for other people and the AGPL asks you to offer them its source code. The protocol
+definitions in `src/Shared` are a separate repository under the MIT License.
+
+Contributions need a signed [contributor license agreement](CLA.md): the first pull request asks for it.
 
 PostgreSQL configuration and migration commands: [docs/postgresql.md](docs/postgresql.md).
