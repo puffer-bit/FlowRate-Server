@@ -27,7 +27,8 @@ namespace Server.Database.Sqlite.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.DropColumn(name: "FrozenUntil", table: "UserEntities");
+            // Plain SQL, as EF refuses to drop columns of SQLite without a target model
+            migrationBuilder.Sql("ALTER TABLE \"UserEntities\" DROP COLUMN \"FrozenUntil\";");
         }
     }
 }
