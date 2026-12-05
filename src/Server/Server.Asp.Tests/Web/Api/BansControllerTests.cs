@@ -73,6 +73,7 @@ public class BansControllerTests
         user.Id = 1;
         var users = new Mock<IUserManager>();
         users.Setup(x => x.GetUserAsync(1)).ReturnsAsync(user);
+        users.Setup(x => x.GetAllUsersAsync()).ReturnsAsync(new Dictionary<int, UserModel> { [1] = user });
         var connections = new Mock<IConnectionManager>();
         connections.Setup(x => x.GetAllConnections()).Returns([]);
         using var moderation = new ModerationService(_coordinator.Id, _repository.Object, Mock.Of<IUserRepository>(),

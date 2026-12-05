@@ -81,7 +81,7 @@ public class RateLimitingTests
         for (var i = 0; i < 5; i++)
         {
             Assert.Equal(RequestGuardVerdict.Allowed, guard.Check(new HybridSessionJoinRequest(1), out _));
-            Assert.Equal(RequestGuardVerdict.Allowed, guard.Check(new HybridSessionStartVoiceRequest(1), out _));
+            Assert.Equal(RequestGuardVerdict.Allowed, guard.Check(new HybridSessionStartVoiceRequest(1, new Shared.Models.Media.OutboundOffer { Mid = "0", SSRC = 1, Codecs = [] }), out _));
         }
         Assert.Equal(RequestGuardVerdict.Rejected, guard.Check(new HybridSessionConnectTransportRequest(1)
         {

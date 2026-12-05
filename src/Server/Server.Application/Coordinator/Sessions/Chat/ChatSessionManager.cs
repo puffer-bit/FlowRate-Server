@@ -690,7 +690,7 @@ public class ChatSessionManager : IChatSessionManager
     }
 
     public async Task<ErrorCode?> DeleteMessageAsync(int sessionId, int messageId, int userId,
-        bool mayDeleteAny = false)
+        Func<int, Task<bool>>? mayDeleteOthersOf = null)
     {
         try
         {
@@ -705,7 +705,8 @@ public class ChatSessionManager : IChatSessionManager
                 if (message == null || message.IsDeleted)
                     return ErrorCode.MessageNotFound;
 
-                if (message.IsSystem || (!mayDeleteAny && !chat.CanDeleteMessage(message, userId)))
+                if (message.IsSystem || !chat.CanDeleteMessage(message, userId)
+                    && (mayDeleteOthersOf == null || !await mayDeleteOthersOf(message.SenderUserId)))
                     return ErrorCode.InsufficientPermissions;
 
                 var revision = await _messagesRepository.DeleteAsync(messageId);

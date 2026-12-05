@@ -7,9 +7,8 @@ namespace Server.Application.Coordinator.Roles;
 /// </summary>
 /// <param name="Required">The permissions the sender must have; none for a request anyone may send.</param>
 /// <param name="SessionId">
-/// The session the request is about: the sender's permissions there count, after its overrides. The host of a
-/// hybrid session is allowed the request too, when <see cref="RequestAuthorizer.HostPermissions"/> cover what is
-/// required.
+/// The session the request is about: the sender's permissions there count, after its overrides. In a private chat
+/// and in its call, membership decides instead of the roles (see <see cref="RequestAuthorizer"/>).
 /// </param>
 /// <param name="TargetUserId">Another user the request acts on, who must rank below the sender.</param>
 public sealed record RequestPolicy(Permission Required, int? SessionId = null, int? TargetUserId = null)

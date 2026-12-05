@@ -90,14 +90,27 @@ public class ChatMessageModelTests
     }
 
     [Fact]
-    public void Message_CanBeDeletedByAuthorOrChatAdmin()
+    public void Message_CanBeDeletedByAuthorOrGroupOwner()
     {
-        const int adminId = 3;
-        var chat = ChatSessionModel.Create("coordinator", "chat", creatorUserId: adminId);
+        const int ownerId = 3;
+        var group = ChatSessionModel.Create("coordinator", "group", creatorUserId: ownerId);
+        group.SetAudience(ChatKind.Group, [ownerId, AuthorId, OtherUserId]);
         var message = Message();
 
-        Assert.True(chat.CanDeleteMessage(message, AuthorId));
-        Assert.True(chat.CanDeleteMessage(message, adminId));
-        Assert.False(chat.CanDeleteMessage(message, OtherUserId));
+        Assert.True(group.CanDeleteMessage(message, AuthorId));
+        Assert.True(group.CanDeleteMessage(message, ownerId));
+        Assert.False(group.CanDeleteMessage(message, OtherUserId));
+    }
+
+    [Fact]
+    public void ServerChannelMessage_IsNotDeletedByTheChannelCreator_OnlyByItsAuthor()
+    {
+        const int creatorId = 3;
+        var channel = ChatSessionModel.Create("coordinator", "channel", creatorUserId: creatorId);
+        var message = Message();
+
+        Assert.Equal(ChatKind.ServerChannel, channel.Kind);
+        Assert.True(channel.CanDeleteMessage(message, AuthorId));
+        Assert.False(channel.CanDeleteMessage(message, creatorId));
     }
 }
