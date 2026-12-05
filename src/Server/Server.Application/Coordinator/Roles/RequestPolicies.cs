@@ -29,7 +29,7 @@ public static class RequestPolicies
         CoordinatorSetAvatarRequest request => OnUser(request.SenderId, request.TargetUserId),
         CoordinatorSetUserStatusRequest or CoordinatorSetIdleRequest => Open,
         // Acting on oneself is refused by the handlers
-        CoordinatorSetUserStateRequest request => Require(Permission.BanMembers).Against(request.TargetUserId),
+        CoordinatorFreezeRequest request => Require(Permission.BanMembers).Against(request.TargetUserId),
         CoordinatorBanRequest request => Require(Permission.BanMembers).Against(request.TargetUserId),
         CoordinatorBansRequest or CoordinatorRevokeBanRequest => Require(Permission.BanMembers),
         CoordinatorDeleteUserRequest request => Require(Permission.BanMembers).Against(request.TargetUserId),

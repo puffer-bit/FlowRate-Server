@@ -196,7 +196,7 @@ public partial class CoordinatorInstanceFactory
         yield return new SetAvatarHandler(p.Logger, p.Sender, p.UserManager, p.Media);
         yield return new SetUserStatusHandler(p.Logger, p.Sender, p.UserManager);
         yield return new SetIdleHandler(p.Logger, p.Sender, p.UserManager);
-        yield return new SetUserStateHandler(p.Sender, p.UserManager, p.Moderation);
+        yield return new FreezeHandler(p.Sender, p.UserManager, p.Moderation);
         yield return new BansHandler(p.Sender, p.Moderation);
         yield return new RevokeBanHandler(p.Sender, p.Moderation);
         yield return new BanHandler(p.Sender, p.UserManager, p.Moderation);

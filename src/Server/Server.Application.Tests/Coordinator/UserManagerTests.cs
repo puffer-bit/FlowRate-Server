@@ -157,6 +157,22 @@ public class UserManagerTests
     }
 
     [Fact]
+    public async Task SetState_FreezeEnd_IsKeptOnlyForAFreeze_AndANewEndIsSaved()
+    {
+        var alice = Attach(1, "alice");
+        var until = DateTimeOffset.UtcNow.AddHours(1);
+
+        Assert.Equal(ErrorCode.InvalidValue, await _manager.SetState(1, UserState.Banned, until));
+        Assert.Null(await _manager.SetState(1, UserState.Suspended, until));
+        Assert.Equal(until, alice.FrozenUntil);
+        Assert.Null(await _manager.SetState(1, UserState.Suspended, until.AddHours(1)));
+        Assert.Equal(until.AddHours(1), alice.FrozenUntil);
+        Assert.Null(await _manager.SetState(1, UserState.Normal));
+        Assert.Null(alice.FrozenUntil);
+        _users.Verify(r => r.UpdateAsync(alice, It.IsAny<CancellationToken>()), Times.Exactly(3));
+    }
+
+    [Fact]
     public async Task SetState_UserOfOtherCoordinator_ReturnsUserNotFound()
     {
         Stored(1, "alice", "other");

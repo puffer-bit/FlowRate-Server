@@ -28,6 +28,7 @@ public static class UserMapperExtensions
             Prefix = entity.Prefix,
             AvatarUrl = entity.AvatarUrl,
             State = entity.State,
+            FrozenUntil = entity.State == UserState.Suspended ? entity.FrozenUntil : null,
             Status = entity.Id == viewerId ? entity.OwnPresence : entity.Presence,
             // Like the status: an invisible user must not show where they are connected from
             Device = entity.Id == viewerId || entity.Presence != UserStatus.Offline ? entity.Device?.ToDto() : null,

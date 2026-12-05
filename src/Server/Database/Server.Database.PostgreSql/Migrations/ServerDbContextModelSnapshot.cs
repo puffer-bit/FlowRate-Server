@@ -1111,6 +1111,9 @@ namespace Server.Database.PostgreSql.Migrations
                     b.Property<DateTime>("FirstConnectionTime")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime?>("FrozenUntil")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<byte[]>("IdentityHash")
                         .HasMaxLength(32)
                         .HasColumnType("bytea");

@@ -48,7 +48,9 @@ public interface IUserManager
     /// Bans, freezes or reinstates a user, connected or not; announced as an update of the user. Neither
     /// disconnects them.
     /// </summary>
-    Task<ErrorCode?> SetState(int userId, UserState state);
+    /// <param name="frozenUntil">When a freeze ends by itself; null freezes until reinstated. Only for
+    /// <see cref="UserState.Suspended"/>: a ban keeps the end of a freeze, to bring it back once lifted.</param>
+    Task<ErrorCode?> SetState(int userId, UserState state, DateTimeOffset? frozenUntil = null);
 
     /// <summary>
     /// Deletes a user, detaching them when connected; their connection stays open. Bots the user made lose their
