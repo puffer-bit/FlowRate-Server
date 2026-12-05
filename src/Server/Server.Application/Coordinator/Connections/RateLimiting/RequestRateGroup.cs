@@ -115,7 +115,7 @@ public sealed class RequestRateLimits
         ApproveUserRequest or RejectUserRequest or KickFromSessionRequest or HybridSessionMovePeerRequest
             or CoordinatorCreateRoleRequest or CoordinatorUpdateRoleRequest or CoordinatorDeleteRoleRequest
             or CoordinatorReorderRolesRequest or CoordinatorAssignRoleRequest or CoordinatorUnassignRoleRequest
-            or CoordinatorSetUserStateRequest or CoordinatorBanRequest or CoordinatorDeleteUserRequest or CoordinatorRevokeBanRequest
+            or CoordinatorFreezeRequest or CoordinatorBanRequest or CoordinatorDeleteUserRequest or CoordinatorRevokeBanRequest
             or CoordinatorCreateBotRequest or CoordinatorBotLoginCodeRequest or CoordinatorDeleteBotRequest
             => RequestRateGroup.Moderation,
         SetMessagePinnedRequest or SendMessageRequest or SetMessageReactionRequest or EditMessageRequest or DeleteMessageRequest or ChatTypingRequest

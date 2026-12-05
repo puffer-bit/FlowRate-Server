@@ -1081,6 +1081,9 @@ namespace Server.Database.Sqlite.Migrations
                     b.Property<DateTime>("FirstConnectionTime")
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTime?>("FrozenUntil")
+                        .HasColumnType("TEXT");
+
                     b.Property<byte[]>("IdentityHash")
                         .HasMaxLength(32)
                         .HasColumnType("BLOB");

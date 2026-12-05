@@ -19,6 +19,12 @@ public sealed class UserModel
     public string? AvatarUrl { get; private set; }
     public UserState State { get; private set; }
 
+    /// <summary>
+    /// When the freeze ends by itself; null for a freeze until reinstated. Kept through a ban, which brings the freeze
+    /// back once lifted.
+    /// </summary>
+    public DateTimeOffset? FrozenUntil { get; private set; }
+
     /// <summary>The status the user picked; never <see cref="UserStatus.Offline"/>.</summary>
     public UserStatus Status { get; private set; }
 
@@ -103,7 +109,8 @@ public sealed class UserModel
         DateTimeOffset firstConnectionTime, DateTimeOffset lastConnectionTime,
         string? ip = null, string? regionName = null, string? regionCode = null,
         string? displayName = null, string? prefix = null, string? avatarUrl = null,
-        IEnumerable<int>? roleIds = null, UserKind kind = UserKind.User, int? ownerUserId = null)
+        IEnumerable<int>? roleIds = null, UserKind kind = UserKind.User, int? ownerUserId = null,
+        DateTimeOffset? frozenUntil = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(coordinatorInstanceId);
         ArgumentException.ThrowIfNullOrWhiteSpace(username);
@@ -125,6 +132,7 @@ public sealed class UserModel
         RoleIds = roleIds?.ToHashSet() ?? [];
         Kind = kind;
         OwnerUserId = kind.IsBot() ? ownerUserId : null;
+        FrozenUntil = frozenUntil;
     }
 
     /// <summary>A new user connecting for the first time; not saved yet.</summary>
@@ -254,9 +262,18 @@ public sealed class UserModel
 
     public void Ban() => ChangeState(UserState.Banned);
 
-    public void Suspend() => ChangeState(UserState.Suspended);
+    /// <param name="until">When the freeze ends by itself; null freezes until reinstated.</param>
+    public void Suspend(DateTimeOffset? until = null)
+    {
+        ChangeState(UserState.Suspended);
+        FrozenUntil = until;
+    }
 
-    public void Reinstate() => ChangeState(UserState.Normal);
+    public void Reinstate()
+    {
+        ChangeState(UserState.Normal);
+        FrozenUntil = null;
+    }
 
     private void ChangeState(UserState state)
     {

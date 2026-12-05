@@ -11,7 +11,7 @@ public static class UserEntityMapper
         return new UserModel(entity.Id, entity.CoordinatorInstanceId, entity.Username, entity.State, entity.LastStatus,
             entity.FirstConnectionTime, entity.LastConnectionTime,
             entity.Ip, entity.RegionName, entity.RegionCode, entity.DisplayName, entity.Prefix, entity.AvatarUrl,
-            entity.Roles.Select(role => role.RoleId), entity.Kind, entity.OwnerUserId);
+            entity.Roles.Select(role => role.RoleId), entity.Kind, entity.OwnerUserId, entity.FrozenUntil);
     }
 
     public static UserEntity ToEntity(this UserModel? model, byte[]? identityHash)
@@ -32,6 +32,7 @@ public static class UserEntityMapper
             Prefix = model.Prefix,
             AvatarUrl = model.AvatarUrl,
             State = model.State,
+            FrozenUntil = model.FrozenUntil,
             LastStatus = model.Status,
             FirstConnectionTime = model.FirstConnectionTime,
             LastConnectionTime = model.LastConnectionTime

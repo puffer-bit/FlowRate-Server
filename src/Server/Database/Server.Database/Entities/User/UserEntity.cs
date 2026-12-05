@@ -56,6 +56,9 @@ namespace Server.Database.Entities
         [MaxLength(2048)]
         public string? AvatarUrl { get; set; }
         public UserState State { get; set; }
+
+        /// <summary>When a freeze ends by itself; null for a freeze until reinstated, and for users not frozen.</summary>
+        public DateTimeOffset? FrozenUntil { get; set; }
         public UserStatus LastStatus { get; set; }
         public DateTimeOffset FirstConnectionTime { get; set; }
         public DateTimeOffset LastConnectionTime { get; set; }
