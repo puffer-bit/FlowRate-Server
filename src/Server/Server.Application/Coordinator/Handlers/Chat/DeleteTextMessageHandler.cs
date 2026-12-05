@@ -28,16 +28,27 @@ public class DeleteTextMessageHandler : IMessageHandler<DeleteMessageRequest>
     {
         if (request == null) return HandleMessageResult.ForbiddenRequest;
 
-        // ManageMessages counts as the chat overrides it
-        var mayDeleteAny = _permissions != null && _chatSessionManager.TryGetSession(request.ChatId, out var chat)
-            && _permissions.HasIn(request.SenderId, chat, Permission.ManageMessages);
         var result = await _chatSessionManager.DeleteMessageAsync(request.ChatId, request.MessageId, request.SenderId,
-            mayDeleteAny);
+            MayDeleteOthersOf(request));
         var responseData = request.Answer(result, request.ToResponse);
         
         _messageSender.SendMessageById(connectionId, 
             responseData);
         
         return result == null ? HandleMessageResult.NoError : HandleMessageResult.InternalError;
+    }
+
+    // ManageMessages counts as the chat overrides it. In a server channel the role must also rank above the
+    // author's, as for kicks and bans; a private chat has no ranks, and its owner deletes what they like
+    private Func<int, Task<bool>>? MayDeleteOthersOf(DeleteMessageRequest request)
+    {
+        if (_permissions is not { } permissions || !_chatSessionManager.TryGetSession(request.ChatId, out var chat)
+            || !permissions.HasIn(request.SenderId, chat, Permission.ManageMessages))
+            return null;
+        if (chat.IsPrivate)
+            return _ => Task.FromResult(true);
+        // The system user ranks above all
+        return async authorId => await permissions.HighestPositionOfAsync(request.SenderId)
+                                 > await permissions.HighestPositionOfAsync(authorId);
     }
 }

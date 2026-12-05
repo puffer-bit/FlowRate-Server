@@ -189,6 +189,19 @@ public class RequestAuthorizerTests
     }
 
     [Fact]
+    public async Task ApproveAndReject_NeedAHigherRoleThanTheWaitingUser()
+    {
+        _permissions.Setup(p => p.Has(ModeratorId, It.IsAny<Permission>()))
+            .Returns((int _, Permission permission) =>
+                ((Permission.KickMembers | Permission.ApproveMembers) & permission) == permission);
+
+        Assert.True(await _authorizer.IsAllowedAsync(From(ModeratorId, new ApproveUserRequest(SessionId, PlainId))));
+        Assert.True(await _authorizer.IsAllowedAsync(From(ModeratorId, new RejectUserRequest(SessionId, PlainId, null))));
+        Assert.False(await _authorizer.IsAllowedAsync(From(ModeratorId, new ApproveUserRequest(SessionId, AdminId))));
+        Assert.False(await _authorizer.IsAllowedAsync(From(ModeratorId, new RejectUserRequest(SessionId, AdminId, null))));
+    }
+
+    [Fact]
     public async Task BanListingAndRevocation_AreNotGrantedToPlainUsers()
     {
         Assert.False(await _authorizer.IsAllowedAsync(From(CreatorId, new CoordinatorBansRequest())));

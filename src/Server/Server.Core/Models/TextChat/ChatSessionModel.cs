@@ -65,8 +65,12 @@ public sealed class ChatSessionModel : SessionModel
     public bool IsAdmin(int userId) =>
         Kind != ChatKind.Direct && (userId == OwnerUserId || (_users.TryGetValue(userId, out var user) && user.IsAdmin));
 
+    /// <summary>
+    /// Whether the user deletes the message as its author or as the owner of the group. In a server channel only
+    /// roles let one delete messages of others (ManageMessages, above the author), whoever made the channel.
+    /// </summary>
     public bool CanDeleteMessage(ChatMessageModel message, int userId) =>
-        message.IsSentBy(userId) || IsAdmin(userId);
+        message.IsSentBy(userId) || Kind == ChatKind.Group && IsAdmin(userId);
 
     public bool CanPost => !IsArchived && !Options.IsReadOnly;
 

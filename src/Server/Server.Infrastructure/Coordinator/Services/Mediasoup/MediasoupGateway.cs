@@ -114,7 +114,8 @@ public partial class MediasoupGateway : ISFUGateway
     public async Task<(SFUOutboundCreateResult result, Outbound? outbound)> AddOutbound(int sessionId, int userId, 
         MediaSourceType sourceType, 
         MediaType mediaType,
-        OutboundMediaSettings settings)
+        OutboundMediaSettings settings,
+        Shared.Models.Media.OutboundOffer offer)
     {
         var request = new AddOutboundRequest
         {
@@ -130,11 +131,19 @@ public partial class MediasoupGateway : ISFUGateway
                 KeyFrameRequestDelayMs = (uint)Math.Max(0, settings.KeyFrameRequestDelayMs),
                 Fec = settings.IsFecEnabled,
                 Dtx = settings.IsDtxEnabled
-            }
+            },
+            Offer = ToProto(offer)
         };
 
         var response = await CallAsync("AddOutbound", (client, options) => client.AddOutboundAsync(request, options));
         
+        if (response.Status == ProtoSFUResultStatus.UnsupportedMedia)
+        {
+            _logger.LogWarning("The offer of user {UserId} in session {SessionId} has nothing the SFU takes: {message}",
+                userId, sessionId, response.ErrorMessage);
+            return (SFUOutboundCreateResult.UnsupportedMediaType, null);
+        }
+
         if (response.Status != ProtoSFUResultStatus.Success)
         {
             _logger.LogError("Error creating outbound for user {UserId} in session {SessionId}. " +
@@ -160,6 +169,24 @@ public partial class MediasoupGateway : ISFUGateway
             FecLossPercent = settings.FecLossPercent,
             IsDtxEnabled = settings.IsDtxEnabled
         });
+    }
+
+    private static Server.Api.Grpc.OutboundOffer ToProto(Shared.Models.Media.OutboundOffer offer)
+    {
+        var proto = new Server.Api.Grpc.OutboundOffer { Mid = offer.Mid, Ssrc = offer.SSRC, RtxSsrc = offer.RtxSSRC };
+        proto.Codecs.AddRange(offer.Codecs.Select(codec => new Server.Api.Grpc.OfferedCodec
+        {
+            MimeType = codec.MimeType,
+            PayloadType = (uint)codec.PayloadType,
+            ClockRate = (uint)codec.ClockRate,
+            Channels = (uint)codec.Channels,
+            Parameters = codec.FormatParameters,
+            RtxPayloadType = (uint)codec.RtxPayloadType
+        }));
+        proto.HeaderExtensions.AddRange(offer.HeaderExtensions.Select(extension =>
+            new OfferedHeaderExtension { Uri = extension.Uri, Id = (uint)extension.Id }));
+        proto.Rids.AddRange(offer.Rids);
+        return proto;
     }
 
     // Empty leaves the SFU the usual codec of the source, which audio has anyway

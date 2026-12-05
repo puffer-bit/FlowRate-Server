@@ -1,6 +1,6 @@
 import { MediaSourceType } from '../../core/enums/media-source-type.js';
 import { MediaType } from '../../core/enums/media-type.js';
-import { getClientRtpCapabilities, getMediaProfile, getRtxPayloadType, getProducerHeaderExtensions, type OutboundSettings } from './media-profiles.js';
+import { getClientRtpCapabilities, getMediaProfile, getOfferedRtpParameters, getTransportCcExtensionId, type OutboundOffer, type OutboundSettings } from './media-profiles.js';
 import type {
     Consumer,
     DtlsParameters,
@@ -164,40 +164,36 @@ export class Session {
      * previous one are merged into a single request at its end. On a lossy network every receiver
      * asks for a key frame on every loss, and the burst of large key frames it would cause adds to
      * the congestion.
+     *
+     * The producer takes the stream as the client offered it: its SSRCs, the payload type of the codec
+     * of the profile and the ids of the header extensions are those of the offer of the client.
+     * @throws UnsupportedMediaError when the offer has no codec of the profile.
      */
     public async addOutbound(userId: number, mediaSourceType: MediaSourceType, mediaType: MediaType,
-        settings?: OutboundSettings): Promise<OutboundResult> {
+        offer: OutboundOffer, settings?: OutboundSettings): Promise<OutboundResult> {
         const transport = this.getTransport(userId, 'outbound');
         const profile = getMediaProfile(mediaSourceType, mediaType, settings);
-        const { kind, codec } = profile;
-        const ssrc = Session.randomSsrc();
-
-        const rtxPayloadType = profile.rtx ? getRtxPayloadType(this.router.rtpCapabilities, codec) : undefined;
-        const rtx = rtxPayloadType === undefined ? undefined : { payloadType: rtxPayloadType, ssrc: Session.randomSsrc(ssrc) };
+        const rtpParameters = getOfferedRtpParameters(profile, offer);
 
         const producer = await transport.produce({
-            kind,
-            rtpParameters: {
-                codecs: rtx
-                    ? [codec, { mimeType: `${kind}/rtx`, payloadType: rtx.payloadType, clockRate: codec.clockRate, parameters: { apt: codec.payloadType } }]
-                    : [codec],
-                encodings: [rtx ? { ssrc, rtx: { ssrc: rtx.ssrc } } : { ssrc }],
-                headerExtensions: getProducerHeaderExtensions(codec)
-            },
+            kind: profile.kind,
+            rtpParameters,
             keyFrameRequestDelay: profile.keyFrameRequestDelay
         });
 
         this.producers.set(producer.id, { producer, userId });
         producer.on('transportclose', () => this.producers.delete(producer.id));
 
-        console.log(`[Mediasoup Session ${this.sessionId}] Outbound ${producer.id} for user ${userId} created`);
+        const encoding = rtpParameters.encodings![0]!;
+        const rtx = rtpParameters.codecs[1];
+
+        console.log(`[Mediasoup Session ${this.sessionId}] Outbound ${producer.id} for user ${userId} created, SSRC ${encoding.ssrc}`);
         return {
             producerId: producer.id,
-            ssrc,
-            codec: producer.rtpParameters.codecs[0],
-            rtx,
-            transportCcExtensionId: producer.rtpParameters.headerExtensions?.find(extension =>
-                extension.uri === 'http://www.ietf.org/id/draft-holmer-rmcat-transport-wide-cc-extensions-01')?.id
+            ssrc: encoding.ssrc!,
+            codec: rtpParameters.codecs[0],
+            rtx: rtx && encoding.rtx ? { payloadType: rtx.payloadType, ssrc: encoding.rtx.ssrc } : undefined,
+            transportCcExtensionId: getTransportCcExtensionId(rtpParameters)
         };
     }
 
@@ -293,15 +289,6 @@ export class Session {
         this.producers.clear();
         this.consumers.clear();
         console.log(`[Mediasoup Session ${this.sessionId}] Session closed`);
-    }
-
-    /** A random SSRC, never 0 and never the one given. */
-    private static randomSsrc(other?: number): number {
-        let ssrc: number;
-        do {
-            ssrc = Math.floor(Math.random() * 4294967295) + 1;
-        } while (ssrc === other);
-        return ssrc;
     }
 
     /** A transport whose DTLS failed or closed never carries media again, even for the same client context. */

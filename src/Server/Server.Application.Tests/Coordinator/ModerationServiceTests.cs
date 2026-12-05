@@ -37,11 +37,11 @@ public class ModerationServiceTests
         AddUser(2, "192.0.2.2");
         _users.Setup(x => x.GetUserAsync(It.IsAny<int>())).ReturnsAsync((int id) => _models.GetValueOrDefault(id));
         _users.Setup(x => x.GetAllUsersAsync()).ReturnsAsync(() => _models);
-        _users.Setup(x => x.SetState(It.IsAny<int>(), It.IsAny<UserState>()))
-            .ReturnsAsync((int id, UserState state) =>
+        _users.Setup(x => x.SetState(It.IsAny<int>(), It.IsAny<UserState>(), It.IsAny<DateTimeOffset?>()))
+            .ReturnsAsync((int id, UserState state, DateTimeOffset? until) =>
             {
                 if (state == UserState.Banned) _models[id].Ban();
-                else if (state == UserState.Suspended) _models[id].Suspend();
+                else if (state == UserState.Suspended) _models[id].Suspend(until);
                 else _models[id].Reinstate();
                 return (ErrorCode?)null;
             });
@@ -186,8 +186,8 @@ public class ModerationServiceTests
     {
         _models[1].Suspend();
         Assert.Null(await BanAsync(10, Ban()));
-        Assert.Equal(ErrorCode.Conflict, await _service.SetStateAsync(10, new CoordinatorSetUserStateRequest(1, UserState.Normal)));
-        Assert.Equal(ErrorCode.Conflict, await _service.SetStateAsync(10, new CoordinatorSetUserStateRequest(1, UserState.Suspended)));
+        Assert.Equal(ErrorCode.Conflict, await _service.FreezeAsync(10, new CoordinatorFreezeRequest(1, false)));
+        Assert.Equal(ErrorCode.Conflict, await _service.FreezeAsync(10, new CoordinatorFreezeRequest(1, true)));
         Assert.True(_models[1].IsBanned);
         Assert.Null(await _service.RevokeAsync(10, Assert.Single(await _service.ListAsync()).Id));
         Assert.Equal(UserState.Suspended, _models[1].State);
@@ -196,6 +196,79 @@ public class ModerationServiceTests
         var entry = Assert.Single(await _service.ListAsync());
         Assert.Null(await _service.RevokeAsync(10, entry.Id));
         Assert.Null(await _service.CheckAddressAsync("192.0.2.1"));
+    }
+
+    [Fact]
+    public async Task TimedFreeze_EndsByItself_AndReinstatingClearsTheEnd()
+    {
+        var until = _time.GetUtcNow().AddHours(1);
+        Assert.Null(await _service.FreezeAsync(10, new CoordinatorFreezeRequest(1, true, until)));
+        Assert.Equal(UserState.Suspended, _models[1].State);
+        Assert.Equal(until, _models[1].FrozenUntil);
+
+        _time.Advance(TimeSpan.FromMinutes(59));
+        await _service.ListAsync();
+        Assert.Equal(UserState.Suspended, _models[1].State);
+
+        _time.Advance(TimeSpan.FromMinutes(1));
+        await _service.ListAsync();
+        Assert.Equal(UserState.Normal, _models[1].State);
+        Assert.Null(_models[1].FrozenUntil);
+
+        Assert.Null(await _service.FreezeAsync(10, new CoordinatorFreezeRequest(1, true, _time.GetUtcNow().AddHours(1))));
+        Assert.Null(await _service.FreezeAsync(10, new CoordinatorFreezeRequest(1, false)));
+        Assert.Null(_models[1].FrozenUntil);
+    }
+
+    [Fact]
+    public async Task FreezeWithoutEnd_StaysUntilReinstated()
+    {
+        Assert.Null(await _service.FreezeAsync(10, new CoordinatorFreezeRequest(1, true)));
+        _time.Advance(TimeSpan.FromDays(365));
+        await _service.ListAsync();
+        Assert.Equal(UserState.Suspended, _models[1].State);
+        Assert.Null(_models[1].FrozenUntil);
+    }
+
+    [Fact]
+    public async Task FreezeEndingInThePast_OrReinstatingWithAnEnd_IsRejected()
+    {
+        Assert.Equal(ErrorCode.InvalidValue,
+            await _service.FreezeAsync(10, new CoordinatorFreezeRequest(1, true, _time.GetUtcNow())));
+        Assert.Equal(ErrorCode.InvalidValue,
+            await _service.FreezeAsync(10, new CoordinatorFreezeRequest(1, false, _time.GetUtcNow().AddHours(1))));
+        Assert.Equal(UserState.Normal, _models[1].State);
+    }
+
+    [Fact]
+    public async Task BanLiftedAfterTheFreezeEnded_LeavesTheUserReinstated()
+    {
+        Assert.Null(await _service.FreezeAsync(10, new CoordinatorFreezeRequest(1, true, _time.GetUtcNow().AddHours(1))));
+        Assert.Null(await BanAsync(10, Ban(expires: _time.GetUtcNow().AddHours(2))));
+        Assert.True(_models[1].IsBanned);
+
+        _time.Advance(TimeSpan.FromHours(2));
+        await _service.ListAsync();
+
+        Assert.Equal(UserState.Normal, _models[1].State);
+        Assert.Null(_models[1].FrozenUntil);
+    }
+
+    [Fact]
+    public async Task BanLiftedBeforeTheFreezeEnded_BringsTheFreezeBackWithItsEnd()
+    {
+        var until = _time.GetUtcNow().AddHours(3);
+        Assert.Null(await _service.FreezeAsync(10, new CoordinatorFreezeRequest(1, true, until)));
+        Assert.Null(await BanAsync(10, Ban(expires: _time.GetUtcNow().AddHours(1))));
+
+        _time.Advance(TimeSpan.FromHours(1));
+        await _service.ListAsync();
+        Assert.Equal(UserState.Suspended, _models[1].State);
+        Assert.Equal(until, _models[1].FrozenUntil);
+
+        _time.Advance(TimeSpan.FromHours(2));
+        await _service.ListAsync();
+        Assert.Equal(UserState.Normal, _models[1].State);
     }
 
     [Fact]

@@ -256,29 +256,33 @@ public class UserManager : IUserManager
         return null;
     }
 
-    public async Task<ErrorCode?> SetState(int userId, UserState state)
+    public async Task<ErrorCode?> SetState(int userId, UserState state, DateTimeOffset? frozenUntil = null)
     {
-        if (state is not (UserState.Normal or UserState.Suspended or UserState.Banned))
+        if (state is not (UserState.Normal or UserState.Suspended or UserState.Banned)
+            || frozenUntil != null && state != UserState.Suspended)
             return ErrorCode.InvalidValue;
 
         var user = await GetUserAsync(userId);
         if (user == null || user.IsSystem || user.CoordinatorInstanceId != _coordinatorInstanceId)
             return ErrorCode.UserNotFound;
 
-        if (user.State == state)
+        if (user.State == state && (state != UserState.Suspended || user.FrozenUntil == frozenUntil))
             return null;
 
-        ApplyState(user, state);
+        ApplyState(user, state, frozenUntil);
         await _userRepository.UpdateAsync(user);
 
         // Connected meanwhile, with the state read before the change
         if (_context.AttachedUsers.TryGetValue(userId, out var attached) && attached != user)
         {
-            ApplyState(attached, state);
+            ApplyState(attached, state, frozenUntil);
             user = attached;
         }
 
-        _logger.LogInformation("User {Id} is now {State}.", userId, state);
+        if (state == UserState.Suspended && frozenUntil != null)
+            _logger.LogInformation("User {Id} is now {State} until {Until}.", userId, state, frozenUntil);
+        else
+            _logger.LogInformation("User {Id} is now {State}.", userId, state);
         UserUpdated?.Invoke(user);
         return null;
     }
@@ -358,7 +362,7 @@ public class UserManager : IUserManager
         }
     }
 
-    private static void ApplyState(UserModel user, UserState state)
+    private static void ApplyState(UserModel user, UserState state, DateTimeOffset? frozenUntil)
     {
         switch (state)
         {
@@ -366,7 +370,7 @@ public class UserManager : IUserManager
                 user.Ban();
                 break;
             case UserState.Suspended:
-                user.Suspend();
+                user.Suspend(frozenUntil);
                 break;
             default:
                 user.Reinstate();

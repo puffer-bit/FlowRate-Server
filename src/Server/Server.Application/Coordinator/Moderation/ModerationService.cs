@@ -17,7 +17,10 @@ using Shared.Validation;
 
 namespace Server.Application.Coordinator.Moderation;
 
-/// <summary>Active global bans, admission checks and connection effects for one coordinator.</summary>
+/// <summary>
+/// Active global bans, freezes, admission checks and connection effects for one coordinator. Bans and freezes that
+/// end by themselves are lifted by a sweep every 30 seconds.
+/// </summary>
 public sealed class ModerationService(
     string coordinatorId, IBanRepository repository, IUserRepository users, IUserManager userManager,
     IConnectionManager connections, IHybridSessionManager hybridSessions, ICoordinatorPermissions permissions,
@@ -29,6 +32,8 @@ public sealed class ModerationService(
     private readonly CancellationTokenSource _stopping = new();
     private Task? _expiryTask;
     private Ban[]? _snapshot;
+    // The earliest end of a freeze, so the sweep reads the users only when one is due; the first sweep reads them
+    private DateTimeOffset _nextThaw = DateTimeOffset.MinValue;
     private DateTimeOffset Now => time.GetUtcNow();
 
     public void Start() => _expiryTask ??= SweepAsync();
@@ -78,8 +83,11 @@ public sealed class ModerationService(
         finally { _gate.Release(); }
     }
 
-    /// <summary>Freezes or reinstates a user. A banned user stays as they are until the ban is lifted.</summary>
-    public async Task<ErrorCode?> SetStateAsync(int actorId, CoordinatorSetUserStateRequest request)
+    /// <summary>
+    /// Freezes a user until reinstated or until a time, or reinstates them. A banned user stays as they are until the
+    /// ban is lifted.
+    /// </summary>
+    public async Task<ErrorCode?> FreezeAsync(int actorId, CoordinatorFreezeRequest request)
     {
         await _gate.WaitAsync();
         try
@@ -87,13 +95,19 @@ public sealed class ModerationService(
             var bans = await LoadAndRestoreAsync();
             var (user, targetError) = await FindTargetAsync(actorId, request.TargetUserId);
             if (user == null) return targetError;
-            if (request.State is not (UserState.Normal or UserState.Suspended)) return ErrorCode.InvalidValue;
+            if (request.ExpiresAt is { } expiry && (!request.IsFrozen || expiry <= Now)) return ErrorCode.InvalidValue;
             // Freezing is separate from banning: neither freezing nor reinstating lifts an account ban
             if (bans.Any(b => b.Kind == BanKind.Account && b.UserId == user.Id && b.IsActive(Now))) return ErrorCode.Conflict;
-            var result = await userManager.SetState(user.Id, request.State);
-            if (result == null && request.State == UserState.Suspended)
+            var result = request.IsFrozen
+                ? await userManager.SetState(user.Id, UserState.Suspended, request.ExpiresAt)
+                : await userManager.SetState(user.Id, UserState.Normal);
+            if (result != null) return result;
+            if (request.IsFrozen)
+            {
                 await hybridSessions.RemoveUserFromAllSessionsAsync(user.Id);
-            return result;
+                if (request.ExpiresAt is { } until) ThawAt(until);
+            }
+            return null;
         }
         finally { _gate.Release(); }
     }
@@ -200,6 +214,7 @@ public sealed class ModerationService(
             bans.Remove(ban);
         }
         Volatile.Write(ref _snapshot, bans.ToArray());
+        await ThawExpiredAsync();
         return bans;
     }
 
@@ -226,14 +241,54 @@ public sealed class ModerationService(
         else if (user.IsBanned)
         {
             var previous = bans.OrderByDescending(b => b.CreatedAt).First().PreviousState;
-            await RestoreStateAsync(user.Id, previous == UserState.Suspended ? previous : UserState.Normal);
+            // A freeze that ended during the ban does not come back
+            if (previous == UserState.Suspended && !(user.FrozenUntil <= now))
+            {
+                await RestoreStateAsync(user.Id, UserState.Suspended, user.FrozenUntil);
+                if (user.FrozenUntil is { } until) ThawAt(until);
+            }
+            else
+                await RestoreStateAsync(user.Id, UserState.Normal);
         }
     }
 
-    private async Task RestoreStateAsync(int userId, UserState state)
+    private async Task RestoreStateAsync(int userId, UserState state, DateTimeOffset? frozenUntil = null)
     {
-        if (await userManager.SetState(userId, state) is { } error)
+        if (await userManager.SetState(userId, state, frozenUntil) is { } error)
             throw new InvalidOperationException($"Restoring ban state for user {userId} failed: {error}.");
+    }
+
+    private void ThawAt(DateTimeOffset until)
+    {
+        if (until < _nextThaw) _nextThaw = until;
+    }
+
+    /// <summary>Reinstates the users whose freeze has ended; reads the users only when one is due.</summary>
+    private async Task ThawExpiredAsync()
+    {
+        var now = Now;
+        if (_nextThaw > now) return;
+
+        var next = DateTimeOffset.MaxValue;
+        foreach (var user in (await userManager.GetAllUsersAsync()).Values)
+        {
+            if (user.CoordinatorInstanceId != coordinatorId || user.State != UserState.Suspended ||
+                user.FrozenUntil is not { } until) continue;
+            if (until > now)
+            {
+                if (until < next) next = until;
+                continue;
+            }
+
+            if (await userManager.SetState(user.Id, UserState.Normal) is { } error)
+            {
+                logger.LogWarning("Ending the freeze of user {UserId} failed: {Error}.", user.Id, error);
+                next = now; // Tried again by the next sweep
+            }
+            else
+                logger.LogInformation("The freeze of user {UserId} ended.", user.Id);
+        }
+        _nextThaw = next;
     }
 
     private async Task SweepAsync()

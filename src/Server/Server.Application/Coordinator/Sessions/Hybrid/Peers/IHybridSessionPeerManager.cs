@@ -57,18 +57,19 @@ public interface IHybridSessionPeerManager : IDisposable
     /// <summary>Whether the user takes part, and from which connection.</summary>
     bool TryGetPeerConnection(int userId, out string? connectionId);
 
-    Task<(ErrorCode? result, Outbound? outbound)> StartVoiceShareAsync(int userId);
+    /// <param name="offer">The stream as the client offered it; the producer takes its SSRCs and payload types.</param>
+    Task<(ErrorCode? result, Outbound? outbound)> StartVoiceShareAsync(int userId, OutboundOffer offer);
     Task<ErrorCode?> StopVoiceShareAsync(int initiatorId, int userId);
     Task<ErrorCode?> SetMicrophoneMutedAsync(int initiatorId, int userId, bool isMuted);
     Task<ErrorCode?> SetSoundMutedAsync(int initiatorId, int userId, bool isMuted);
     Task<ErrorCode?> SetAfkAsync(int userId, bool isAfk, string? reason);
     Task<ErrorCode?> PokeAsync(int initiatorId, int userId, string? message);
 
-    Task<(ErrorCode? result, Outbound? outbound)> StartVideoShareAsync(int userId);
+    Task<(ErrorCode? result, Outbound? outbound)> StartVideoShareAsync(int userId, OutboundOffer offer);
     Task<ErrorCode?> StopVideoShareAsync(int initiatorId, int userId);
-    /// <param name="withAudio">Also publish the sound of the shared application or system.</param>
+    /// <param name="audioOffer">The sound of the shared application or system, null for none.</param>
     Task<(ErrorCode? result, Outbound? outbound, Outbound? audioOutbound)> StartScreenShareAsync(int userId,
-        bool withAudio);
+        OutboundOffer offer, OutboundOffer? audioOffer = null);
     Task<ErrorCode?> StopScreenShareAsync(int initiatorId, int userId);
     /// <returns>The inbound of the picture and, when the share carries sound, the inbound of the sound.</returns>
     Task<(ErrorCode? result, Inbound? inbound, Inbound? audioInbound)> SetScreenShareWatchAsync(

@@ -24,7 +24,7 @@ public class HybridSessionStartScreenShareHandler : HybridSessionRequestHandler<
     protected override async Task<BaseMessage> HandleAsync(HybridSessionStartScreenShareRequest request, IHybridSession session)
     {
         var (result, outbound, audioOutbound) =
-            await session.PeerManager.StartScreenShareAsync(request.SenderId, request.WithAudio);
+            await session.PeerManager.StartScreenShareAsync(request.SenderId, request.Offer, request.AudioOffer);
         return request.Answer(result, () => request.ToResponse(outbound!, audioOutbound));
     }
 }

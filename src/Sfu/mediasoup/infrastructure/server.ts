@@ -5,6 +5,7 @@ import type { IceCandidate, RtpCodecParameters, WebRtcTransport } from "mediasou
 import type { SfuConfig } from "./config.js";
 import type { Session } from "./session/session.js";
 import { requireAuth } from "./auth.js";
+import { UnsupportedMediaError, type OutboundOffer } from "./session/media-profiles.js";
 
 class NotFoundError extends Error {}
 
@@ -41,8 +42,9 @@ export class SFUServer {
             RemovePeerTransport: this.handle(({ session_id, user_id }) =>
                 this.requireSession(session_id).closePeerTransport(user_id)),
 
-            AddOutbound: this.handle(async ({ session_id, user_id, media_source_type, media_type, settings }) => {
+            AddOutbound: this.handle(async ({ session_id, user_id, media_source_type, media_type, settings, offer }) => {
                 const result = await this.requireSession(session_id).addOutbound(user_id, media_source_type, media_type,
+                    this.toOffer(offer),
                     settings ? {
                         mimeType: settings.mime_type,
                         nack: settings.nack,
@@ -121,11 +123,33 @@ export class SFUServer {
                 callback(null, { status: 'SUCCESS', ...result });
             } catch (err: any) {
                 callback(null, {
-                    status: err instanceof NotFoundError ? 'NOT_FOUND' : 'ERROR',
+                    status: err instanceof NotFoundError ? 'NOT_FOUND'
+                        : err instanceof UnsupportedMediaError ? 'UNSUPPORTED_MEDIA' : 'ERROR',
                     error_message: err.message
                 });
             }
         });
+    }
+
+    private toOffer(offer: any): OutboundOffer {
+        if (!offer)
+            throw new UnsupportedMediaError('The request carries no offer');
+
+        return {
+            mid: offer.mid,
+            ssrc: offer.ssrc,
+            rtxSsrc: offer.rtx_ssrc || undefined,
+            codecs: (offer.codecs ?? []).map((codec: any) => ({
+                mimeType: codec.mime_type,
+                payloadType: codec.payload_type,
+                clockRate: codec.clock_rate,
+                channels: codec.channels,
+                parameters: codec.parameters,
+                rtxPayloadType: codec.rtx_payload_type
+            })),
+            headerExtensions: (offer.header_extensions ?? []).map((extension: any) => ({ uri: extension.uri, id: extension.id })),
+            rids: offer.rids ?? []
+        };
     }
 
     private requireSession(sessionId: number): Session {
