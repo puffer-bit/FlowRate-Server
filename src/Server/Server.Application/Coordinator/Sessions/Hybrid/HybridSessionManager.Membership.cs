@@ -7,7 +7,7 @@ public partial class HybridSessionManager
 {
     public async Task<(ErrorCode? result, TransportData? transportData)> JoinPeerAsync(
         int sessionId, int userId, string clientEpoch, string? connectionId = null,
-        bool pastCapacity = false, bool mayApprove = false)
+        bool pastCapacity = false, bool mayApprove = false, bool isBot = false)
     {
         // Calls, channel joins and moderator moves must not acquire media membership concurrently.
         await _callsLock.WaitAsync();
@@ -29,7 +29,8 @@ public partial class HybridSessionManager
                 var error = await LeaveOtherMediaAsync(userId, null, sessionId);
                 if (error != null) return (error, null);
             }
-            return await session.PeerManager.AddPeerAsync(userId, clientEpoch, connectionId, pastCapacity, mayApprove);
+            return await session.PeerManager.AddPeerAsync(userId, clientEpoch, connectionId, pastCapacity, mayApprove,
+                isBot);
         }
         finally { _callsLock.Release(); }
     }

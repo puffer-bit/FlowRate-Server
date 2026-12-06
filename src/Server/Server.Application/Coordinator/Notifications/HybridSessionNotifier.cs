@@ -41,6 +41,7 @@ public class HybridSessionNotifier :
     IEventHandler<HybridSessionPeerStoppedWatchingScreenShareEvent>,
     IEventHandler<HybridSessionPeerAfkEvent>,
     IEventHandler<HybridSessionPeerNotAfkEvent>,
+    IEventHandler<HybridSessionPeerListeningChangedEvent>,
     IEventHandler<HybridSessionPeerPokedEvent>
 {
     public const string ReplacedReason = "Joined from another device";
@@ -264,6 +265,13 @@ public class HybridSessionNotifier :
     public Task HandleAsync(HybridSessionPeerNotAfkEvent evt, CancellationToken ct = default)
     {
         _visibility.Send(evt.SessionId, new HybridSessionPeerAfkChangedNotification(evt.SessionId, evt.UserId, IsAfk: false));
+        return Task.CompletedTask;
+    }
+
+    public Task HandleAsync(HybridSessionPeerListeningChangedEvent evt, CancellationToken ct = default)
+    {
+        _visibility.Send(evt.SessionId,
+            new HybridSessionPeerListeningChangedNotification(evt.SessionId, evt.UserId, evt.IsListening));
         return Task.CompletedTask;
     }
 

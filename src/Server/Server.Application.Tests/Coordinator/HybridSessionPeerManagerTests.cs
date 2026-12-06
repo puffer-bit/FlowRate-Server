@@ -1,3 +1,4 @@
+using Server.Application.Mappers;
 using Server.Application.Abstractions.Sfu;
 using Shared.Models.Media;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -1615,6 +1616,121 @@ public class HybridSessionPeerManagerTests
 
         Assert.Equal(ErrorCode.TimedOut, result);
         Assert.Null(outbound);
+    }
+
+    private static async Task JoinBotAndConnect(HybridSessionPeerManager manager, int userId)
+    {
+        Assert.Null((await manager.AddPeerAsync(userId, "epoch", isBot: true)).result);
+        Assert.Null(await manager.ConnectPeerAsync(userId, FakeSfuGateway.Dtls()));
+    }
+
+    private bool IsListening(HybridSessionPeerManager manager, int userId) =>
+        manager.GetAllPeerSnapshots()[userId].IsListening;
+
+    private List<bool> ListeningChanges(int userId) =>
+        _events.Of<HybridSessionPeerListeningChangedEvent>().Where(e => e.UserId == userId)
+            .Select(e => e.IsListening).ToList();
+
+    [Fact]
+    public async Task Bot_ReceivesNoVoicesOrCameras_UntilItAsks()
+    {
+        var manager = await CreateManager();
+        await JoinAndConnect(manager, HostId);
+        await manager.StartVoiceShareAsync(HostId, VoiceOffer);
+        await JoinBotAndConnect(manager, GuestId);
+        await manager.StartVideoShareAsync(HostId, CameraOffer);
+
+        Assert.Equal(0, _gateway.CallCount($"AddInbound:{GuestId}"));
+        Assert.False(IsListening(manager, GuestId));
+        Assert.Empty(ListeningChanges(GuestId));
+    }
+
+    [Fact]
+    public async Task Bot_AskingForVoices_GetsTheRunningAndLaterOnes_AndIsListening()
+    {
+        var manager = await CreateManager();
+        await JoinAndConnect(manager, HostId);
+        await manager.StartVoiceShareAsync(HostId, VoiceOffer);
+        await JoinBotAndConnect(manager, GuestId);
+
+        Assert.Null(await manager.SetMediaSubscriptionAsync(GuestId, voices: true, cameras: false));
+        Assert.Equal(GuestId, Assert.Single(_events.Of<HybridSessionPeerStartedVoiceShareEvent>()).ListenerUserId);
+        Assert.True(IsListening(manager, GuestId));
+        Assert.Equal([true], ListeningChanges(GuestId));
+
+        await JoinAndConnect(manager, OtherGuestId);
+        await manager.StartVoiceShareAsync(OtherGuestId, VoiceOffer);
+        await manager.StartVideoShareAsync(OtherGuestId, CameraOffer);
+        Assert.Equal(2, _gateway.CallCount($"AddInbound:{GuestId}"));
+        Assert.Empty(_events.Of<HybridSessionPeerStartedVideoShareEvent>().Where(e => e.ListenerUserId == GuestId));
+    }
+
+    [Fact]
+    public async Task Bot_GivingUpVoices_DropsItsInbounds_AndStopsListening()
+    {
+        var manager = await CreateManager();
+        await JoinAndConnect(manager, HostId);
+        await manager.StartVoiceShareAsync(HostId, VoiceOffer);
+        await JoinBotAndConnect(manager, GuestId);
+        await manager.SetMediaSubscriptionAsync(GuestId, voices: true, cameras: false);
+        var inbound = Assert.Single(_events.Of<HybridSessionPeerStartedVoiceShareEvent>()).Inbound;
+
+        Assert.Null(await manager.SetMediaSubscriptionAsync(GuestId, voices: false, cameras: false));
+
+        Assert.Equal(1, _gateway.CallCount($"RemoveInbound:{inbound.Id}"));
+        Assert.False(IsListening(manager, GuestId));
+        Assert.Equal([true, false], ListeningChanges(GuestId));
+        await JoinAndConnect(manager, OtherGuestId);
+        await manager.StartVoiceShareAsync(OtherGuestId, VoiceOffer);
+        Assert.Equal(1, _gateway.CallCount($"AddInbound:{GuestId}"));
+    }
+
+    [Fact]
+    public async Task Bot_WatchingAScreen_IsListening_OnlyWhileItWatches()
+    {
+        var manager = await CreateManager();
+        await JoinAndConnect(manager, HostId);
+        await JoinBotAndConnect(manager, GuestId);
+        await manager.StartScreenShareAsync(HostId, ScreenOffer);
+
+        await manager.SetScreenShareWatchAsync(GuestId, HostId, true);
+        Assert.True(IsListening(manager, GuestId));
+        // The paused inbound of a screen no longer watched does not count
+        await manager.SetScreenShareWatchAsync(GuestId, HostId, false);
+        Assert.False(IsListening(manager, GuestId));
+        await manager.SetScreenShareWatchAsync(GuestId, HostId, true);
+        await manager.StopScreenShareAsync(HostId, HostId);
+        Assert.False(IsListening(manager, GuestId));
+        Assert.Equal([true, false, true, false], ListeningChanges(GuestId));
+    }
+
+    [Fact]
+    public async Task Bot_Rejoining_StartsAgainWithoutVoices()
+    {
+        var manager = await CreateManager();
+        await JoinAndConnect(manager, HostId);
+        await manager.StartVoiceShareAsync(HostId, VoiceOffer);
+        await JoinBotAndConnect(manager, GuestId);
+        await manager.SetMediaSubscriptionAsync(GuestId, voices: true, cameras: true);
+
+        await JoinBotAndConnect(manager, GuestId);
+
+        Assert.False(manager.GetAllPeerSnapshots()[GuestId].IsListening);
+        Assert.Equal(1, _gateway.CallCount($"AddInbound:{GuestId}"));
+        Assert.Equal([true, false], ListeningChanges(GuestId));
+    }
+
+    [Fact]
+    public async Task Person_ReceivesVoicesFromJoining_AndIsListening()
+    {
+        var manager = await CreateManager();
+        await JoinAndConnect(manager, HostId, GuestId);
+
+        await manager.StartVoiceShareAsync(HostId, VoiceOffer);
+
+        Assert.True(IsListening(manager, GuestId));
+        Assert.False(IsListening(manager, HostId));
+        Assert.True(manager.GetAllPeerSnapshots()[GuestId].ToDto().IsListening);
     }
 
     private static async Task WaitUntil(Func<bool> condition)

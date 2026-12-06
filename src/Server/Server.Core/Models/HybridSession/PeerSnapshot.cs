@@ -16,4 +16,5 @@ public sealed record PeerSnapshot(
     bool IsAfk = false,
     string? AfkReason = null,
     IReadOnlyCollection<int>? WatchedScreenShares = null,
-    bool IsCameraActive = false);
+    bool IsCameraActive = false,
+    bool IsListening = false);
