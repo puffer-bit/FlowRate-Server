@@ -91,5 +91,9 @@ public record HybridSessionPeerAfkEvent(int SessionId, int UserId, string? Reaso
 public record HybridSessionPeerNotAfkEvent(int SessionId, int UserId)
     : HybridSessionUpdatedEvent(SessionId);
 
+/// <summary>The SFU started or stopped sending the peer media of the session.</summary>
+public record HybridSessionPeerListeningChangedEvent(int SessionId, int UserId, bool IsListening)
+    : HybridSessionUpdatedEvent(SessionId);
+
 public record HybridSessionPeerPokedEvent(int SessionId, int UserId, int InitiatorUserId, string? Message,
     string? ConnectionId = null) : HybridSessionUpdatedEvent(SessionId);

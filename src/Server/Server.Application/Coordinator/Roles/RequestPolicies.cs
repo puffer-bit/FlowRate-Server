@@ -78,6 +78,7 @@ public static class RequestPolicies
         HybridSessionConnectTransportRequest request => InSession(request.SessionId, View),
         HybridSessionPeerListRequest request => InSession(request.SessionId, View),
         HybridSessionSetScreenShareWatchRequest request => InSession(request.SessionId, View),
+        HybridSessionSetMediaSubscriptionRequest request => InSession(request.SessionId, View),
         HybridSessionResumeInboundsRequest request => InSession(request.SessionId, View),
         // Stopping and muting only take away, so they stay open to whoever is inside
         HybridSessionStopVideoRequest or HybridSessionStopScreenShareRequest

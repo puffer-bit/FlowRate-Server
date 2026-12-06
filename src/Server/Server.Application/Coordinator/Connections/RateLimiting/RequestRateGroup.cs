@@ -108,7 +108,8 @@ public sealed class RequestRateLimits
             or HybridSessionStartVoiceRequest or HybridSessionStopVoiceRequest
             or HybridSessionStartVideoRequest or HybridSessionStopVideoRequest
             or HybridSessionStartScreenShareRequest or HybridSessionStopScreenShareRequest
-            or HybridSessionSetScreenShareWatchRequest => RequestRateGroup.SessionMedia,
+            or HybridSessionSetScreenShareWatchRequest or HybridSessionSetMediaSubscriptionRequest
+            => RequestRateGroup.SessionMedia,
         HybridSessionSetMicrophoneMuteRequest or HybridSessionSetSoundMuteRequest
             or HybridSessionSetAfkRequest => RequestRateGroup.MicrophoneMute,
         HybridSessionResumeInboundsRequest => RequestRateGroup.InboundResume,

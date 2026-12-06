@@ -1,4 +1,5 @@
 using Shared.Enums;
+using Shared.Enums.User;
 using Shared.Models;
 using Shared.Models.Requests.SessionActions.HybridSession;
 using Server.Application.Coordinator.Sessions.Hybrid;
@@ -14,15 +15,21 @@ namespace Server.Application.Coordinator.Handlers.Hybrid;
 public class HybridSessionJoinHandler : HybridSessionRequestHandler<HybridSessionJoinRequest>
 {
     public HybridSessionJoinHandler(IHybridSessionManager sessionManager, IMessageSender messageSender,
-        ICoordinatorPermissions? permissions = null)
+        ICoordinatorPermissions? permissions = null, IUserManager? users = null)
         : base(sessionManager, messageSender)
     {
         _callSessions = sessionManager;
         _permissions = permissions;
+        _users = users;
     }
 
     private readonly IHybridSessionManager _callSessions;
     private readonly ICoordinatorPermissions? _permissions;
+    private readonly IUserManager? _users;
+
+    // A bot receives no voices or cameras until it asks
+    private bool IsBot(int userId) =>
+        _users?.TryGetConnectedUser(userId, out var user) == true && user!.Kind.IsBot();
 
     // Who may move others in past the capacity may also come in so themselves; approval still holds
     private bool MayJoinPastCapacity(int userId, IHybridSession session) =>
@@ -46,7 +53,7 @@ public class HybridSessionJoinHandler : HybridSessionRequestHandler<HybridSessio
     {
         var (result, transportData) = await _callSessions.JoinPeerAsync(session.Model.Id, request.SenderId,
             request.ClientEpoch ?? string.Empty, connectionId, MayJoinPastCapacity(request.SenderId, session),
-            MayApprove(request.SenderId, session));
+            MayApprove(request.SenderId, session), IsBot(request.SenderId));
         return request.Answer(result, () => request.ToResponse(transportData));
     }
 }

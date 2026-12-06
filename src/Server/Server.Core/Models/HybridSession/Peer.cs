@@ -24,6 +24,23 @@ public sealed class Peer
     /// <summary>The camera of the user is on; everyone who sees the session is told.</summary>
     public bool IsCameraActive { get; private set; }
 
+    /// <summary>
+    /// What the peer receives without asking: a person the voices and cameras of the others, a bot nothing.
+    /// </summary>
+    public bool ReceivesMediaByDefault { get; private set; } = true;
+
+    /// <summary>The peer receives the voices of the others; see <see cref="ReceivesMediaByDefault"/>.</summary>
+    public bool ReceivesVoices { get; private set; } = true;
+
+    /// <summary>The peer receives the cameras of the others; see <see cref="ReceivesMediaByDefault"/>.</summary>
+    public bool ReceivesCameras { get; private set; } = true;
+
+    /// <summary>
+    /// The SFU sends the peer media of the session: a voice, a camera, or a screen share or its sound it watches.
+    /// Kept by the session from its inbounds.
+    /// </summary>
+    public bool IsListening { get; private set; }
+
     /// <summary>The user stepped away from the keyboard; the reason they gave goes with it.</summary>
     public bool IsAfk { get; private set; }
 
@@ -152,6 +169,34 @@ public sealed class Peer
         IsAfk = false;
         AfkReason = null;
         WatchedScreenShares = ImmutableHashSet<int>.Empty;
+        ReceivesVoices = ReceivesMediaByDefault;
+        ReceivesCameras = ReceivesMediaByDefault;
+    }
+
+    /// <summary>
+    /// Sets what the peer receives without asking (a bot nothing) and starts it over from that, as on joining.
+    /// </summary>
+    public void UseMediaByDefault(bool receives)
+    {
+        ReceivesMediaByDefault = receives;
+        ReceivesVoices = receives;
+        ReceivesCameras = receives;
+    }
+
+    public void SetMediaSubscription(bool voices, bool cameras)
+    {
+        ReceivesVoices = voices;
+        ReceivesCameras = cameras;
+    }
+
+    /// <returns>False if the peer already was in the requested state.</returns>
+    public bool SetListening(bool isListening)
+    {
+        if (IsListening == isListening)
+            return false;
+
+        IsListening = isListening;
+        return true;
     }
 
     /// <returns>False if the microphone already was in the requested state.</returns>
@@ -213,5 +258,5 @@ public sealed class Peer
 
     public PeerSnapshot ToSnapshot() =>
         new(UserId, State, IsTransportConnected, IsApproved, IsRejected, IsMicrophoneMuted, IsScreenShareActive, IsSoundMuted,
-            IsScreenAudioActive, IsAfk, AfkReason, WatchedScreenShares, IsCameraActive);
+            IsScreenAudioActive, IsAfk, AfkReason, WatchedScreenShares, IsCameraActive, IsListening);
 }

@@ -86,7 +86,8 @@ public partial class HybridSessionPeerManager : IHybridSessionPeerManager
     });
 
     public Task<(ErrorCode? result, TransportData? transportData)> AddPeerAsync(int userId,
-        string clientEpoch, string? connectionId = null, bool pastCapacity = false, bool mayApprove = false) => LockedAsync<(ErrorCode? result, TransportData? transportData)>(async () =>
+        string clientEpoch, string? connectionId = null, bool pastCapacity = false, bool mayApprove = false,
+        bool isBot = false) => LockedAsync<(ErrorCode? result, TransportData? transportData)>(async () =>
     {
         if (Model.CallDevices is { } devices &&
             (!devices.TryGetValue(userId, out var selected) || selected != connectionId))
@@ -121,9 +122,12 @@ public partial class HybridSessionPeerManager : IHybridSessionPeerManager
             }
         }
 
+        // A bot receives no voices or cameras until it asks, also after a rejoin
+        peer!.UseMediaByDefault(!isBot);
+
         if (!IsReady)
         {
-            peer!.WaitForServer();
+            peer.WaitForServer();
             _peers[userId] = peer;
             await SetStateAsync(HybridSessionNodeState.WaitingForSFUNode);
             await _coordinatorEventBus.PublishAsync(new HybridSessionPeerJoinedEvent(Model.Id, peer.ToSnapshot()));
@@ -474,6 +478,7 @@ public partial class HybridSessionPeerManager : IHybridSessionPeerManager
         }
         finally
         {
+            await RefreshListeningSafeAsync();
             _lock.Release();
         }
     }
@@ -493,7 +498,21 @@ public partial class HybridSessionPeerManager : IHybridSessionPeerManager
         }
         finally
         {
+            await RefreshListeningSafeAsync();
             _lock.Release();
+        }
+    }
+
+    // Under the lock, after the change; a failed notice must not keep the lock
+    private async Task RefreshListeningSafeAsync()
+    {
+        try
+        {
+            await RefreshListeningAsync();
+        }
+        catch (Exception e)
+        {
+            _logger.LogError(e, "Failed to tell the listening peers of hybrid session {SessionId}.", Model.Id);
         }
     }
 
