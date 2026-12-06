@@ -126,7 +126,7 @@ public sealed class ChatCallTests : IDisposable
         peers.Setup(p => p.HasPeer(It.IsAny<int>())).Returns((int user) => members.Contains(user));
         peers.Setup(p => p.GetAllPeerSnapshots()).Returns(new Dictionary<int, PeerSnapshot>());
         peers.Setup(p => p.AddPeerAsync(It.IsAny<int>(), It.IsAny<string>(), It.IsAny<string>(), false, false, false))
-            .Callback((int user, string _, string _, bool _, bool _) => members.Add(user))
+            .Callback((int user, string _, string _, bool _, bool _, bool _) => members.Add(user))
             .ReturnsAsync((null, null));
         peers.Setup(p => p.RemoveReplacedPeerAsync(It.IsAny<int>()))
             .Callback((int user) => members.Remove(user)).ReturnsAsync((ErrorCode?)null);
