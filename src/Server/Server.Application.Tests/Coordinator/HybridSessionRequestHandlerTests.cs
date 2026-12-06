@@ -101,12 +101,12 @@ public class HybridSessionRequestHandlerTests
     [Fact]
     public async Task Join_TakesPartFromTheConnectionOfTheRequest()
     {
-        _sessions.Setup(p => p.JoinPeerAsync(SessionId, GuestId, It.IsAny<string>(), "desktop", false, false))
+        _sessions.Setup(p => p.JoinPeerAsync(SessionId, GuestId, It.IsAny<string>(), "desktop", false, false, false))
             .ReturnsAsync((null, null));
 
         await _join.HandleMessage(new HybridSessionJoinRequest(SessionId) { SenderId = GuestId }, "desktop");
 
-        _sessions.Verify(p => p.JoinPeerAsync(SessionId, GuestId, It.IsAny<string>(), "desktop", false, false), Times.Once);
+        _sessions.Verify(p => p.JoinPeerAsync(SessionId, GuestId, It.IsAny<string>(), "desktop", false, false, false), Times.Once);
     }
 
     [Theory]
@@ -119,11 +119,11 @@ public class HybridSessionRequestHandlerTests
             .Returns(mayMove);
         var sender = new Mock<IMessageSender>();
         var join = new HybridSessionJoinHandler(_sessions.Object, sender.Object, permissions.Object);
-        _sessions.Setup(p => p.JoinPeerAsync(SessionId, GuestId, It.IsAny<string>(), "desktop", mayMove, false))
+        _sessions.Setup(p => p.JoinPeerAsync(SessionId, GuestId, It.IsAny<string>(), "desktop", mayMove, false, false))
             .ReturnsAsync((null, null));
 
         await join.HandleMessage(new HybridSessionJoinRequest(SessionId) { SenderId = GuestId }, "desktop");
 
-        _sessions.Verify(p => p.JoinPeerAsync(SessionId, GuestId, It.IsAny<string>(), "desktop", mayMove, false), Times.Once);
+        _sessions.Verify(p => p.JoinPeerAsync(SessionId, GuestId, It.IsAny<string>(), "desktop", mayMove, false, false), Times.Once);
     }
 }

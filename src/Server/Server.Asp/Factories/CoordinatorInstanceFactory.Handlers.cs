@@ -148,7 +148,7 @@ public partial class CoordinatorInstanceFactory
     private IEnumerable<IMessageHandler> VoiceHandlers(Parts p)
     {
         yield return new Server.Application.Coordinator.Handlers.Chat.ChatCallHandler(p.HybridSessions, p.Sender);
-        yield return new HybridSessionJoinHandler(p.HybridSessions, p.Sender, p.Permissions);
+        yield return new HybridSessionJoinHandler(p.HybridSessions, p.Sender, p.Permissions, p.UserManager);
         yield return New<HybridSessionConnectHandler>(p.HybridSessions, p.Sender);
         yield return New<HybridSessionPeerListRequestHandler>(p.HybridSessions, p.Sender, p.SessionManager);
         yield return New<HybridSessionStartVideoShareHandler>(p.HybridSessions, p.Sender);
@@ -157,6 +157,7 @@ public partial class CoordinatorInstanceFactory
         yield return New<HybridSessionStopScreenShareHandler>(p.HybridSessions, p.Sender);
         yield return New<HybridSessionSetScreenShareWatchHandler>(p.HybridSessions, p.Sender);
         yield return New<HybridSessionResumeInboundsHandler>(p.HybridSessions, p.Sender);
+        yield return New<HybridSessionSetMediaSubscriptionHandler>(p.HybridSessions, p.Sender);
         yield return New<HybridSessionStartVoiceShareHandler>(p.HybridSessions, p.Sender);
         yield return New<HybridSessionStopVoiceShareHandler>(p.HybridSessions, p.Sender);
         yield return New<HybridSessionSetMicrophoneMuteHandler>(p.HybridSessions, p.Sender);
