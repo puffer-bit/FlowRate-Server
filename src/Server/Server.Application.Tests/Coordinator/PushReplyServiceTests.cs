@@ -41,6 +41,7 @@ public class PushReplyServiceTests
             .ReturnsAsync((ErrorCode?)null);
         var chat = ChatSessionModel.Create(CoordinatorId, "general", UserId);
         _chats.Setup(c => c.TryGetSession(ChatId, out chat)).Returns(true);
+        _chats.Setup(c => c.GetAllSessions()).Returns([chat]);
         _reads.Setup(r => r.GetLastMessageIdAsync(ChatId, It.IsAny<CancellationToken>())).ReturnsAsync(50);
         _reads.Setup(r => r.MoveAsync(UserId, ChatId, It.IsAny<int>(), It.IsAny<DateTimeOffset?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((int _, int _, int messageId, DateTimeOffset? _, CancellationToken _) => new ChatReadMove(messageId, true));
