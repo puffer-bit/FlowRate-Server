@@ -108,6 +108,8 @@ public class CoordinatorSettingsService : ICoordinatorSettingsService
     {
         model.Rename(change.Name.Trim());
         model.Listen(change.Ip.Trim(), change.Port);
+        if (change.PublicHost != null)
+            model.SetPublicHost(change.PublicHost);
         model.SetUserLimits(change.MaxOnlineUsers, change.MaxUsers);
         if (change.MaxBots is { } maxBots)
             model.SetBotLimit(maxBots);

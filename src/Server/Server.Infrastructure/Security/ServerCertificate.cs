@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.NetworkInformation;
+using System.Net.Security;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -9,8 +10,11 @@ using Server.Infrastructure.Options;
 
 namespace Server.Infrastructure.Security;
 
-/// <summary>Loads the server certificate once and shares it between Kestrel and the coordinator gateways.</summary>
-public class ServerCertificate
+/// <summary>
+/// The default certificate: Certificate:Path and Certificate:KeyPath of the configuration, else a generated
+/// self-signed one. Loaded once; <see cref="TlsCertificates"/> serves it to owners that chose nothing else.
+/// </summary>
+public class ServerCertificate : ITlsCertificateSelector
 {
     private const string GeneratedCertificateFile = "server.crt";
     private const string GeneratedKeyFile = "server.key";
@@ -21,6 +25,8 @@ public class ServerCertificate
     private readonly string _generatedDirectory;
     private readonly ILogger _logger;
     private readonly Lazy<X509Certificate2> _certificate;
+    private readonly Lazy<SslStreamCertificateContext> _context;
+    private string? _loadedPath;
 
     public ServerCertificate(IOptions<CertificateOptions> options, IOptions<StorageOptions> storage,
         ILogger<ServerCertificate> logger)
@@ -29,9 +35,44 @@ public class ServerCertificate
         _generatedDirectory = storage.Value.CertificatesDirectory;
         _logger = logger;
         _certificate = new Lazy<X509Certificate2>(Load);
+        _context = new Lazy<SslStreamCertificateContext>(() => CreateContext(Certificate, _loadedPath));
     }
 
     public X509Certificate2 Certificate => _certificate.Value;
+
+    /// <summary>The certificate with the chain from its file, as a TLS listener presents it.</summary>
+    public SslStreamCertificateContext Context => _context.Value;
+
+    /// <summary>The same certificate for every owner.</summary>
+    public X509Certificate2 GetCertificate(string owner) => Certificate;
+
+    public SslStreamCertificateContext GetContext(string owner) => Context;
+
+    /// <summary>
+    /// The certificate with the intermediate certificates that follow it in its PEM file, so clients get the whole
+    /// chain; nothing is fetched or looked up in system stores.
+    /// </summary>
+    internal static SslStreamCertificateContext CreateContext(X509Certificate2 certificate, string? certificatePath)
+    {
+        var intermediates = new X509Certificate2Collection();
+        if (certificatePath != null)
+        {
+            try
+            {
+                var all = new X509Certificate2Collection();
+                all.ImportFromPemFile(certificatePath);
+                foreach (var item in all)
+                    if (item.Thumbprint != certificate.Thumbprint)
+                        intermediates.Add(item);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException)
+            {
+                // The leaf alone still works for clients that know the issuer
+            }
+        }
+
+        return SslStreamCertificateContext.Create(certificate, intermediates, offline: true);
+    }
 
     private X509Certificate2 Load()
     {
@@ -39,12 +80,13 @@ public class ServerCertificate
             return LoadOrGenerate();
 
         var certificate = LoadPem(_options.Path!, _options.KeyPath!);
+        _loadedPath = System.IO.Path.GetFullPath(_options.Path!);
         _logger.LogInformation("Using certificate {Path} ({Subject}), valid until {NotAfter:yyyy-MM-dd}.",
             System.IO.Path.GetFullPath(_options.Path!), certificate.Subject, certificate.NotAfter);
         return certificate;
     }
 
-    private static X509Certificate2 LoadPem(string certificatePath, string keyPath)
+    internal static X509Certificate2 LoadPem(string certificatePath, string keyPath)
     {
         var certificateFile = System.IO.Path.GetFullPath(certificatePath);
         var keyFile = System.IO.Path.GetFullPath(keyPath);
@@ -80,6 +122,7 @@ public class ServerCertificate
                 _logger.LogInformation(
                     "No certificate configured, using the generated self-signed certificate {Path}. " +
                     "SHA-256 fingerprint: {Fingerprint}.", certificateFile, Fingerprint(existing));
+                _loadedPath = certificateFile;
                 return existing;
             }
 
@@ -90,6 +133,7 @@ public class ServerCertificate
 
         Generate(directory, certificateFile, keyFile);
         var generated = LoadPem(certificateFile, keyFile);
+        _loadedPath = certificateFile;
         _logger.LogWarning(
             "No certificate configured. Generated a self-signed certificate {Path}, valid until {NotAfter:yyyy-MM-dd}. " +
             "SHA-256 fingerprint: {Fingerprint}. Set Certificate:Path and Certificate:KeyPath to use your own.",
@@ -158,6 +202,6 @@ public class ServerCertificate
         writer.Write(content);
     }
 
-    private static string Fingerprint(X509Certificate2 certificate) =>
+    internal static string Fingerprint(X509Certificate2 certificate) =>
         certificate.GetCertHashString(HashAlgorithmName.SHA256);
 }
