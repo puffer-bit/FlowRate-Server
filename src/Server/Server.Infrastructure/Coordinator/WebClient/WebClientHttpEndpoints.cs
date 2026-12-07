@@ -30,10 +30,13 @@ public sealed class WebClientHttpEndpoints(WebClientFiles files, Func<bool> isTu
 
     public void Map(IEndpointRouteBuilder endpoints)
     {
-        // The page loads its files relative to itself, so it needs the slash
-        endpoints.MapGet(Path, () => IsEnabled ? Results.Redirect(Path + "/") : Results.NotFound());
         endpoints.MapGet(Path + "/server.json", (HttpContext context) => IsEnabled ? ServerOf(context) : Results.NotFound());
-        endpoints.MapGet(Path + "/{**file}", (HttpContext context, string? file) => IsEnabled ? Serve(context, file) : Results.NotFound());
+        // Routing takes /app and /app/ for the same path, so one endpoint tells them apart. The page loads its files
+        // relative to itself, so it needs the slash
+        endpoints.MapGet(Path + "/{**file}", (HttpContext context, string? file) =>
+            !IsEnabled ? Results.NotFound()
+            : context.Request.Path.Value == Path ? Results.Redirect(Path + "/")
+            : Serve(context, file));
     }
 
     private IResult ServerOf(HttpContext context)
@@ -45,10 +48,8 @@ public sealed class WebClientHttpEndpoints(WebClientFiles files, Func<bool> isTu
     private IResult Serve(HttpContext context, string? file)
     {
         var name = string.IsNullOrEmpty(file) || file.EndsWith('/') ? (file ?? "") + "index.html" : file;
-        var path = System.IO.Path.GetFullPath(System.IO.Path.Combine(files.Directory, name));
-        // Nothing outside the folder of the client, whatever the path says
-        if (!path.StartsWith(files.Directory + System.IO.Path.DirectorySeparatorChar, StringComparison.Ordinal)
-            || !File.Exists(path))
+        // Only the files of the client, looked up by name: nothing outside its folder, whatever the path says
+        if (files.Find(name) is not { } path)
             return Results.NotFound();
 
         if (!ContentTypes.TryGetContentType(path, out var contentType))
@@ -58,12 +59,12 @@ public sealed class WebClientHttpEndpoints(WebClientFiles files, Func<bool> isTu
         var served = path;
         string? encoding = null;
         var accepted = context.Request.Headers.AcceptEncoding.ToString();
-        if (!path.EndsWith(".br", StringComparison.Ordinal) && !path.EndsWith(".gz", StringComparison.Ordinal))
+        if (!name.EndsWith(".br", StringComparison.Ordinal) && !name.EndsWith(".gz", StringComparison.Ordinal))
         {
-            if (accepted.Contains("br", StringComparison.OrdinalIgnoreCase) && File.Exists(path + ".br"))
-                (served, encoding) = (path + ".br", "br");
-            else if (accepted.Contains("gzip", StringComparison.OrdinalIgnoreCase) && File.Exists(path + ".gz"))
-                (served, encoding) = (path + ".gz", "gzip");
+            if (accepted.Contains("br", StringComparison.OrdinalIgnoreCase) && files.Find(name + ".br") is { } brotli)
+                (served, encoding) = (brotli, "br");
+            else if (accepted.Contains("gzip", StringComparison.OrdinalIgnoreCase) && files.Find(name + ".gz") is { } gzip)
+                (served, encoding) = (gzip, "gzip");
         }
 
         var headers = context.Response.Headers;
