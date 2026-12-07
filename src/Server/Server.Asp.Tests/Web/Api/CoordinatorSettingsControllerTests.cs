@@ -26,7 +26,9 @@ public class CoordinatorSettingsControllerTests
     {
         _service.Setup(s => s.GetAsync(_model.Id, It.IsAny<CancellationToken>())).ReturnsAsync(_model);
         _controller = new CoordinatorSettingsController(_service.Object, new Mock<ISfuNodeRegistry>().Object,
-            new PushSenderFactory(new PushOptions()), NullLogger<CoordinatorSettingsController>.Instance);
+            new PushSenderFactory(new PushOptions()),
+            new Server.Infrastructure.Coordinator.WebClient.WebClientFiles(Path.Combine(Path.GetTempPath(), "flowrate-no-web-client")),
+            NullLogger<CoordinatorSettingsController>.Instance);
     }
 
     [Fact]

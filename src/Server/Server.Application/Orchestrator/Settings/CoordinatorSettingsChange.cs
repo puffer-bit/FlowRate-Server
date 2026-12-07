@@ -58,6 +58,9 @@ public sealed record CoordinatorSettingsChange
     /// <summary>Links in messages get previews; null keeps the current choice.</summary>
     public bool? AreLinkPreviewsEnabled { get; init; }
 
+    /// <summary>The coordinator serves the browser client at /app; null keeps the current choice.</summary>
+    public bool? IsWebClientEnabled { get; init; }
+
     /// <summary>The proxy of outgoing requests; null keeps the current one. Only the control panel changes it.</summary>
     public ProxyChange? Proxy { get; init; }
 }

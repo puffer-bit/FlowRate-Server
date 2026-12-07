@@ -19,6 +19,16 @@ public static class PanelExtensions
     /// <summary>The panel's API, its change stream and the single-page app itself.</summary>
     public static WebApplication MapPanel(this WebApplication app)
     {
+        // The browser client lies in the same web root but belongs to the coordinators, on their own ports
+        app.Use((context, next) =>
+        {
+            if (context.Request.Path.StartsWithSegments("/app"))
+            {
+                context.Response.StatusCode = StatusCodes.Status404NotFound;
+                return Task.CompletedTask;
+            }
+            return next(context);
+        });
         // The app itself is open: it asks for a login before it shows anything
         app.UseStaticFiles();
         app.UsePanelAuthentication();

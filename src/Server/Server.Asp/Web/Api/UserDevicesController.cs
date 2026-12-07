@@ -29,6 +29,7 @@ public class UserDevicesController(
     TlsCertificates certificates,
     Server.Application.Orchestrator.Settings.ICoordinatorSettingsService coordinatorSettings,
     IOptions<OrchestratorOptions> options,
+    Server.Infrastructure.Coordinator.WebClient.WebClientFiles webClient,
     TimeProvider timeProvider) : ControllerBase
 {
     [HttpGet("devices")]
@@ -81,7 +82,8 @@ public class UserDevicesController(
         var coordinator = orchestrator.GetCoordinatorSnapshot(id);
         var settings = await coordinatorSettings.GetAsync(id, ct);
         return new LoginCodeDto(issued.Code, issued.ExpiresAt, coordinator?.Port, certificates.GetFingerprint(id),
-            PublicHost(settings?.PublicHost, coordinator?.Ip));
+            PublicHost(settings?.PublicHost, coordinator?.Ip),
+            settings is { IsWebClientEnabled: true } && webClient.IsInstalled);
     }
 
     /// <summary>
