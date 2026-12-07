@@ -1,5 +1,6 @@
 using Server.Application.Coordinator.Messaging;
 using Server.Application.Coordinator.Roles;
+using Server.Application.Coordinator.Sessions.Chat;
 using Server.Application.Coordinator.Users;
 using Server.Application.Mappers;
 using Server.Core.Models;
@@ -16,7 +17,7 @@ namespace Server.Application.Coordinator.Sessions;
 /// what happens in it. Keeps the session list of every connected user in step when what it may see changes,
 /// telling it about a session as created or deleted.
 /// </summary>
-public sealed class SessionVisibility : IDisposable
+public sealed class SessionVisibility : IChatReadAudience, IDisposable
 {
     private readonly IMessageSender _messageSender;
     private readonly Lock _lock = new();
@@ -45,6 +46,15 @@ public sealed class SessionVisibility : IDisposable
 
     public bool CanView(int userId, SessionModel session) =>
         _permissions?.HasIn(userId, session, Permission.ViewSessions) ?? false;
+
+    public bool CanView(int userId, int sessionId) =>
+        _sessions != null && _sessions.TryGetSessionModel(sessionId, out var session) && CanView(userId, session);
+
+    /// <summary>The connected users who may see the session.</summary>
+    public IReadOnlyList<int> ConnectedViewers(int sessionId) =>
+        _sessions != null && _sessions.TryGetSessionModel(sessionId, out var session)
+            ? ConnectedUsers().Where(userId => CanView(userId, session)).ToList()
+            : [];
 
     /// <summary>The sessions the user may see, in their order. They become what the user was told about.</summary>
     public IReadOnlyList<SessionModel> ShowAll(int userId)

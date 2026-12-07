@@ -32,6 +32,12 @@ public class ChatReadServiceTests
         _repository.Setup(r => r.MoveAsync(UserId, ChatId, It.IsAny<int>(), It.IsAny<DateTimeOffset?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((int _, int _, int messageId, DateTimeOffset? _, CancellationToken _) => new ChatReadMove(messageId, true));
         _repository.Setup(r => r.GetLastMessageIdAsync(ChatId, It.IsAny<CancellationToken>())).ReturnsAsync(30);
+        _repository.Setup(r => r.GetLastMessageIdsAsync(It.IsAny<IReadOnlyCollection<int>>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync((IReadOnlyCollection<int> ids, CancellationToken _) => ids.ToDictionary(id => id, _ => 30));
+        _repository.Setup(r => r.GetChatPositionsAsync(It.IsAny<int>(), It.IsAny<IReadOnlyCollection<int>>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<int, int>());
 
         _service = new ChatReadService(NullLogger.Instance, _repository.Object, _sender.Object);
         _service.Watch(_chats.Object);
@@ -54,17 +60,100 @@ public class ChatReadServiceTests
     }
 
     [Fact]
-    public async Task States_OfAChatNeverOpened_CountFromItsStart()
+    public async Task States_OfAChatNeverOpened_StartAtItsLastMessage()
     {
         _repository.Setup(r => r.GetPositionsAsync(UserId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Dictionary<int, int>());
-        Unread(new(1, "first"), new(2, "second"));
+        Unread();
 
         var state = Assert.Single(await _service.GetStatesAsync(UserId));
 
-        Assert.Equal(new ChatReadState(ChatId, 0, 2, 0), state);
-        _repository.Verify(r => r.GetUnreadAsync(ChatId, UserId, 0, It.IsAny<int>(), It.IsAny<CancellationToken>()),
+        Assert.Equal(new ChatReadState(ChatId, 30, 0, 0), state);
+        _repository.Verify(r => r.StartUserAsync(UserId,
+            It.Is<IReadOnlyDictionary<int, int>>(p => p.Count == 1 && p[ChatId] == 30),
+            It.IsAny<CancellationToken>()), Times.Once);
+        _repository.Verify(r => r.GetUnreadAsync(ChatId, UserId, 30, It.IsAny<int>(), It.IsAny<CancellationToken>()),
             Times.Once);
+    }
+
+    [Fact]
+    public async Task States_LeaveOutChatsTheUserMayNotSee()
+    {
+        var audience = new Mock<IChatReadAudience>();
+        audience.Setup(a => a.CanView(UserId, ChatId)).Returns(false);
+        _service.Watch(_chats.Object, audience.Object);
+        _repository.Setup(r => r.GetPositionsAsync(UserId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<int, int>());
+
+        Assert.Empty(await _service.GetStatesAsync(UserId));
+        _repository.Verify(r => r.StartUserAsync(It.IsAny<int>(), It.IsAny<IReadOnlyDictionary<int, int>>(),
+            It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    private Mock<IChatReadAudience> WithViewers(params int[] viewers)
+    {
+        var audience = new Mock<IChatReadAudience>();
+        audience.Setup(a => a.CanView(It.IsAny<int>(), It.IsAny<int>())).Returns(true);
+        audience.Setup(a => a.ConnectedViewers(It.IsAny<int>())).Returns(viewers);
+        _service.Watch(_chats.Object, audience.Object);
+        return audience;
+    }
+
+    [Fact]
+    public async Task DeletedMessage_SendsNewCounts_ToWhoHadItUnread()
+    {
+        WithViewers(UserId, 6);
+        _repository.Setup(r => r.GetChatPositionsAsync(ChatId, It.IsAny<IReadOnlyCollection<int>>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<int, int> { [UserId] = 10, [6] = 25 });
+        Unread(new(12, "left"));
+
+        await _service.HandleAsync(new ChatSessionMessageDeletedEvent(ChatId, 20, 1));
+
+        _sender.Verify(s => s.SendMessageByUserId(UserId,
+            It.Is<ChatReadStateChangedNotification>(n => n.State.ChatId == ChatId && n.State.UnreadCount == 1)),
+            Times.Once);
+        _sender.Verify(s => s.SendMessageByUserId(6, It.IsAny<ChatReadStateChangedNotification>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task EditedMessage_RecountsMentions()
+    {
+        WithViewers(UserId);
+        _repository.Setup(r => r.GetChatPositionsAsync(ChatId, It.IsAny<IReadOnlyCollection<int>>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<int, int> { [UserId] = 10 });
+        Unread(new(20, "no mention any more"));
+        var message = ChatMessageModel.Create(ChatId, 6, DateTimeOffset.UtcNow,
+            new ChatTextContentModel { Text = "no mention any more" });
+        message.Id = 20;
+
+        await _service.HandleAsync(new ChatSessionMessageEditedEvent(ChatId, message));
+
+        _sender.Verify(s => s.SendMessageByUserId(UserId,
+            It.Is<ChatReadStateChangedNotification>(n => n.State.UnreadCount == 1 && n.State.MentionCount == 0)),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task NewMessage_ToAViewerWithoutAPosition_CountsOnlyItself()
+    {
+        WithViewers(UserId);
+        Unread(new(31, "hi"));
+        var message = ChatMessageModel.Create(ChatId, 6, DateTimeOffset.UtcNow, new ChatTextContentModel { Text = "hi" });
+        message.Id = 31;
+        _repository.Setup(r => r.MoveAsync(6, ChatId, 31, It.IsAny<DateTimeOffset?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ChatReadMove(31, true));
+
+        await _service.HandleAsync(new ChatSessionMessageAddedEvent(ChatId, message));
+
+        _repository.Verify(r => r.StartChatAsync(ChatId,
+            It.Is<IReadOnlyCollection<int>>(ids => ids.SequenceEqual(new[] { UserId })), 30,
+            It.IsAny<CancellationToken>()), Times.Once);
+        _repository.Verify(r => r.GetUnreadAsync(ChatId, UserId, 30, It.IsAny<int>(), It.IsAny<CancellationToken>()),
+            Times.Once);
+        _sender.Verify(s => s.SendMessageByUserId(UserId,
+            It.Is<ChatReadStateChangedNotification>(n => n.State.UnreadCount == 1)), Times.Once);
     }
 
     [Fact]
@@ -230,6 +319,35 @@ public class ChatReadServiceTests
         Assert.Equal(ErrorCode.WrongSessionType, result);
         _repository.Verify(r => r.GetTargetAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()),
             Times.Never);
+    }
+
+    [Fact]
+    public async Task NewGroupMember_StartsAtTheLastMessage()
+    {
+        var (service, group) = WithGroup();
+        const int newcomer = 12;
+        _chats.Setup(c => c.GetAllSessions()).Returns([group]);
+        service.Watch(_chats.Object);
+        group.SetAudience(ChatKind.Group, [UserId, FriendId, StrangerId, newcomer]);
+
+        await service.HandleAsync(new ChatSessionReconfiguredEvent(group, UserId));
+
+        _repository.Verify(r => r.StartChatAsync(GroupId,
+            It.Is<IReadOnlyCollection<int>>(ids => ids.SequenceEqual(new[] { newcomer })), 30,
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Reconfiguring_WithTheSameMembers_StartsNobody()
+    {
+        var (service, group) = WithGroup();
+        _chats.Setup(c => c.GetAllSessions()).Returns([group]);
+        service.Watch(_chats.Object);
+
+        await service.HandleAsync(new ChatSessionReconfiguredEvent(group, UserId));
+
+        _repository.Verify(r => r.StartChatAsync(It.IsAny<int>(), It.IsAny<IReadOnlyCollection<int>>(),
+            It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     private sealed class FixedTime(DateTimeOffset now) : TimeProvider
