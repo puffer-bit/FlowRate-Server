@@ -10,6 +10,12 @@ public sealed class CoordinatorInstanceModel
     public bool IsDefault { get; }
     public string Ip { get; private set; }
     public int Port { get; private set; }
+
+    /// <summary>
+    /// The domain or IP users reach the coordinator by, for login links and certificates from ACME; null falls back
+    /// to Orchestrator:PublicHost, then to <see cref="Ip"/>.
+    /// </summary>
+    public string? PublicHost { get; private set; }
     public string? PasswordHash { get; private set; } 
     public DateTimeOffset CreateTime { get; }
     public DateTimeOffset FirstLaunchTime { get; }
@@ -54,7 +60,7 @@ public sealed class CoordinatorInstanceModel
         MotdSettings motd, AccessListSettings accessList, CoordinatorHeartbeatSettings heartbeat,
         CoordinatorMediaSettings media, CoordinatorUploadSettings uploads, CoordinatorRateLimitSettings rateLimits,
         IEnumerable<int> sfuNodeIds, string? passwordHash = null, long revision = 0, int maxBots = DefaultMaxBots,
-        bool areLinkPreviewsEnabled = true, CoordinatorProxySettings? proxy = null)
+        bool areLinkPreviewsEnabled = true, CoordinatorProxySettings? proxy = null, string? publicHost = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
 
@@ -63,6 +69,7 @@ public sealed class CoordinatorInstanceModel
         IsDefault = isDefault;
         PasswordHash = passwordHash;
         (Ip, Port) = ValidateEndpoint(ip, port);
+        PublicHost = NormalizePublicHost(publicHost);
         CreateTime = createTime;
         FirstLaunchTime = firstLaunchTime;
         CurrentLaunchTime = currentLaunchTime;
@@ -93,6 +100,8 @@ public sealed class CoordinatorInstanceModel
     public void SetPassword(string? passwordHash) => PasswordHash = passwordHash;
 
     public void Listen(string ip, int port) => (Ip, Port) = ValidateEndpoint(ip, port);
+
+    public void SetPublicHost(string? publicHost) => PublicHost = NormalizePublicHost(publicHost);
 
     public void SetUserLimits(int maxOnlineUsers, int maxUsers) =>
         (MaxOnlineUsers, MaxUsers) = ValidateLimits(maxOnlineUsers, maxUsers);
@@ -126,6 +135,9 @@ public sealed class CoordinatorInstanceModel
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         return name;
     }
+
+    private static string? NormalizePublicHost(string? host) =>
+        string.IsNullOrWhiteSpace(host) ? null : host.Trim().ToLowerInvariant();
 
     private static (string, int) ValidateEndpoint(string ip, int port)
     {

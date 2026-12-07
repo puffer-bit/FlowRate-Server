@@ -24,6 +24,8 @@ using Server.Asp.Web;
 using Server.Asp.Web.Auth;
 using Server.Infrastructure.Options;
 using Server.Infrastructure.Security;
+using Server.Infrastructure.Security.Acme;
+using Server.Core.Models.Certificates;
 using Server.Application.Abstractions.Persistence;
 using Server.Application.Abstractions.Factories;
 using Server.Application.Abstractions.Gateway;
@@ -132,10 +134,11 @@ namespace Server.Asp
             webHost.ConfigureKestrel(kestrel =>
             {
                 var orchestrator = kestrel.ApplicationServices.GetRequiredService<IOptions<OrchestratorOptions>>().Value;
-                var certificate = kestrel.ApplicationServices.GetRequiredService<ServerCertificate>();
+                var certificates = kestrel.ApplicationServices.GetRequiredService<TlsCertificates>();
 
+                // Asked at every handshake, so a certificate chosen in the panel or renewed applies at once
                 kestrel.Listen(IPAddress.Parse(orchestrator.ListenIp), orchestrator.Port,
-                    listen => listen.UseHttps(certificate.Certificate));
+                    listen => listen.UseHttps(certificates, CertificateSettings.PanelOwner));
             });
         }
         
@@ -148,6 +151,11 @@ namespace Server.Asp
                     provider.GetRequiredService<IOptions<StorageOptions>>().Value));
             
             services.AddSingleton<ServerCertificate>();
+            services.AddSingleton<ICertificateSettingsRepository, CertificateSettingsRepository>();
+            services.AddSingleton<TlsCertificates>();
+            services.AddSingleton<ITlsCertificateSelector>(provider => provider.GetRequiredService<TlsCertificates>());
+            services.AddSingleton<AcmeService>();
+            services.AddHostedService<CertificateMaintenanceService>();
             services.AddSingleton<IDatabaseInfo, DatabaseInfo>();
             services.AddSingleton(ProtocolJsonContext.Default.Options);
             services.AddSingleton<IMessageSerializer, MessageSerializer>();

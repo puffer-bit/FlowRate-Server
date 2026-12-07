@@ -52,6 +52,15 @@ import {
   removeAdministrator,
   setPanelSecurity,
   setUpPanel,
+  chooseCertificate,
+  getAcmeSettings,
+  getAcmeTerms,
+  getCertificate,
+  issueCertificate,
+  setAcmeSettings,
+  uploadCertificate,
+  type CertificateState,
+  type ChooseCertificate,
 } from './client'
 import { createPasskey } from './webauthn'
 import { onStatusChange, subscribe, type PanelEvent, type RealtimeStatus } from './realtime'
@@ -111,6 +120,8 @@ export function useUpdateCoordinatorSettings(id: string) {
       queryClient.setQueryData(queryKeys.coordinatorSettings(id), saved)
       // The name, the endpoint or the state may have changed
       void queryClient.invalidateQueries({ queryKey: queryKeys.overview })
+      // The public address is the domain of the certificate
+      void queryClient.invalidateQueries({ queryKey: queryKeys.certificate(id) })
       void queryClient.invalidateQueries({ queryKey: queryKeys.coordinator(id), exact: true })
     },
     onError: error => {
@@ -386,3 +397,46 @@ export function useSetPanelSecurity() {
     },
   })
 }
+
+// Certificates
+
+export const useCertificate = (owner: string) =>
+  useQuery({ queryKey: queryKeys.certificate(owner), queryFn: () => getCertificate(owner), staleTime: 0 })
+
+/** Every change answers with the new state; a coordinator's own state may follow the panel's, so all are refetched. */
+function useCertificateMutation<T>(owner: string, mutationFn: (value: T) => Promise<CertificateState>) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn,
+    onSuccess: state => {
+      queryClient.setQueryData(queryKeys.certificate(owner), state)
+      void queryClient.invalidateQueries({ queryKey: ['certificates'] })
+    },
+    onError: () => { void queryClient.invalidateQueries({ queryKey: queryKeys.certificate(owner) }) },
+  })
+}
+
+export const useChooseCertificate = (owner: string) =>
+  useCertificateMutation(owner, (choice: ChooseCertificate) => chooseCertificate(owner, choice))
+
+export const useUploadCertificate = (owner: string) =>
+  useCertificateMutation(owner, (files: { certificate: File, key: File }) =>
+    uploadCertificate(owner, files.certificate, files.key))
+
+export const useIssueCertificate = (owner: string) =>
+  useCertificateMutation(owner, (_: void) => issueCertificate(owner))
+
+export const useAcmeSettings = () =>
+  useQuery({ queryKey: queryKeys.acmeSettings, queryFn: getAcmeSettings, staleTime: 0 })
+
+export function useSetAcmeSettings() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: setAcmeSettings,
+    onSuccess: settings => { queryClient.setQueryData(queryKeys.acmeSettings, settings) },
+  })
+}
+
+/** Read from Let's Encrypt itself, so kept for the session. */
+export const useAcmeTerms = (staging: boolean, enabled: boolean) =>
+  useQuery({ queryKey: queryKeys.acmeTerms(staging), queryFn: () => getAcmeTerms(staging), enabled, staleTime: Infinity })

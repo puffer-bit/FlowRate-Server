@@ -28,7 +28,8 @@ public sealed record CoordinatorSettingsDto(
     int MaxBots = 0,
     bool AreLinkPreviewsEnabled = true,
     ProxySettingsDto? Proxy = null,
-    PushTransport PushTransport = PushTransport.None);
+    PushTransport PushTransport = PushTransport.None,
+    string? PublicHost = null);
 
 /// <summary>
 /// The SOCKS5 proxy of a coordinator's outgoing requests and the route of each service. The password is never
@@ -114,6 +115,13 @@ public sealed class UpdateCoordinatorSettingsDto
     public string Ip { get; init; } = string.Empty;
 
     public int Port { get; init; }
+
+    /// <summary>
+    /// The domain or IP users reach the coordinator by, for login links and ACME certificates. Empty clears it, null
+    /// keeps the current one.
+    /// </summary>
+    [StringLength(253)]
+    public string? PublicHost { get; init; }
 
     /// <summary>Sets a new server password. Null keeps the current one.</summary>
     public string? NewPassword { get; init; }

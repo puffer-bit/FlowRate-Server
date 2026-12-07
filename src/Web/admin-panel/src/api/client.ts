@@ -40,6 +40,14 @@ export type PanelLoginResponse = Schemas['PanelLoginResponseDto']
 export type PanelSession = Schemas['PanelSessionDto']
 export type PanelTwoFactorOffer = Schemas['PanelTwoFactorOfferDto']
 export type PanelSecurity = Schemas['PanelSecurityDto']
+export type CertificateSource = Schemas['CertificateSource']
+export type CertificateState = Schemas['CertificateStateDto']
+export type ChooseCertificate = Schemas['ChooseCertificateDto']
+export type AcmeSettings = Schemas['AcmeSettingsDto']
+export type AcmeTerms = Schemas['AcmeTermsDto']
+
+/** The owner of the panel's own certificate; coordinators are their ids. */
+export const panelCertificateOwner = 'panel'
 
 export class ApiError extends Error {
   readonly status: number
@@ -79,7 +87,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       Accept: 'application/json',
       // Every changing request carries it; a page of another site cannot, so it cannot act in the panel
       'X-FlowRate-Panel': '1',
-      ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
+      // Form data sets its own type with the boundary
+      ...(init?.body && !(init.body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}),
     },
   })
   if (response.status === 401 && !path.startsWith('/auth/'))
@@ -264,6 +273,9 @@ export const queryKeys = {
   coordinatorUsers: (id: string) => ['coordinator', id, 'users'] as const,
   userSecurity: (id: string, userId: number) => ['coordinator', id, 'users', userId, 'security'] as const,
   userDevices: (id: string, userId: number) => ['coordinator', id, 'users', userId, 'devices'] as const,
+  certificate: (owner: string) => ['certificates', owner] as const,
+  acmeSettings: ['certificates', 'acme'] as const,
+  acmeTerms: (staging: boolean) => ['certificates', 'acme', 'terms', staging] as const,
 }
 
 export type GlobalBan = Schemas['BanDTO']
@@ -283,3 +295,25 @@ export const announceRestart = (value: AnnounceRestart) => send<RestartNotice>('
 export const cancelRestartNotice = () => send<void>('DELETE', '/restart-notice')
 /** Stops the server at once for its supervisor to start it again; the users get only the going-down notice. */
 export const restartNow = (message?: string) => send<void>('POST', '/restart-notice/now', { message })
+
+// Certificates
+
+const certificatePath = (owner: string) => `/certificates/${encodeURIComponent(owner)}`
+
+export const getAcmeSettings = () => get<AcmeSettings>('/certificates/acme')
+export const setAcmeSettings = (settings: AcmeSettings) => send<AcmeSettings>('PUT', '/certificates/acme', settings)
+export const getAcmeTerms = (staging: boolean) => get<AcmeTerms>(`/certificates/acme/terms?staging=${staging}`)
+
+export const getCertificate = (owner: string) => get<CertificateState>(certificatePath(owner))
+export const chooseCertificate = (owner: string, choice: ChooseCertificate) =>
+  send<CertificateState>('PUT', certificatePath(owner), choice)
+
+export function uploadCertificate(owner: string, certificate: File, key: File) {
+  const body = new FormData()
+  body.append('certificate', certificate)
+  body.append('key', key)
+  return request<CertificateState>(`${certificatePath(owner)}/upload`, { method: 'POST', body })
+}
+
+/** Asks Let's Encrypt now; the answer comes once the certificate is issued or refused. */
+export const issueCertificate = (owner: string) => send<CertificateState>('POST', `${certificatePath(owner)}/issue`)

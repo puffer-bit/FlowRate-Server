@@ -24,3 +24,5 @@ services:
       # The control panel has its own login, but stays localhost only unless .env says otherwise
       - "${PANEL_LISTEN_IP:-127.0.0.1}:7114:7114/tcp"
       - "26666:26666/tcp"
+      # Let's Encrypt checks domains here, only while a certificate is issued (see the Certificates page)
+      - "80:80/tcp"
