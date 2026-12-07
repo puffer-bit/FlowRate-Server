@@ -151,6 +151,9 @@ namespace Server.Asp
                     provider.GetRequiredService<IOptions<StorageOptions>>().Value));
             
             services.AddSingleton<ServerCertificate>();
+            // The browser client of the image, beside the panel in the web root; see the web stage of the Dockerfile
+            services.AddSingleton(provider => new Server.Infrastructure.Coordinator.WebClient.WebClientFiles(
+                Path.Combine(provider.GetRequiredService<IWebHostEnvironment>().WebRootPath ?? "Web/wwwroot", "app")));
             services.AddSingleton<ICertificateSettingsRepository, CertificateSettingsRepository>();
             services.AddSingleton<TlsCertificates>();
             services.AddSingleton<ITlsCertificateSelector>(provider => provider.GetRequiredService<TlsCertificates>());
