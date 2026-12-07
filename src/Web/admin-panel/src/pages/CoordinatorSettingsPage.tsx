@@ -46,6 +46,7 @@ import {
   useUpdateCoordinatorSettings,
 } from '../api/hooks'
 import { NodeAddress } from '../components/InfrastructureCells'
+import { CertificateSection } from '../components/CertificateSection'
 import { PanelIcon, type IconName } from '../components/PanelIcon'
 import { QueryState } from '../components/QueryState'
 import { SfuNodeStatusBadge } from '../components/SfuNodeStatusBadge'
@@ -100,6 +101,7 @@ interface Form {
   name: string
   ip: string
   port: number | string
+  publicHost: string
   passwordMode: PasswordMode
   newPassword: string
   maxOnlineUsers: number | string
@@ -142,6 +144,7 @@ function toForm(settings: CoordinatorSettings): Form {
     name: settings.name,
     ip: settings.ip,
     port: settings.port,
+    publicHost: settings.publicHost ?? '',
     passwordMode: 'keep',
     newPassword: '',
     maxOnlineUsers: settings.maxOnlineUsers,
@@ -209,6 +212,7 @@ function toUpdate(form: Form, expectedRevision: number): UpdateCoordinatorSettin
     name: form.name.trim(),
     ip: form.ip.trim(),
     port: toNumber(form.port),
+    publicHost: form.publicHost.trim(),
     newPassword: form.passwordMode === 'set' ? form.newPassword : null,
     removePassword: form.passwordMode === 'remove',
     maxOnlineUsers: toNumber(form.maxOnlineUsers),
@@ -265,7 +269,7 @@ type SectionId = 'general' | 'users' | 'media' | 'network' | 'proxy' | 'sfu'
 
 /** The sections of the page, in the order they are shown. */
 const sections: { id: SectionId, label: string, icon: IconName, description: string }[] = [
-  { id: 'general', label: 'General', icon: 'settings', description: 'The name, the address it listens on and the message of the day.' },
+  { id: 'general', label: 'General', icon: 'settings', description: 'The name, the addresses it listens on and is reached by, and the message of the day.' },
   { id: 'users', label: 'Users & access', icon: 'users', description: 'How many may connect and register, and who may connect at all.' },
   { id: 'media', label: 'Media & uploads', icon: 'image', description: 'File sizes, storage, how clients compress images and videos, unsent uploads.' },
   { id: 'network', label: 'Network', icon: 'network', description: 'Keep-alive checks and how many requests one client may send.' },
@@ -274,7 +278,7 @@ const sections: { id: SectionId, label: string, icon: IconName, description: str
 ]
 
 const sectionOfField: Record<keyof Form, SectionId> = {
-  name: 'general', ip: 'general', port: 'general', motdEnabled: 'general', motdText: 'general',
+  name: 'general', ip: 'general', port: 'general', publicHost: 'general', motdEnabled: 'general', motdText: 'general',
   maxOnlineUsers: 'users', maxUsers: 'users', maxBots: 'users', passwordMode: 'users', newPassword: 'users',
   allowedIps: 'users',
   maxFileSizeMb: 'media', storageQuotaMb: 'media', imageMaxSide: 'media', imageQuality: 'media',
@@ -576,6 +580,11 @@ function SettingsForm({ id, saved: latest }: { id: string, saved: CoordinatorSet
                     value={form.port} onChange={set('port')} error={fieldErrors.take('Port')} />
                 </div>
               </SettingRow>
+              <SettingRow label="Public address" description="The domain or IP users reach the coordinator by. Login links point at it and Let's Encrypt issues the certificate for it; empty uses the server's PUBLIC_HOST"
+                keywords="domain host dns public certificate" changed={changed('publicHost')} onRevert={revert('publicHost')}>
+                <TextInput aria-label="Public address" placeholder="chat.example.com" value={form.publicHost}
+                  onChange={e => set('publicHost')(e.currentTarget.value)} error={fieldErrors.take('PublicHost')} />
+              </SettingRow>
               {movesEndpoint && (
                 <Alert color="yellow" className="settings-row-alert" title="The coordinator will restart">
                   Saving disconnects every user, and they have to connect to the new address.
@@ -805,6 +814,9 @@ function SettingsForm({ id, saved: latest }: { id: string, saved: CoordinatorSet
             </SettingsSection>
 
             <SaveStatus error={update.error} otherErrors={fieldErrors.rest()} />
+
+            {/* Applies by itself, apart from the form */}
+            {!query && <CertificateSection owner={id} />}
 
             {(isDirty || justSaved || update.isPending) && (
               <div className={`settings-savebar${justSaved && !isDirty ? ' is-saved' : ''}`} role="status">

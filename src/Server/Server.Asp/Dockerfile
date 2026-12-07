@@ -20,10 +20,15 @@ WORKDIR /app
 COPY --from=build /out .
 COPY --from=panel /src/Server/Server.Asp/Web/wwwroot/panel Web/wwwroot/panel
 RUN mkdir -p /data /logs && chown app:app /data /logs
+# Port 80 answers the checks of Let's Encrypt; the app user may bind it without root
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libcap2-bin \
+    && setcap cap_net_bind_service=+ep "$(readlink -f /usr/share/dotnet/dotnet)" \
+    && apt-get purge -y libcap2-bin && apt-get autoremove -y && rm -rf /var/lib/apt/lists/*
 ENV ASPNETCORE_ENVIRONMENT=Production \
     Storage__Directory=/data \
     Serilog__WriteTo__0__Args__configure__1__Args__path=/logs/log-.txt \
     Orchestrator__LocalSfuHost=mediasoup
 USER app
-EXPOSE 7114 26666
+EXPOSE 80 7114 26666
 ENTRYPOINT ["dotnet", "Server.Asp.dll"]

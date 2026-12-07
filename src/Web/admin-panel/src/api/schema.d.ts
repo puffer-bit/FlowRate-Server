@@ -1566,6 +1566,24 @@ export interface components {
         AccessListSettingsDto: {
             allowedIps?: string[];
         };
+        AcmeSettingsDto: {
+            email: null | string;
+            useStaging: boolean;
+            /** Format: int32 */
+            challengePort: number;
+            termsAccepted: boolean;
+        };
+        AcmeStateDto: {
+            /** Format: date-time */
+            lastAttemptAt: null | string;
+            lastError: null | string;
+            /** Format: date-time */
+            renewsAt: null | string;
+            isIssuing: boolean;
+        };
+        AcmeTermsDto: {
+            url: null | string;
+        };
         AnnounceRestartDto: {
             reason: components["schemas"]["ServerRestartReason"];
             /** Format: int32 */
@@ -1591,6 +1609,38 @@ export interface components {
         };
         /** @enum {unknown} */
         BanKind: "Account" | "Ip" | "Hardware";
+        CertificateInfoDto: {
+            subject: string;
+            issuer: string;
+            names: string[];
+            /** Format: date-time */
+            notBefore: string;
+            /** Format: date-time */
+            notAfter: string;
+            fingerprint: string;
+            isSelfSigned: boolean;
+        };
+        /** @enum {unknown} */
+        CertificateSource: "Default" | "Files" | "Uploaded" | "Acme";
+        CertificateStateDto: {
+            owner: string;
+            source: components["schemas"]["CertificateSource"];
+            certificatePath: null | string;
+            keyPath: null | string;
+            domain: null | string;
+            certificate: components["schemas"]["CertificateInfoDto"];
+            inherited: null | string;
+            coversDomain: boolean;
+            isFallback: boolean;
+            loadError: null | string;
+            acme: components["schemas"]["AcmeStateDto"];
+        };
+        ChooseCertificateDto: {
+            source?: components["schemas"]["CertificateSource"];
+            certificatePath?: null | string;
+            keyPath?: null | string;
+            domain?: null | string;
+        };
         ConnectedUserDto: {
             /** Format: int32 */
             id: number;
@@ -1648,6 +1698,8 @@ export interface components {
             areLinkPreviewsEnabled: boolean;
             proxy?: null | components["schemas"]["ProxySettingsDto"];
             pushTransport?: components["schemas"]["PushTransport"];
+            /** @default null */
+            publicHost: null | string;
         };
         /** @enum {unknown} */
         CoordinatorState: "Offline" | "Starting" | "Online" | "Restarting" | "Closing" | "Failed" | "Closed";
@@ -2049,6 +2101,7 @@ export interface components {
             ip: string;
             /** Format: int32 */
             port?: number;
+            publicHost?: null | string;
             newPassword?: null | string;
             removePassword?: boolean;
             /** Format: int32 */

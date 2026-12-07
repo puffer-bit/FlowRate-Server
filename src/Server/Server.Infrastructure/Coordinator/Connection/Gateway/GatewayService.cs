@@ -35,7 +35,8 @@ public class GatewayService : IGatewayService
     private readonly ILogger _logger;
     private readonly IMessageParser _parser;
     private readonly JsonSerializerOptions _jsonOptions;
-    private readonly ServerCertificate _certificate;
+    private readonly ITlsCertificateSelector _certificates;
+    private readonly string _coordinatorInstanceId;
     private readonly IMediaHttpEndpoints? _mediaEndpoints;
     private readonly IPushHttpEndpoints? _pushEndpoints;
     private readonly RequestRateLimits _rateLimits;
@@ -43,7 +44,7 @@ public class GatewayService : IGatewayService
     public GatewayService(ILogger logger,
         JsonSerializerOptions jsonOptions,
         IMessageParser parser,
-        ServerCertificate certificate,
+        ITlsCertificateSelector certificates,
         string coordinatorInstanceId, string ip, int port,
         IMediaHttpEndpoints? mediaEndpoints = null,
         RequestRateLimits? rateLimits = null,
@@ -57,7 +58,8 @@ public class GatewayService : IGatewayService
         _logger = logger;
         _parser = parser;
         _jsonOptions = jsonOptions;
-        _certificate = certificate;
+        _certificates = certificates;
+        _coordinatorInstanceId = coordinatorInstanceId;
     }
 
     // The response headers the browser client reads: tus uploads, ranged downloads, the ban reason
@@ -91,11 +93,10 @@ public class GatewayService : IGatewayService
         builder.WebHost.ConfigureKestrel(kestrel =>
         {
             kestrel.AddServerHeader = false;
-            kestrel.Listen(address, _port, listen => listen.UseHttps(https =>
-            {
-                https.ServerCertificate = _certificate.Certificate;
-                https.SslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13;
-            }));
+            // Asked at every handshake, so a new certificate from the panel or a renewal applies to new connections
+            // without a restart
+            kestrel.Listen(address, _port, listen => listen.UseHttps(_certificates, _coordinatorInstanceId,
+                SslProtocols.Tls12 | SslProtocols.Tls13));
         });
 
         var app = builder.Build();

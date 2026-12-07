@@ -21,6 +21,7 @@
     </ItemGroup>
 
     <ItemGroup>
+      <PackageReference Include="Certes" Version="3.0.4" />
       <PackageReference Include="Fido2" Version="4.3.1" />
       <PackageReference Include="Google.Protobuf" Version="3.35.1" />
       <PackageReference Include="Grpc.Net.Client" Version="2.83.0" />
