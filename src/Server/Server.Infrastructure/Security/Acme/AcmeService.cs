@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Server.Application.Logging;
 using Microsoft.Extensions.Options;
 using Server.Application.Abstractions.Persistence;
 using Server.Application.Orchestrator.Settings;
@@ -151,17 +152,18 @@ public sealed class AcmeService
         try
         {
             _logger.LogInformation("Asking {Authority} for a certificate for {Domain} ({Owner}).",
-                account.UseStaging ? "Let's Encrypt staging" : "Let's Encrypt", domain, owner);
+                account.UseStaging ? "Let's Encrypt staging" : "Let's Encrypt", LogSafe.Value(domain), LogSafe.Value(owner));
 
             var (certificatePem, keyPem) = await RequestAsync(domain!, account, ct);
             await _certificates.StoreIssuedAsync(owner, certificatePem, keyPem, attemptAt, ct);
-            _logger.LogInformation("Certificate for {Domain} ({Owner}) issued.", domain, owner);
+            _logger.LogInformation("Certificate for {Domain} ({Owner}) issued.", LogSafe.Value(domain), LogSafe.Value(owner));
             return AcmeIssueResult.Issued;
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             var error = Explain(ex);
-            _logger.LogWarning("Certificate for {Domain} ({Owner}) was not issued: {Error}", domain, owner, error);
+            _logger.LogWarning("Certificate for {Domain} ({Owner}) was not issued: {Error}", LogSafe.Value(domain),
+                LogSafe.Value(owner), LogSafe.Value(error));
             await _certificates.RecordAcmeFailureAsync(owner, attemptAt, error, CancellationToken.None);
             return AcmeIssueResult.Fail(error);
         }

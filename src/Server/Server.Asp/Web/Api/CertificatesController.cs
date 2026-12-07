@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
+using Server.Application.Logging;
 using Server.Application.Abstractions.Persistence;
 using Server.Application.Orchestrator.Settings;
 using Server.Asp.Web.Api.Contracts;
@@ -107,7 +108,7 @@ public class CertificatesController(
         if (await certificates.ChooseAsync(settings, ct) is { } error)
             return Problem(statusCode: StatusCodes.Status400BadRequest, title: error);
 
-        logger.LogInformation("Certificate of {Owner} set to {Source} by {Actor}.", owner, request.Source,
+        logger.LogInformation("Certificate of {Owner} set to {Source} by {Actor}.", LogSafe.Value(owner), request.Source,
             HttpContext.PanelIdentity().Account.Username);
         return await StateAsync(owner, ct);
     }
@@ -132,7 +133,7 @@ public class CertificatesController(
         if (await certificates.UploadAsync(owner, certificatePem, keyPem, ct) is { } error)
             return Problem(statusCode: StatusCodes.Status400BadRequest, title: error);
 
-        logger.LogInformation("Certificate of {Owner} uploaded by {Actor}.", owner,
+        logger.LogInformation("Certificate of {Owner} uploaded by {Actor}.", LogSafe.Value(owner),
             HttpContext.PanelIdentity().Account.Username);
         return await StateAsync(owner, ct);
     }
