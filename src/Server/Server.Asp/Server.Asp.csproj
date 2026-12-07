@@ -16,6 +16,9 @@
     <ItemGroup>
       <!-- The SDK only publishes wwwroot/ at the project root; the web root here is Web/wwwroot -->
       <Content Include="Web\wwwroot\**" Exclude="@(Content)" CopyToPublishDirectory="PreserveNewest" />
+      <!-- Read by the web stage of the Dockerfile only -->
+      <Content Remove="web-client.json" />
+      <None Include="web-client.json" />
     </ItemGroup>
 
     <ItemGroup>

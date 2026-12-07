@@ -46,6 +46,9 @@ namespace Server.Database.Entities
 
         public bool AreLinkPreviewsEnabled { get; set; } = true;
 
+        // The browser client at /app on the port of the coordinator
+        public bool IsWebClientEnabled { get; set; }
+
         // The SOCKS5 proxy of outgoing requests; no host, no proxy
         public string? ProxyHost { get; set; }
         public int ProxyPort { get; set; }

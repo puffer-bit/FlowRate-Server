@@ -15,6 +15,7 @@ Server/Server.Asp/Logs/
 Server/Server.Asp/Publish/
 # Built inside the image; a local build would only add stale files
 Server/Server.Asp/Web/wwwroot/panel/
+Server/Server.Asp/Web/wwwroot/app/
 **/Dockerfile
 **/.dockerignore
 **/*firebase-adminsdk*.json

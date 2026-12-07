@@ -191,6 +191,9 @@ namespace Server.Database.Sqlite.Migrations
                     b.Property<bool>("IsMOTDEnabled")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("IsWebClientEnabled")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int>("MaxBots")
                         .HasColumnType("INTEGER");
 

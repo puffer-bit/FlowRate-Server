@@ -67,5 +67,9 @@ public sealed record UserDeviceDto(
 /// Orchestrator:PublicHost (PUBLIC_HOST, else PUBLIC_IP under Docker), else the listen address of the coordinator when it is a specific one. Null when the server does not
 /// know it; the panel then falls back to the address it is open on, unless that is a loopback one.
 /// </param>
+/// <param name="HasWebClient">
+/// The coordinator serves the browser client at /app: the panel gives a link that opens it on the code as well.
+/// </param>
 public sealed record LoginCodeDto(
-    string Code, DateTimeOffset ExpiresAtUtc, int? Port, string CertificateFingerprint, string? Host);
+    string Code, DateTimeOffset ExpiresAtUtc, int? Port, string CertificateFingerprint, string? Host,
+    bool HasWebClient = false);

@@ -32,7 +32,8 @@ public static class CoordinatorSettingsContractsMapper
         model.AreLinkPreviewsEnabled,
         model.Proxy.ToDto(),
         pushTransport,
-        model.PublicHost);
+        model.PublicHost,
+        model.IsWebClientEnabled);
 
     /// <summary>The values a new coordinator starts with, for the panel to reset sections of a form to.</summary>
     public static CoordinatorSettingsDefaultsDto DefaultsDto { get; } = new(
@@ -144,6 +145,7 @@ public static class CoordinatorSettingsContractsMapper
         RateLimits = settings.RateLimits.ToChange(),
         SfuNodeIds = settings.SfuNodeIds,
         AreLinkPreviewsEnabled = settings.AreLinkPreviewsEnabled,
+        IsWebClientEnabled = settings.IsWebClientEnabled,
         Proxy = settings.Proxy?.ToChange()
     };
 

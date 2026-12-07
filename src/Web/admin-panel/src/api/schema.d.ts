@@ -170,6 +170,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/panel/web-client": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WebClientDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/panel/coordinators/{id}/settings": {
         parameters: {
             query?: never;
@@ -1700,6 +1735,8 @@ export interface components {
             pushTransport?: components["schemas"]["PushTransport"];
             /** @default null */
             publicHost: null | string;
+            /** @default false */
+            isWebClientEnabled: boolean;
         };
         /** @enum {unknown} */
         CoordinatorState: "Offline" | "Starting" | "Online" | "Restarting" | "Closing" | "Failed" | "Closed";
@@ -1803,6 +1840,8 @@ export interface components {
             port: null | number;
             certificateFingerprint: string;
             host: null | string;
+            /** @default false */
+            hasWebClient: boolean;
         };
         MediaSettingsDto: {
             /** Format: int64 */
@@ -2118,7 +2157,12 @@ export interface components {
             rateLimits: components["schemas"]["RateLimitSettingsDto"];
             sfuNodeIds: number[];
             areLinkPreviewsEnabled?: null | boolean;
+            isWebClientEnabled?: null | boolean;
             proxy?: null | components["schemas"]["UpdateProxySettingsDto"];
+        };
+        WebClientDto: {
+            isInstalled: boolean;
+            version: null | string;
         };
         UpdateProxySettingsDto: {
             host?: null | string;
