@@ -5,6 +5,7 @@ using Server.Application.Orchestrator.Settings;
 using Server.Asp.Web.Api.Contracts;
 using Server.Core.Models.Coordinator.Settings;
 using Server.Infrastructure.Coordinator.LinkPreviews;
+using Server.Infrastructure.Coordinator.WebClient;
 using Server.Infrastructure.Networking;
 using Server.Infrastructure.Push;
 
@@ -19,7 +20,7 @@ namespace Server.Asp.Web.Api;
 [Route(PanelRoutes.Api)]
 [Produces("application/json")]
 public class CoordinatorSettingsController(ICoordinatorSettingsService settingsService, ISfuNodeRegistry sfuNodes,
-    PushSenderFactory pushSenders, ILogger<CoordinatorSettingsController> logger)
+    PushSenderFactory pushSenders, WebClientFiles webClient, ILogger<CoordinatorSettingsController> logger)
     : ControllerBase
 {
     private static readonly Uri DefaultCheckUrl = new("https://example.com/");
@@ -27,6 +28,10 @@ public class CoordinatorSettingsController(ICoordinatorSettingsService settingsS
     /// <summary>The values a new coordinator starts with; the panel resets sections of its form to them.</summary>
     [HttpGet("coordinator-settings/defaults")]
     public ActionResult<CoordinatorSettingsDefaultsDto> GetDefaults() => CoordinatorSettingsContractsMapper.DefaultsDto;
+
+    /// <summary>The browser client this server was built with, which the coordinators serve when turned on.</summary>
+    [HttpGet("web-client")]
+    public WebClientDto GetWebClient() => new(webClient.IsInstalled, webClient.IsInstalled ? webClient.Version : null);
 
     [HttpGet("coordinators/{id}/settings")]
     public async Task<ActionResult<CoordinatorSettingsDto>> GetSettings(string id, CancellationToken ct)

@@ -4,6 +4,8 @@
 /dist/
 src/Sfu/mediasoup/dist/
 src/Server/Server.Asp/Web/wwwroot/panel/
+# The browser client, unpacked into the image by its web stage (web-client.json)
+src/Server/Server.Asp/Web/wwwroot/app/
 node_modules/
 TestResults/
 coverage/

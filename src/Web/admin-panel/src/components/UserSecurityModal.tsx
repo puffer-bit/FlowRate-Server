@@ -136,6 +136,12 @@ function DevicesSection({ coordinatorId, user }: { coordinatorId: string, user: 
                       <QrCode value={loginLink(code)} alt="QR code of the login link" />
                       <Button component="a" href={loginLink(code)} variant="light">Open in FlowRate</Button>
                     </Group>
+                    {code.hasWebClient && (
+                      <Text size="sm">
+                        Without the app, in a browser:{' '}
+                        <a className="inline-link" href={webLoginLink(code)} target="_blank" rel="noreferrer">{webLoginLink(code)}</a>
+                      </Text>
+                    )}
                   </>
                 )
                 : (
@@ -300,6 +306,18 @@ function loginLink(code: LoginCode) {
   params.set('cert', code.certificateFingerprint)
   params.set('code', code.code)
   return `flowrate://login?${params.toString()}`
+}
+
+/**
+ * The same login on the web client of the coordinator: its page reads what follows the # as a flowrate:// link, which
+ * never reaches the server. The certificate is the browser's to check, so the fingerprint is left out.
+ */
+function webLoginLink(code: LoginCode) {
+  const params = new URLSearchParams({ host: linkHost(code) ?? '' })
+  if (code.port != null && code.port !== DefaultCoordinatorPort)
+    params.set('port', String(code.port))
+  params.set('code', code.code)
+  return `https://${linkHost(code)}:${code.port ?? DefaultCoordinatorPort}/app/#login?${params.toString()}`
 }
 
 function PasskeysSection({ coordinatorId, userId, security }: {

@@ -14,6 +14,7 @@ import {
   getRoles,
   getCoordinatorSettings,
   getCoordinatorSettingsDefaults,
+  getWebClient,
   getOverview,
   getSfuNodes,
   getPasskeyOptions,
@@ -88,6 +89,10 @@ export const useCoordinatorSettings = (id: string) =>
 // Fixed in the server build, so fetched once
 export const useCoordinatorSettingsDefaults = () =>
   useQuery({ queryKey: queryKeys.coordinatorSettingsDefaults, queryFn: getCoordinatorSettingsDefaults, staleTime: Infinity })
+
+// Fixed for the life of the server: it comes with the image
+export const useWebClient = () =>
+  useQuery({ queryKey: queryKeys.webClient, queryFn: getWebClient, staleTime: Infinity })
 
 // Connection changes are signalled; the round trip changes on every ping, so it is polled
 const sfuNodesPollMs = 5_000

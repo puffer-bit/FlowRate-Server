@@ -197,6 +197,9 @@ namespace Server.Database.PostgreSql.Migrations
                     b.Property<bool>("IsMOTDEnabled")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("IsWebClientEnabled")
+                        .HasColumnType("boolean");
+
                     b.Property<int>("MaxBots")
                         .HasColumnType("integer");
 

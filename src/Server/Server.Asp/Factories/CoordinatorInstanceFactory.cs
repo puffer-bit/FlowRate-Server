@@ -1,5 +1,6 @@
 using Server.Core.Models.Coordinator;
 using Server.Infrastructure.Coordinator.Connection.Gateway;
+using Server.Infrastructure.Coordinator.WebClient;
 using Server.Application.Coordinator.Sessions.Chat;
 using Server.Application.Coordinator.Sessions.Hybrid;
 using Server.Application.Coordinator.Notifications;
@@ -105,7 +106,9 @@ public partial class CoordinatorInstanceFactory(IServiceProvider provider) : ICo
         var gatewayLogger = loggerFactory.CreateLogger($"Coordinator {id} Gateway");
         var gatewayService = New<GatewayService>(gatewayLogger, messageParser, id, model.Ip, model.Port,
             new MediaHttpEndpoints(gatewayLogger, mediaService, mediaStorage, linkPreviews), rateLimits,
-            new PushHttpEndpoints(pushReplyService));
+            new PushHttpEndpoints(pushReplyService),
+            new WebClientHttpEndpoints(Get<WebClientFiles>(), () => context.Model.IsWebClientEnabled,
+                () => context.Model.Port));
         var hybridSessionManager = New<HybridSessionManager>(logger, eventBus, sfuPool, id);
         var sessionLayout = New<SessionLayoutService>(logger, messageSender, id);
         ISessionManager sessionManager = New<SessionManager>(chatSessionManager, hybridSessionManager, sessionLayout,

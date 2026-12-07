@@ -128,6 +128,8 @@ public class CoordinatorSettingsService : ICoordinatorSettingsService
         model.AssignSfuNodes(change.SfuNodeIds);
         if (change.AreLinkPreviewsEnabled is { } areLinkPreviewsEnabled)
             model.SetLinkPreviews(areLinkPreviewsEnabled);
+        if (change.IsWebClientEnabled is { } isWebClientEnabled)
+            model.SetWebClient(isWebClientEnabled);
         if (change.Proxy is { } proxy)
             model.SetProxy(proxy.ToSettings(model.Proxy));
 
