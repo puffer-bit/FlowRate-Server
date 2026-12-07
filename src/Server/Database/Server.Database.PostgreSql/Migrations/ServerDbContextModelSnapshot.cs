@@ -53,6 +53,29 @@ namespace Server.Database.PostgreSql.Migrations
                     b.ToTable("CoordinatorSfuNodes");
                 });
 
+            modelBuilder.Entity("Server.Database.Entities.AcmeSettingsEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ChallengePort")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)");
+
+                    b.Property<bool>("TermsAccepted")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("UseStaging")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("AcmeSettings", (string)null);
+                });
+
             modelBuilder.Entity("Server.Database.Entities.BanEntity", b =>
                 {
                     b.Property<Guid>("Id")
@@ -98,6 +121,39 @@ namespace Server.Database.PostgreSql.Migrations
                     b.HasIndex("CoordinatorId", "Kind", "UserId");
 
                     b.ToTable("GlobalBans", (string)null);
+                });
+
+            modelBuilder.Entity("Server.Database.Entities.CertificateSettingsEntity", b =>
+                {
+                    b.Property<string>("Owner")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime?>("AcmeLastAttemptAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("AcmeLastError")
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)");
+
+                    b.Property<string>("CertificatePath")
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)");
+
+                    b.Property<string>("Domain")
+                        .HasMaxLength(253)
+                        .HasColumnType("character varying(253)");
+
+                    b.Property<string>("KeyPath")
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)");
+
+                    b.Property<int>("Source")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Owner");
+
+                    b.ToTable("CertificateSettings", (string)null);
                 });
 
             modelBuilder.Entity("Server.Database.Entities.CoordinatorInstanceEntity", b =>
@@ -212,6 +268,9 @@ namespace Server.Database.PostgreSql.Migrations
                         .HasColumnType("boolean");
 
                     b.Property<string>("ProxyUsername")
+                        .HasColumnType("text");
+
+                    b.Property<string>("PublicHost")
                         .HasColumnType("text");
 
                     b.Property<string>("RateLimits")

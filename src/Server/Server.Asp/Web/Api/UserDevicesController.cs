@@ -26,7 +26,8 @@ public class UserDevicesController(
     ICoordinatorControl control,
     IUserRepository users,
     IUserSessionRepository devices,
-    ServerCertificate certificate,
+    TlsCertificates certificates,
+    Server.Application.Orchestrator.Settings.ICoordinatorSettingsService coordinatorSettings,
     IOptions<OrchestratorOptions> options,
     TimeProvider timeProvider) : ControllerBase
 {
@@ -78,17 +79,20 @@ public class UserDevicesController(
         if (await control.IssueLoginCodeAsync(id, userId) is not { } issued)
             return NotRunning();
         var coordinator = orchestrator.GetCoordinatorSnapshot(id);
-        return new LoginCodeDto(issued.Code, issued.ExpiresAt, coordinator?.Port,
-            certificate.Certificate.GetCertHashString(System.Security.Cryptography.HashAlgorithmName.SHA256),
-            PublicHost(coordinator?.Ip));
+        var settings = await coordinatorSettings.GetAsync(id, ct);
+        return new LoginCodeDto(issued.Code, issued.ExpiresAt, coordinator?.Port, certificates.GetFingerprint(id),
+            PublicHost(settings?.PublicHost, coordinator?.Ip));
     }
 
     /// <summary>
-    /// The address for the login link: the configured public host, else the listen address of the coordinator when it
-    /// is a specific one. Loopback and wildcard addresses lead nowhere on another device, so they give null.
+    /// The address for the login link: the public host of the coordinator, else the configured one, else its listen
+    /// address when that is a specific one. Loopback and wildcard addresses lead nowhere on another device, so they
+    /// give null.
     /// </summary>
-    private string? PublicHost(string? coordinatorIp)
+    private string? PublicHost(string? coordinatorHost, string? coordinatorIp)
     {
+        if (coordinatorHost is { Length: > 0 } && !IsLocalOnly(coordinatorHost))
+            return coordinatorHost;
         var configured = options.Value.PublicHost.Trim();
         if (configured.Length > 0 && !IsLocalOnly(configured))
             return configured;

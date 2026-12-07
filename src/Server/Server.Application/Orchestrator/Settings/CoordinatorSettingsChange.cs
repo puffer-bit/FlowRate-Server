@@ -12,6 +12,9 @@ public sealed record CoordinatorSettingsChange
     public required string Ip { get; init; }
     public int Port { get; init; }
 
+    /// <summary>The domain or IP users reach the coordinator by; empty clears it, null keeps the current one.</summary>
+    public string? PublicHost { get; init; }
+
     /// <summary>Sets a new server password. Null keeps the current one.</summary>
     public string? NewPassword { get; init; }
 

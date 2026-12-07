@@ -47,6 +47,29 @@ namespace Server.Database.Sqlite.Migrations
                     b.ToTable("CoordinatorSfuNodes");
                 });
 
+            modelBuilder.Entity("Server.Database.Entities.AcmeSettingsEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("ChallengePort")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(254)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("TermsAccepted")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("UseStaging")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("AcmeSettings", (string)null);
+                });
+
             modelBuilder.Entity("Server.Database.Entities.BanEntity", b =>
                 {
                     b.Property<Guid>("Id")
@@ -92,6 +115,39 @@ namespace Server.Database.Sqlite.Migrations
                     b.HasIndex("CoordinatorId", "Kind", "UserId");
 
                     b.ToTable("GlobalBans", (string)null);
+                });
+
+            modelBuilder.Entity("Server.Database.Entities.CertificateSettingsEntity", b =>
+                {
+                    b.Property<string>("Owner")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("AcmeLastAttemptAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("AcmeLastError")
+                        .HasMaxLength(1024)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CertificatePath")
+                        .HasMaxLength(1024)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Domain")
+                        .HasMaxLength(253)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("KeyPath")
+                        .HasMaxLength(1024)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Source")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Owner");
+
+                    b.ToTable("CertificateSettings", (string)null);
                 });
 
             modelBuilder.Entity("Server.Database.Entities.CoordinatorInstanceEntity", b =>
@@ -206,6 +262,9 @@ namespace Server.Database.Sqlite.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("ProxyUsername")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PublicHost")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("RateLimits")
