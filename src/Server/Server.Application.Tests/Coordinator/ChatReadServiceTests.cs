@@ -52,7 +52,7 @@ public class ChatReadServiceTests
     {
         _repository.Setup(r => r.GetPositionsAsync(UserId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Dictionary<int, int> { [ChatId] = 10 });
-        Unread(new(11, "hi <@5>"), new(12, "<@everyone> lunch"), new(13, "<@here>"), new(14, "<@55>"), new(15, null));
+        Unread(new ChatUnreadMessage(11, "hi <@5>"), new(12, "<@everyone> lunch"), new(13, "<@here>"), new(14, "<@55>"), new(15, null));
 
         var state = Assert.Single(await _service.GetStatesAsync(UserId));
 
@@ -106,7 +106,7 @@ public class ChatReadServiceTests
         _repository.Setup(r => r.GetChatPositionsAsync(ChatId, It.IsAny<IReadOnlyCollection<int>>(),
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Dictionary<int, int> { [UserId] = 10, [6] = 25 });
-        Unread(new(12, "left"));
+        Unread(new ChatUnreadMessage(12, "left"));
 
         await _service.HandleAsync(new ChatSessionMessageDeletedEvent(ChatId, 20, 1));
 
@@ -123,7 +123,7 @@ public class ChatReadServiceTests
         _repository.Setup(r => r.GetChatPositionsAsync(ChatId, It.IsAny<IReadOnlyCollection<int>>(),
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Dictionary<int, int> { [UserId] = 10 });
-        Unread(new(20, "no mention any more"));
+        Unread(new ChatUnreadMessage(20, "no mention any more"));
         var message = ChatMessageModel.Create(ChatId, 6, DateTimeOffset.UtcNow,
             new ChatTextContentModel { Text = "no mention any more" });
         message.Id = 20;
@@ -139,7 +139,7 @@ public class ChatReadServiceTests
     public async Task NewMessage_ToAViewerWithoutAPosition_CountsOnlyItself()
     {
         WithViewers(UserId);
-        Unread(new(31, "hi"));
+        Unread(new ChatUnreadMessage(31, "hi"));
         var message = ChatMessageModel.Create(ChatId, 6, DateTimeOffset.UtcNow, new ChatTextContentModel { Text = "hi" });
         message.Id = 31;
         _repository.Setup(r => r.MoveAsync(6, ChatId, 31, It.IsAny<DateTimeOffset?>(), It.IsAny<CancellationToken>()))
