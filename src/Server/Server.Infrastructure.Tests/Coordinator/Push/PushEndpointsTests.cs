@@ -76,6 +76,7 @@ public sealed class PushEndpointsTests : IDisposable
         var reads = new ChatReadService(NullLogger.Instance, _reads.Object, new Mock<IMessageSender>().Object);
         _chats.Setup(c => c.GetAllSessions()).Returns([chat]);
         reads.Watch(_chats.Object);
+        _chats.Verify(c => c.GetAllSessions()); // Watch reads the chats; later checks are about the reply.
 
         var replies = new PushReplyService(NullLogger.Instance, devices.Object, users.Object, _chats.Object, reads,
             RequestRateLimits.Default, Coordinator);
