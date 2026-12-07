@@ -68,9 +68,9 @@ public sealed class ChooseCertificateDto
 /// <summary>The ACME account certificates are issued under.</summary>
 /// <param name="ChallengePort">Where HTTP-01 checks are answered; the authority asks on port 80. 0 turns it off.</param>
 public sealed record AcmeSettingsDto(
-    [property: StringLength(254)] string? Email,
+    [StringLength(254)] string? Email,
     bool UseStaging,
-    [property: Range(0, 65535)] int ChallengePort,
+    [Range(0, 65535)] int ChallengePort,
     bool TermsAccepted);
 
 /// <param name="Url">The terms of service of the authority; null when it could not be reached.</param>
