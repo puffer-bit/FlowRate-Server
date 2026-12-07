@@ -276,6 +276,8 @@ public sealed class SqlitePostgreSqlImportTests : IDisposable
         source.SessionCategories.Add(new SessionCategoryEntity { Id = 71, CoordinatorInstanceId = "coordinator", Name = "rooms" });
         source.SessionPlacements.Add(new SessionPlacementEntity { SessionId = 31, CategoryId = 71, CoordinatorInstanceId = "coordinator" });
         source.SessionPermissionOverrides.Add(new SessionPermissionOverrideEntity { SessionId = 31, RoleId = 51, Allow = Permission.All });
+        source.CertificateSettings.Add(new CertificateSettingsEntity { Owner = "panel", Domain = "panel.example.com" });
+        source.AcmeSettings.Add(new AcmeSettingsEntity { Email = "admin@example.com", TermsAccepted = true });
         source.LinkPreviews.Add(new LinkPreviewEntity { Id = 801, CoordinatorInstanceId = "coordinator", Url = "https://example.com", FetchedAt = Now });
         var message = new ChatMessageEntity
         {
