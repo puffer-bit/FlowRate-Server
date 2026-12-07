@@ -74,6 +74,7 @@ public sealed class PushEndpointsTests : IDisposable
         _reads.Setup(r => r.GetUnreadAsync(ChatId, UserId, It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync([]);
         var reads = new ChatReadService(NullLogger.Instance, _reads.Object, new Mock<IMessageSender>().Object);
+        _chats.Setup(c => c.GetAllSessions()).Returns([chat]);
         reads.Watch(_chats.Object);
 
         var replies = new PushReplyService(NullLogger.Instance, devices.Object, users.Object, _chats.Object, reads,
