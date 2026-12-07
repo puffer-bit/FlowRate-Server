@@ -56,6 +56,7 @@ public class PushReplyServiceTests
     {
         var reads = new ChatReadService(NullLogger.Instance, _reads.Object, _sender.Object);
         reads.Watch(_chats.Object);
+        _chats.Verify(c => c.GetAllSessions()); // Watch reads the chats; later checks are about the reply.
         return new(NullLogger.Instance, _devices.Object, _users.Object, _chats.Object, reads,
             new RequestRateLimits(options ?? CoordinatorRateLimitSettings.Default), CoordinatorId);
     }
