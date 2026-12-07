@@ -57,6 +57,30 @@ public sealed class ChatReadStateRepositoryTests : IDisposable
     }
 
     [Fact]
+    public async Task Start_GivesPositionsOnlyToWhoHasNone()
+    {
+        await _repository.MoveAsync(ReaderId, _chatId, 7, null);
+
+        await _repository.StartChatAsync(_chatId, [ReaderId, OtherId], 3);
+        await _repository.StartUserAsync(OtherId, new Dictionary<int, int> { [_chatId] = 9 });
+
+        Assert.Equal(7, (await _repository.GetPositionsAsync(ReaderId))[_chatId]);
+        Assert.Equal(new Dictionary<int, int> { [ReaderId] = 7, [OtherId] = 3 },
+            await _repository.GetChatPositionsAsync(_chatId, [ReaderId, OtherId, 99]));
+    }
+
+    [Fact]
+    public async Task LastMessageIds_LeaveOutEmptyChats()
+    {
+        Assert.Empty(await _repository.GetLastMessageIdsAsync([_chatId]));
+        await Add(OtherId, "one");
+        var last = await Add(OtherId, "two");
+
+        Assert.Equal(new Dictionary<int, int> { [_chatId] = last },
+            await _repository.GetLastMessageIdsAsync([_chatId, _chatId + 100]));
+    }
+
+    [Fact]
     public async Task Unread_AreTheMessagesOfOthersAfterThePosition()
     {
         var read = await Add(OtherId, "seen");

@@ -98,7 +98,7 @@ public partial class CoordinatorInstanceFactory(IServiceProvider provider) : ICo
         IUserManager userManager = New<UserManager>(id, logger, New<UserManagerContext>(), context, connectionsContext);
         var mediaService = New<MediaService>(logger, mediaStorage, chatSessionManager, model.Uploads, model.Media, id,
             userManager);
-        readService.Watch(chatSessionManager);
+        readService.Watch(chatSessionManager, visibility);
         linkPreviews.Watch(chatSessionManager);
         var pushReplyService = New<PushReplyService>(logger, userManager, chatSessionManager, readService, rateLimits,
             id);
