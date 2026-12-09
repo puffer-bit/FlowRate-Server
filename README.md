@@ -135,7 +135,7 @@ PASSKEY_DOMAIN=
 
 | Variable | Default in `.env.example` | What to set |
 | --- | --- | --- |
-| `PUBLIC_IP` | `127.0.0.1` (local testing only) | IP address clients reach the SFU at, without a scheme or port. Use the public IP for internet access, or the machine's LAN IP for LAN-only access. The installer asks for this value. |
+| `PUBLIC_IP` | `127.0.0.1` (local testing only) | IP address or host name clients reach the SFU at, without a scheme or port. Use the public IP for internet access, or the machine's LAN IP for LAN-only access. A host name is resolved to an IP when the SFU starts, so after the IP behind it changes, `docker compose restart mediasoup` picks up the new one. The installer asks for this value. |
 | `PUBLIC_HOST` | Empty (uses `PUBLIC_IP`) | Domain or IP users connect to, without a scheme or port. Only used in the login links and QR codes the control panel gives out with a login code. |
 | `RTC_LISTEN_IP` | Empty (all interfaces) | Local address the SFU binds for media. Usually leave empty. Only set an address actually assigned to this machine; see the network notes below. Ignored in bridge mode. |
 | `SFU_GRPC_USERNAME` | Empty | Optional username for the local SFU's internal API. Set together with the password; no `:` or surrounding whitespace. |
@@ -172,6 +172,8 @@ The default Compose setup uses the host's network. These ports must be free on t
 The installer handles active ufw or firewalld rules with your confirmation; configure any cloud firewall
 or router separately. Behind a router, forward `26666/tcp` and `4433/tcp+udp` to the machine running FlowRate.
 `PUBLIC_IP` only tells clients where to send media; it does not create port forwarding or open a firewall.
+After editing `PUBLIC_IP` or any other value in `.env`, apply it with `docker compose up -d`: `docker compose restart`
+keeps the values the containers were created with.
 
 Leave `RTC_LISTEN_IP` empty when the public IP belongs to your router rather than the server itself.
 If the public IP is assigned directly to the server and clients also reach it through another interface

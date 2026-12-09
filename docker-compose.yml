@@ -15,8 +15,9 @@ services:
       SFU_GRPC_PASSWORD: ${SFU_GRPC_PASSWORD:-}
       # The address the SFU binds; see RTC_LISTEN_IP in .env
       RTC_LISTEN_IP: ${RTC_LISTEN_IP:-0.0.0.0}
-      # Public IP clients reach the SFU at; set it in .env on the server
-      RTC_ANNOUNCED_IPS: ${PUBLIC_IP:?set PUBLIC_IP in .env to the server's public IP}
+      # Public IP or host name clients reach the SFU at; set it in .env on the server. A name is resolved at start:
+      # after its IP changes, `docker compose restart mediasoup` is enough
+      RTC_ANNOUNCED_IPS: ${PUBLIC_IP:?set PUBLIC_IP in .env to the server's public IP or host name}
       RTC_PORT: 4433
       # Each worker takes the next port; open the whole range in the host firewall when raising it
       MEDIASOUP_WORKERS: 1
