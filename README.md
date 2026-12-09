@@ -1,6 +1,9 @@
 > [!WARNING]
 > FlowRate Server is still under development. Bugs, incomplete features, and breaking changes may occur.
 
+> [!CAUTION]
+> **End-to-end encryption is not implemented yet.** Messages, files and other chat content are not encrypted end-to-end. The server operator can read **any** message, including private chats and groups. Do not treat FlowRate as private from the server's administrator.
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/AppIcons/RoundedCube/svg/wordmark-on-dark.svg">
