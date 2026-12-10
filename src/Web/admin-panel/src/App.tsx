@@ -7,6 +7,7 @@ import type { RealtimeStatus } from './api/realtime'
 import { AccountMenu } from './components/AccountMenu'
 import { PanelIcon } from './components/PanelIcon'
 import { AdministratorsPage } from './pages/AdministratorsPage'
+import { CertificatesPage } from './pages/CertificatesPage'
 import { CoordinatorsPage } from './pages/CoordinatorsPage'
 import { SfuNodesPage } from './pages/SfuNodesPage'
 import { CoordinatorPage } from './pages/CoordinatorPage'
@@ -44,7 +45,7 @@ export function App() {
 
   const coordinatorId = location.pathname.match(/^\/coordinators\/([^/]+)/)?.[1]
   const coordinator = overview.data?.coordinators.find(item => item.id === coordinatorId)
-  const section = location.pathname.endsWith('/bans') ? 'Global bans' : location.pathname.endsWith('/settings') ? 'Settings' : location.pathname.endsWith('/roles') ? 'Roles' : location.pathname.endsWith('/users') ? 'Users' : coordinatorId ? 'Coordinator' : location.pathname === '/coordinators' ? 'Coordinators' : location.pathname === '/sfu-nodes' ? 'SFU nodes' : location.pathname === '/administrators' ? 'Administrators' : 'Statistics'
+  const section = location.pathname.endsWith('/bans') ? 'Global bans' : location.pathname.endsWith('/settings') ? 'Settings' : location.pathname.endsWith('/roles') ? 'Roles' : location.pathname.endsWith('/users') ? 'Users' : coordinatorId ? 'Coordinator' : location.pathname === '/coordinators' ? 'Coordinators' : location.pathname === '/sfu-nodes' ? 'SFU nodes' : location.pathname === '/administrators' ? 'Administrators' : location.pathname === '/certificates' ? 'Certificates' : 'Statistics'
 
   return (
     <div className={`panel-shell ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
@@ -60,6 +61,7 @@ export function App() {
           <NavLink to="/coordinators" className="nav-link" aria-label="Coordinators" title="Coordinators"><PanelIcon name="server" /><span className="nav-text">Coordinators</span><span className="nav-count">{overview.data?.coordinators.length ?? '—'}</span></NavLink>
           <NavLink to="/sfu-nodes" className="nav-link" aria-label="SFU nodes" title="SFU nodes"><PanelIcon name="nodes" /><span className="nav-text">SFU nodes</span></NavLink>
           <NavLink to="/administrators" className="nav-link" aria-label="Administrators" title="Administrators"><PanelIcon name="key" /><span className="nav-text">Administrators</span></NavLink>
+          <NavLink to="/certificates" className="nav-link" aria-label="Certificates" title="Certificates"><PanelIcon name="globe" /><span className="nav-text">Certificates</span></NavLink>
           {coordinatorId && <>
             <div className="nav-label coordinator-label">COORDINATOR</div>
             <NavLink to={`/coordinators/${coordinatorId}`} end className="nav-link" aria-label="Activity" title="Activity"><PanelIcon name="activity" /><span className="nav-text">Activity</span></NavLink>
@@ -90,6 +92,7 @@ export function App() {
             <Route path="coordinators" element={<CoordinatorsPage />} />
             <Route path="sfu-nodes" element={<SfuNodesPage />} />
             <Route path="administrators" element={<AdministratorsPage />} />
+            <Route path="certificates" element={<CertificatesPage />} />
             <Route path="coordinators/:id" element={<CoordinatorPage />} />
             <Route path="coordinators/:id/settings" element={<CoordinatorSettingsPage />} />
             <Route path="coordinators/:id/bans" element={<BansPage />} />

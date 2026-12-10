@@ -18,9 +18,20 @@ public interface IUserRepository
     /// <summary>The user with this name, ignoring case; null when there is none, or more than one.</summary>
     Task<UserModel?> GetByUsernameAsync(string coordinatorInstanceId, string username,
         CancellationToken cancellationToken = default);
-    Task<IDictionary<int, UserModel>> GetAllAsync(CancellationToken cancellationToken = default);
-    Task<IReadOnlySet<string>> GetUsernamesStartingWithAsync(string prefix, CancellationToken cancellationToken = default);
-    Task<bool> IsUsernameTakenAsync(string username, int exceptUserId, CancellationToken cancellationToken = default);
+    /// <summary>The users of the coordinator, by id.</summary>
+    Task<IDictionary<int, UserModel>> GetAllAsync(string coordinatorInstanceId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>The names of the coordinator's users that start with the prefix.</summary>
+    Task<IReadOnlySet<string>> GetUsernamesStartingWithAsync(string coordinatorInstanceId, string prefix,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Whether another user of the coordinator has the name, ignoring case. Names are unique within a coordinator
+    /// only: other coordinators may have users of the same name.
+    /// </summary>
+    Task<bool> IsUsernameTakenAsync(string coordinatorInstanceId, string username, int exceptUserId,
+        CancellationToken cancellationToken = default);
     /// <summary>The people of the coordinator, without bots.</summary>
     Task<int> CountAsync(string coordinatorInstanceId, CancellationToken cancellationToken = default);
 

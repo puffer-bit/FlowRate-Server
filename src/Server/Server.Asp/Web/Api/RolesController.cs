@@ -99,8 +99,7 @@ public class RolesController(
         if (!await ExistsAsync(id, ct))
             return NotFound();
 
-        return Ok((await userRepository.GetAllAsync(ct)).Values
-            .Where(user => user.CoordinatorInstanceId == id)
+        return Ok((await userRepository.GetAllAsync(id, ct)).Values
             .OrderBy(user => user.Username, StringComparer.OrdinalIgnoreCase)
             .Select(user => user.ToCoordinatorUserDto())
             .ToList());

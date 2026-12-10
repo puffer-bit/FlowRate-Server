@@ -31,7 +31,9 @@ public static class CoordinatorSettingsContractsMapper
         model.MaxBots,
         model.AreLinkPreviewsEnabled,
         model.Proxy.ToDto(),
-        pushTransport);
+        pushTransport,
+        model.PublicHost,
+        model.IsWebClientEnabled);
 
     /// <summary>The values a new coordinator starts with, for the panel to reset sections of a form to.</summary>
     public static CoordinatorSettingsDefaultsDto DefaultsDto { get; } = new(
@@ -119,6 +121,7 @@ public static class CoordinatorSettingsContractsMapper
         Name = settings.Name,
         Ip = settings.Ip,
         Port = settings.Port,
+        PublicHost = settings.PublicHost,
         NewPassword = settings.NewPassword,
         RemovePassword = settings.RemovePassword,
         MaxOnlineUsers = settings.MaxOnlineUsers,
@@ -142,6 +145,7 @@ public static class CoordinatorSettingsContractsMapper
         RateLimits = settings.RateLimits.ToChange(),
         SfuNodeIds = settings.SfuNodeIds,
         AreLinkPreviewsEnabled = settings.AreLinkPreviewsEnabled,
+        IsWebClientEnabled = settings.IsWebClientEnabled,
         Proxy = settings.Proxy?.ToChange()
     };
 

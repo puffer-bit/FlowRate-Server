@@ -41,6 +41,7 @@ public class PushReplyServiceTests
             .ReturnsAsync((ErrorCode?)null);
         var chat = ChatSessionModel.Create(CoordinatorId, "general", UserId);
         _chats.Setup(c => c.TryGetSession(ChatId, out chat)).Returns(true);
+        _chats.Setup(c => c.GetAllSessions()).Returns([chat]);
         _reads.Setup(r => r.GetLastMessageIdAsync(ChatId, It.IsAny<CancellationToken>())).ReturnsAsync(50);
         _reads.Setup(r => r.MoveAsync(UserId, ChatId, It.IsAny<int>(), It.IsAny<DateTimeOffset?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((int _, int _, int messageId, DateTimeOffset? _, CancellationToken _) => new ChatReadMove(messageId, true));
@@ -55,6 +56,7 @@ public class PushReplyServiceTests
     {
         var reads = new ChatReadService(NullLogger.Instance, _reads.Object, _sender.Object);
         reads.Watch(_chats.Object);
+        _chats.Verify(c => c.GetAllSessions()); // Watch reads the chats; later checks are about the reply.
         return new(NullLogger.Instance, _devices.Object, _users.Object, _chats.Object, reads,
             new RequestRateLimits(options ?? CoordinatorRateLimitSettings.Default), CoordinatorId);
     }

@@ -16,6 +16,7 @@ using Server.Core.Models.HybridSession;
 using Server.Core.Models.TextChat;
 using Server.Core.Models.User;
 using Shared.Enums;
+using Shared.Enums.User;
 using Shared.Models;
 using Shared.Models.DataTransferObjects;
 using Shared.Models.DataTransferObjects.ChatSession.Messages;
@@ -28,6 +29,7 @@ public sealed class ChatCallTests : IDisposable
 {
     private readonly Mock<IChatSessionManager> _chats = new();
     private readonly Mock<IUserManager> _users = new();
+    private readonly HashSet<int> _deleted = [];
     private readonly Mock<IVideoSessionFactory> _factory = new();
     private readonly Mock<IHybridSession> _session = new();
     private readonly Mock<IHybridSessionPeerManager> _peers = new();
@@ -60,6 +62,9 @@ public sealed class ChatCallTests : IDisposable
             .ReturnsAsync((ErrorCode?)null);
         UserModel? online = null;
         _users.Setup(u => u.TryGetConnectedUser(It.IsAny<int>(), out online)).Returns(true);
+        _users.Setup(u => u.GetUserAsync(It.IsAny<int>())).ReturnsAsync((int id) => _deleted.Contains(id) ? null
+            : new UserModel(id, "c", $"user{id}", UserState.Normal, UserStatus.Online, DateTimeOffset.UtcNow,
+                DateTimeOffset.UtcNow));
         _session.Setup(s => s.PeerManager).Returns(_peers.Object);
         _peers.Setup(p => p.GetAllPeerSnapshots()).Returns(new Dictionary<int, PeerSnapshot>());
         _factory.Setup(f => f.CreateHybridSession(It.IsAny<HybridSessionModel>(), It.IsAny<ICoordinatorEventBus>(),
@@ -125,8 +130,8 @@ public sealed class ChatCallTests : IDisposable
         var peers = new Mock<IHybridSessionPeerManager>();
         peers.Setup(p => p.HasPeer(It.IsAny<int>())).Returns((int user) => members.Contains(user));
         peers.Setup(p => p.GetAllPeerSnapshots()).Returns(new Dictionary<int, PeerSnapshot>());
-        peers.Setup(p => p.AddPeerAsync(It.IsAny<int>(), It.IsAny<string>(), It.IsAny<string>(), false, false))
-            .Callback((int user, string _, string _, bool _, bool _) => members.Add(user))
+        peers.Setup(p => p.AddPeerAsync(It.IsAny<int>(), It.IsAny<string>(), It.IsAny<string>(), false, false, false))
+            .Callback((int user, string _, string _, bool _, bool _, bool _) => members.Add(user))
             .ReturnsAsync((null, null));
         peers.Setup(p => p.RemoveReplacedPeerAsync(It.IsAny<int>()))
             .Callback((int user) => members.Remove(user)).ReturnsAsync((ErrorCode?)null);
@@ -350,6 +355,22 @@ public sealed class ChatCallTests : IDisposable
     }
 
     [Fact]
+    public async Task DirectCall_WithADeletedMember_IsRefused()
+    {
+        _deleted.Add(2);
+        Assert.Equal(ErrorCode.UserNotFound, (await Act(Guid.NewGuid(), ChatCallAction.Start)).Error);
+    }
+
+    [Fact]
+    public async Task GroupCall_DoesNotRingDeletedMembers()
+    {
+        _deleted.Add(3);
+        var call = (await Act(Guid.NewGuid(), ChatCallAction.Start, chat: 8)).Call!;
+        Assert.Equal(ChatCallParticipantState.Ringing, StateOf(call, 2));
+        Assert.Null(StateOf(call, 3));
+    }
+
+    [Fact]
     public async Task RemovedGroupMember_LeavesTheCall()
     {
         var id = Guid.NewGuid();
@@ -404,7 +425,7 @@ public sealed class ChatCallTests : IDisposable
         _peers.Verify(p => p.RemoveReplacedPeerAsync(1), Times.Once);
         _peers.Verify(p => p.RemovePeerAsync(1), Times.Never);
         Assert.False(_manager.IsInCall(1));
-        channel.Verify(p => p.AddPeerAsync(1, "epoch", "caller-other", false, false), Times.Once);
+        channel.Verify(p => p.AddPeerAsync(1, "epoch", "caller-other", false, false, false), Times.Once);
         Assert.Equal(ChatCallState.Ended, _sent.Last(s => s.Device == "caller").Call.State);
     }
 
@@ -414,7 +435,7 @@ public sealed class ChatCallTests : IDisposable
         var channel = await AddVoiceChannelAsync();
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        channel.Setup(p => p.AddPeerAsync(1, "epoch", "caller", false, false))
+        channel.Setup(p => p.AddPeerAsync(1, "epoch", "caller", false, false, false))
             .Returns(async () =>
             {
                 entered.SetResult();
@@ -451,7 +472,7 @@ public sealed class ChatCallTests : IDisposable
 
         Assert.Equal(ErrorCode.TimedOut, error);
         Assert.True(_manager.IsInCall(1));
-        channel.Verify(p => p.AddPeerAsync(1, It.IsAny<string>(), It.IsAny<string>(), false, false), Times.Never);
+        channel.Verify(p => p.AddPeerAsync(1, It.IsAny<string>(), It.IsAny<string>(), false, false, false), Times.Never);
     }
 
     [Fact]
@@ -463,7 +484,7 @@ public sealed class ChatCallTests : IDisposable
 
         Assert.Equal(ErrorCode.NotMember,
             (await _manager.JoinPeerAsync(7, 1, "old-epoch", "caller")).result);
-        _peers.Verify(p => p.AddPeerAsync(It.IsAny<int>(), It.IsAny<string>(), "caller", false, false), Times.Never);
+        _peers.Verify(p => p.AddPeerAsync(It.IsAny<int>(), It.IsAny<string>(), "caller", false, false, false), Times.Never);
     }
 
     [Fact]

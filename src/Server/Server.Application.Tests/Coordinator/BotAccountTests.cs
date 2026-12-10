@@ -87,11 +87,23 @@ public class BotUserManagerTests
     [Fact]
     public async Task CreateBot_WithASavedName_IsRefused()
     {
-        _users.Setup(r => r.IsUsernameTakenAsync("Helper", 0, It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        _users.Setup(r => r.IsUsernameTakenAsync(CoordinatorId, "Helper", 0, It.IsAny<CancellationToken>())).ReturnsAsync(true);
 
         Assert.Equal(ErrorCode.NameTaken, (await _manager.CreateBot(OwnerId, "Helper", isDebug: true)).Error);
         _users.Verify(r => r.AddAsync(It.IsAny<UserModel>(), It.IsAny<UserRecoveryKeys?>(), It.IsAny<CancellationToken>()),
             Times.Never);
+    }
+
+    [Fact]
+    public async Task CreateBot_WithANameSavedOnlyOnOtherCoordinator_IsMade()
+    {
+        _users.Setup(r => r.IsUsernameTakenAsync("other", "Helper", 0, It.IsAny<CancellationToken>())).ReturnsAsync(true);
+
+        var (error, bot) = await _manager.CreateBot(OwnerId, "Helper", isDebug: true);
+
+        Assert.Null(error);
+        Assert.Equal("Helper", bot?.Username);
+        Assert.Equal(CoordinatorId, bot?.CoordinatorInstanceId);
     }
 
     [Fact]

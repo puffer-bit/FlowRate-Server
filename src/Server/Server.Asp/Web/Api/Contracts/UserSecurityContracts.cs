@@ -59,13 +59,17 @@ public sealed record UserDeviceDto(
 /// <param name="Code">Shown once; the user types it into "Log in to an existing account" on the new device.</param>
 /// <param name="Port">The port of the coordinator, for the link that opens the client on the code.</param>
 /// <param name="CertificateFingerprint">
-/// SHA-256 of the certificate of the server in hex, for the link: the client trusts it without asking when the system
+/// SHA-256 of the certificate the coordinator presents, in hex, for the link: the client trusts it without asking when the system
 /// cannot verify it.
 /// </param>
 /// <param name="Host">
-/// The address users reach the coordinator by, for the link: Orchestrator:PublicHost (PUBLIC_HOST, else PUBLIC_IP
-/// under Docker), else the listen address of the coordinator when it is a specific one. Null when the server does not
+/// The address users reach the coordinator by, for the link: its public host from its settings, else
+/// Orchestrator:PublicHost (PUBLIC_HOST, else PUBLIC_IP under Docker), else the listen address of the coordinator when it is a specific one. Null when the server does not
 /// know it; the panel then falls back to the address it is open on, unless that is a loopback one.
 /// </param>
+/// <param name="HasWebClient">
+/// The coordinator serves the browser client at /app: the panel gives a link that opens it on the code as well.
+/// </param>
 public sealed record LoginCodeDto(
-    string Code, DateTimeOffset ExpiresAtUtc, int? Port, string CertificateFingerprint, string? Host);
+    string Code, DateTimeOffset ExpiresAtUtc, int? Port, string CertificateFingerprint, string? Host,
+    bool HasWebClient = false);

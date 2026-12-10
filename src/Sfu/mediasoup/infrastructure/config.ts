@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import { isIP } from 'net';
+import { lookup } from 'dns/promises';
 import { availableParallelism } from 'os';
 import type { WorkerLogLevel } from 'mediasoup/types';
 import { readAuth, type SfuAuth } from './auth.js';
@@ -19,6 +20,22 @@ export interface SfuConfig {
     };
     logLevel: WorkerLogLevel;
     workers: number;
+}
+
+/** Resolves a host name of RTC_ANNOUNCED_IPS to one address of the given family (4 or 6). */
+export type HostResolver = (host: string, family: 4 | 6) => Promise<string>;
+
+const defaultResolver: HostResolver = async (host, family) => (await lookup(host, { family })).address;
+
+const RESOLVE_ATTEMPTS = 5;
+const RESOLVE_DELAY_MS = 2000;
+
+/** An entry as written: the announced address may still be a host name. */
+interface EndpointEntry {
+    entry: string;
+    listenIp: string;
+    host: string;
+    port: number;
 }
 
 const LOG_LEVELS: WorkerLogLevel[] = ['debug', 'warn', 'error', 'none'];
@@ -44,7 +61,7 @@ function isWildcardIp(ip: string): boolean {
     return ip === '0.0.0.0' || ip === '::';
 }
 
-function parseEndpoint(name: string, entry: string, defaultListenIp: string, defaultPort: number): RtcEndpoint {
+function parseEndpoint(name: string, entry: string, defaultListenIp: string, defaultPort: number): EndpointEntry {
     let rest = entry;
     let listenIp = defaultListenIp;
 
@@ -71,14 +88,51 @@ function parseEndpoint(name: string, entry: string, defaultListenIp: string, def
         port = parsePort(`${name} ('${entry}')`, rest.slice(colon + 1));
     }
 
-    if (isIP(announcedIp) === 0)
-        throw new Error(`${name}: '${entry}' must be an IP address, optionally with :port and @listen-ip`);
-    if (isWildcardIp(announcedIp))
-        throw new Error(`${name}: '${entry}' cannot announce a wildcard address`);
-    if (isIP(listenIp) !== isIP(announcedIp))
-        throw new Error(`${name}: '${entry}' mixes IPv4 and IPv6 between the announced and the listen address`);
+    if (isIP(announcedIp) === 0 && !isHostName(announcedIp))
+        throw new Error(`${name}: '${entry}' must be an IP address or a host name, optionally with :port and @listen-ip`);
 
-    return { listenIp, announcedIp, port };
+    return { entry, listenIp, host: announcedIp, port };
+}
+
+function isHostName(value: string): boolean {
+    return value.length <= 253 && value.toLowerCase() !== 'localhost'
+        && /^(?=.*[a-z])[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*\.?$/i.test(value);
+}
+
+function isLoopbackIp(ip: string): boolean {
+    return ip.startsWith('127.') || ip === '::1';
+}
+
+/** Checks an announced address, given or resolved, against its listen address. */
+function toEndpoint(name: string, e: EndpointEntry, announcedIp: string): RtcEndpoint {
+    const resolved = announcedIp === e.host ? '' : ` (resolved to ${announcedIp})`;
+    if (isWildcardIp(announcedIp))
+        throw new Error(`${name}: '${e.entry}'${resolved} cannot announce a wildcard address`);
+    if (isIP(e.listenIp) !== isIP(announcedIp))
+        throw new Error(`${name}: '${e.entry}'${resolved} mixes IPv4 and IPv6 between the announced and the listen address`);
+    // A host name of the machine itself often maps to 127.0.1.1 in /etc/hosts, which no client can reach
+    if (resolved && isLoopbackIp(announcedIp))
+        throw new Error(`${name}: '${e.entry}' resolves to the loopback address ${announcedIp}; use the public name or IP`);
+    return { listenIp: e.listenIp, announcedIp, port: e.port };
+}
+
+async function resolveHost(name: string, e: EndpointEntry, resolver: HostResolver,
+                           attempts: number, delayMs: number): Promise<string> {
+    const family = isIP(e.listenIp) === 6 ? 6 : 4;
+    let lastError: unknown;
+    for (let attempt = 1; attempt <= attempts; attempt++) {
+        try {
+            return await resolver(e.host, family);
+        } catch (error) {
+            lastError = error;
+            if (attempt < attempts) {
+                console.warn(`[Config] ${name}: cannot resolve '${e.host}' (attempt ${attempt}/${attempts}), retrying...`);
+                await new Promise(r => setTimeout(r, delayMs));
+            }
+        }
+    }
+    const reason = lastError instanceof Error ? lastError.message : String(lastError);
+    throw new Error(`${name}: cannot resolve '${e.host}' to an IPv${family} address: ${reason}`);
 }
 
 function bindingsConflict(a: RtcEndpoint, b: RtcEndpoint, workers: number): boolean {
@@ -87,7 +141,8 @@ function bindingsConflict(a: RtcEndpoint, b: RtcEndpoint, workers: number): bool
     return a.listenIp === b.listenIp || isWildcardIp(a.listenIp) || isWildcardIp(b.listenIp);
 }
 
-function readEndpoints(listenIp: string, defaultPort: number, workers: number): [RtcEndpoint, ...RtcEndpoint[]] {
+async function readEndpoints(listenIp: string, defaultPort: number, workers: number, resolver: HostResolver,
+                             attempts: number, delayMs: number): Promise<[RtcEndpoint, ...RtcEndpoint[]]> {
     const listName = 'RTC_ANNOUNCED_IPS';
     const legacyName = 'RTC_ANNOUNCED_IP';
 
@@ -105,7 +160,20 @@ function readEndpoints(listenIp: string, defaultPort: number, workers: number): 
         return [{ listenIp, announcedIp: listenIp, port: defaultPort }];
     }
 
-    const [first, ...others] = entries.map(entry => parseEndpoint(name, entry, listenIp, defaultPort));
+    const parsed = entries.map(entry => parseEndpoint(name, entry, listenIp, defaultPort));
+    const resolved: RtcEndpoint[] = [];
+    for (const e of parsed) {
+        if (isIP(e.host) !== 0) {
+            resolved.push(toEndpoint(name, e, e.host));
+            continue;
+        }
+        // Resolved once at start: when the address behind the name changes, restarting the SFU picks it up
+        const ip = await resolveHost(name, e, resolver, attempts, delayMs);
+        console.log(`[Config] ${name}: ${e.host} -> ${ip}`);
+        resolved.push(toEndpoint(name, e, ip));
+    }
+
+    const [first, ...others] = resolved;
     if (!first)
         throw new Error(`${listName} is empty`);
     const endpoints: [RtcEndpoint, ...RtcEndpoint[]] = [first, ...others];
@@ -149,14 +217,26 @@ function readWorkers(): number {
     return count;
 }
 
-export function loadConfig(): SfuConfig {
+export interface LoadConfigOptions {
+    resolver?: HostResolver;
+    resolveAttempts?: number;
+    resolveDelayMs?: number;
+}
+
+/**
+ * Reads the configuration from the environment. Host names in RTC_ANNOUNCED_IPS are resolved here, with a few
+ * attempts; when they all fail the SFU does not start, and its container restarts it to try again.
+ */
+export async function loadConfig(options: LoadConfigOptions = {}): Promise<SfuConfig> {
     const grpcBind = process.env.GRPC_BIND || '127.0.0.1:50051';
     if (!/^.+:\d+$/.test(grpcBind))
         throw new Error(`GRPC_BIND must look like host:port, got '${grpcBind}'`);
 
     const listenIp = readIp('RTC_LISTEN_IP', '127.0.0.1');
     const workers = readWorkers();
-    const endpoints = readEndpoints(listenIp, readPort('RTC_PORT', 4433), workers);
+    const endpoints = await readEndpoints(listenIp, readPort('RTC_PORT', 4433), workers,
+        options.resolver ?? defaultResolver, options.resolveAttempts ?? RESOLVE_ATTEMPTS,
+        options.resolveDelayMs ?? RESOLVE_DELAY_MS);
 
     const logLevel = (process.env.MEDIASOUP_LOG_LEVEL || 'error') as WorkerLogLevel;
     if (!LOG_LEVELS.includes(logLevel))

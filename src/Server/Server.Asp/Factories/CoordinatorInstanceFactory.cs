@@ -1,5 +1,6 @@
 using Server.Core.Models.Coordinator;
 using Server.Infrastructure.Coordinator.Connection.Gateway;
+using Server.Infrastructure.Coordinator.WebClient;
 using Server.Application.Coordinator.Sessions.Chat;
 using Server.Application.Coordinator.Sessions.Hybrid;
 using Server.Application.Coordinator.Notifications;
@@ -98,14 +99,16 @@ public partial class CoordinatorInstanceFactory(IServiceProvider provider) : ICo
         IUserManager userManager = New<UserManager>(id, logger, New<UserManagerContext>(), context, connectionsContext);
         var mediaService = New<MediaService>(logger, mediaStorage, chatSessionManager, model.Uploads, model.Media, id,
             userManager);
-        readService.Watch(chatSessionManager);
+        readService.Watch(chatSessionManager, visibility);
         linkPreviews.Watch(chatSessionManager);
         var pushReplyService = New<PushReplyService>(logger, userManager, chatSessionManager, readService, rateLimits,
             id);
         var gatewayLogger = loggerFactory.CreateLogger($"Coordinator {id} Gateway");
         var gatewayService = New<GatewayService>(gatewayLogger, messageParser, id, model.Ip, model.Port,
             new MediaHttpEndpoints(gatewayLogger, mediaService, mediaStorage, linkPreviews), rateLimits,
-            new PushHttpEndpoints(pushReplyService));
+            new PushHttpEndpoints(pushReplyService),
+            new WebClientHttpEndpoints(Get<WebClientFiles>(), () => context.Model.IsWebClientEnabled,
+                () => context.Model.Port));
         var hybridSessionManager = New<HybridSessionManager>(logger, eventBus, sfuPool, id);
         var sessionLayout = New<SessionLayoutService>(logger, messageSender, id);
         ISessionManager sessionManager = New<SessionManager>(chatSessionManager, hybridSessionManager, sessionLayout,
@@ -119,6 +122,7 @@ public partial class CoordinatorInstanceFactory(IServiceProvider provider) : ICo
         panelEvents.Watch(userManager);
         panelEvents.Watch(roleService);
         pushNotifier.Watch(userManager, chatSessionManager, roles);
+        chatSessionManager.WatchUsers(userManager);
         visibility.Watch(roles, sessionManager, userManager);
         hybridSessionManager.WatchPermissions(roles, visibility);
         chatCalls.Attach(hybridSessionManager);

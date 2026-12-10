@@ -115,6 +115,22 @@ public class ChatSessionManagerTests
     }
 
     [Fact]
+    public async Task DirectChat_WithADeletedMember_TakesNoMessages()
+    {
+        var users = new Mock<Server.Application.Coordinator.Users.IUserManager>();
+        users.Setup(u => u.GetUserAsync(2)).ReturnsAsync((UserModel?)null);
+        _manager.WatchUsers(users.Object);
+        var (_, chat) = await _manager.CreateAsync(new CreateSessionModel("Direct",
+            new ChatSessionCreateData(Kind: ChatKind.Direct, MemberIds: [2])), 1);
+        var (error, message) = await _manager.AddMessageWithResultAsync(chat!.Id, new NewChatMessageModel
+        {
+            ChatId = chat.Id, TextContent = new ChatTextContentDTO { Text = "hi" }
+        }, 1);
+        Assert.Equal(ErrorCode.UserNotFound, error);
+        Assert.Null(message);
+    }
+
+    [Fact]
     public async Task Group_OnlyOwnerChangesMembers_AndOnlyMemberMayLeave()
     {
         var (_, group) = await _manager.CreateAsync(new CreateSessionModel("Friends",

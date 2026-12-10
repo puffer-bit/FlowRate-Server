@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Microsoft.Extensions.Logging;
 using Server.Application.Abstractions.Persistence;
 using Server.Application.Coordinator.Events;
@@ -12,10 +13,29 @@ using Shared.Models.Notifications.SessionInfo;
 namespace Server.Application.Coordinator.Sessions.Chat;
 
 /// <summary>
+/// Who of the chat's audience is connected now, and whether a user may see a chat at all.
+/// </summary>
+public interface IChatReadAudience
+{
+    bool CanView(int userId, int chatId);
+
+    IReadOnlyList<int> ConnectedViewers(int chatId);
+}
+
+/// <summary>
 /// Read positions and unread counts of every chat; in direct chats and groups also read receipts: the peer
 /// position, live <see cref="ChatPeerReadNotification"/>s and who read a message of the author and when.
+/// The counts are the server's alone: whenever a message arrives, is edited or deleted, the connected users it
+/// changes the counts of get theirs as <see cref="ChatReadStateChangedNotification"/>.
+/// A user without a position in a chat starts at its last message: a new user, a new member of a group or one
+/// who just got a channel does not get its whole history as unread.
 /// </summary>
-public sealed class ChatReadService : IEventHandler<ChatSessionMessageAddedEvent>
+public sealed class ChatReadService :
+    IEventHandler<ChatSessionMessageAddedEvent>,
+    IEventHandler<ChatSessionMessageEditedEvent>,
+    IEventHandler<ChatSessionMessageDeletedEvent>,
+    IEventHandler<ChatSessionCreatedEvent>,
+    IEventHandler<ChatSessionReconfiguredEvent>
 {
     private readonly ILogger _logger;
     private readonly IChatReadStateRepository _repository;
@@ -23,6 +43,9 @@ public sealed class ChatReadService : IEventHandler<ChatSessionMessageAddedEvent
     private readonly TimeProvider _time;
 
     private IChatSessionManager? _chats;
+    private IChatReadAudience? _audience;
+    // The members of each direct chat and group as last seen, to find the new ones
+    private readonly ConcurrentDictionary<int, int[]> _members = new();
 
     public ChatReadService(ILogger logger, IChatReadStateRepository repository, IMessageSender messageSender,
         TimeProvider? time = null)
@@ -33,9 +56,13 @@ public sealed class ChatReadService : IEventHandler<ChatSessionMessageAddedEvent
         _time = time ?? TimeProvider.System;
     }
 
-    public void Watch(IChatSessionManager chats)
+    /// <param name="audience">Without it every chat counts as seen by the user and nobody gets live counts.</param>
+    public void Watch(IChatSessionManager chats, IChatReadAudience? audience = null)
     {
         _chats = chats;
+        _audience = audience;
+        foreach (var chat in chats.GetAllSessions())
+            _members[chat.Id] = chat.MemberIds.ToArray();
     }
 
     public async Task<List<ChatReadState>> GetStatesAsync(int userId, CancellationToken ct = default)
@@ -43,8 +70,10 @@ public sealed class ChatReadService : IEventHandler<ChatSessionMessageAddedEvent
         if (_chats == null)
             return [];
 
-        var chats = _chats.GetAllSessions().ToList();
-        var positions = await _repository.GetPositionsAsync(userId, ct);
+        var chats = _chats.GetAllSessions()
+            .Where(chat => _audience?.CanView(userId, chat.Id) ?? true)
+            .ToList();
+        var positions = await StartUserAsync(userId, chats, ct);
         var receiptChats = chats.Where(chat => HasReceipts(chat, userId)).Select(chat => chat.Id).ToList();
         var peers = receiptChats.Count == 0
             ? new Dictionary<int, int>()
@@ -110,6 +139,120 @@ public sealed class ChatReadService : IEventHandler<ChatSessionMessageAddedEvent
         {
             _logger.LogWarning(exception, "Moving the read position of user {UserId} in chat {ChatId} failed.",
                 evt.Message.SenderUserId, evt.ChatId);
+        }
+
+        // Who never had a position starts right before it: the message itself is new to them
+        await RecountAsync(chat, evt.Message.Id, evt.Message.SenderUserId, evt.Message.Id - 1, ct);
+    }
+
+    public async Task HandleAsync(ChatSessionMessageEditedEvent evt, CancellationToken ct = default)
+    {
+        // An edit can add or take away a mention
+        if (evt.Message.IsSystem || _chats == null || !_chats.TryGetSession(evt.ChatId, out var chat))
+            return;
+        await RecountAsync(chat, evt.Message.Id, evt.Message.SenderUserId, null, ct);
+    }
+
+    public async Task HandleAsync(ChatSessionMessageDeletedEvent evt, CancellationToken ct = default)
+    {
+        if (_chats == null || !_chats.TryGetSession(evt.ChatId, out var chat))
+            return;
+        await RecountAsync(chat, evt.MessageId, null, null, ct);
+    }
+
+    public Task HandleAsync(ChatSessionCreatedEvent evt, CancellationToken ct = default) =>
+        StartMembersAsync(evt.Session, ct);
+
+    public Task HandleAsync(ChatSessionReconfiguredEvent evt, CancellationToken ct = default) =>
+        StartMembersAsync(evt.Session, ct);
+
+    /// <summary>
+    /// New members of a direct chat or a group start at its last message. A new message also reconfigures the
+    /// chat right before it is announced, so only a change of the members may set positions, never a new
+    /// message.
+    /// </summary>
+    private async Task StartMembersAsync(ChatSessionModel chat, CancellationToken ct)
+    {
+        var members = chat.MemberIds.ToArray();
+        var previous = _members.GetValueOrDefault(chat.Id) ?? [];
+        _members[chat.Id] = members;
+        if (chat.Kind == ChatKind.ServerChannel)
+            return;
+        var added = members.Except(previous).ToList();
+        if (added.Count == 0)
+            return;
+
+        try
+        {
+            var last = await _repository.GetLastMessageIdAsync(chat.Id, ct);
+            await _repository.StartChatAsync(chat.Id, added, last, ct);
+        }
+        catch (Exception exception)
+        {
+            _logger.LogWarning(exception, "Starting the read positions of the new members of chat {ChatId} failed.",
+                chat.Id);
+        }
+    }
+
+    /// <summary>
+    /// The positions of the user in the chats, starting the missing ones at the last message of their chat.
+    /// </summary>
+    private async Task<IReadOnlyDictionary<int, int>> StartUserAsync(int userId, List<ChatSessionModel> chats,
+        CancellationToken ct)
+    {
+        var positions = await _repository.GetPositionsAsync(userId, ct);
+        var missing = chats.Select(chat => chat.Id).Where(id => !positions.ContainsKey(id)).ToList();
+        if (missing.Count == 0)
+            return positions;
+
+        var starts = await _repository.GetLastMessageIdsAsync(missing, ct);
+        var all = new Dictionary<int, int>(positions);
+        var added = new Dictionary<int, int>();
+        foreach (var chatId in missing)
+            added[chatId] = all[chatId] = starts.GetValueOrDefault(chatId);
+        await _repository.StartUserAsync(userId, added, ct);
+        return all;
+    }
+
+    /// <summary>
+    /// Sends the new counts to the connected viewers the message is unread for. Those without a position get one
+    /// at <paramref name="start"/>, or at the last message of the chat when it is null.
+    /// </summary>
+    private async Task RecountAsync(ChatSessionModel chat, int messageId, int? exceptUserId, int? start,
+        CancellationToken ct)
+    {
+        if (_audience == null)
+            return;
+        var users = _audience.ConnectedViewers(chat.Id).Where(id => id != exceptUserId).Distinct().ToList();
+        if (users.Count == 0)
+            return;
+
+        try
+        {
+            var positions = new Dictionary<int, int>(await _repository.GetChatPositionsAsync(chat.Id, users, ct));
+            var missing = users.Where(id => !positions.ContainsKey(id)).ToList();
+            if (missing.Count > 0)
+            {
+                var position = start ?? await _repository.GetLastMessageIdAsync(chat.Id, ct);
+                await _repository.StartChatAsync(chat.Id, missing, position, ct);
+                foreach (var userId in missing)
+                    positions[userId] = position;
+            }
+
+            foreach (var (userId, position) in positions)
+            {
+                if (position >= messageId)
+                    continue;
+                var peer = HasReceipts(chat, userId)
+                    ? (await _repository.GetPeerPositionsAsync(userId, [chat.Id], ct)).GetValueOrDefault(chat.Id)
+                    : 0;
+                var state = await StateOfAsync(userId, chat.Id, position, peer, ct);
+                _messageSender.SendMessageByUserId(userId, new ChatReadStateChangedNotification(state.ToDto()));
+            }
+        }
+        catch (Exception exception)
+        {
+            _logger.LogWarning(exception, "Recounting the unread messages of chat {ChatId} failed.", chat.Id);
         }
     }
 

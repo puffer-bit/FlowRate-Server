@@ -28,7 +28,14 @@ public sealed record CoordinatorSettingsDto(
     int MaxBots = 0,
     bool AreLinkPreviewsEnabled = true,
     ProxySettingsDto? Proxy = null,
-    PushTransport PushTransport = PushTransport.None);
+    PushTransport PushTransport = PushTransport.None,
+    string? PublicHost = null,
+    bool IsWebClientEnabled = false);
+
+/// <summary>The browser client in this build of the server, which coordinators serve at /app when turned on.</summary>
+/// <param name="IsInstalled">False when the image was built without one: turning it on serves nothing.</param>
+/// <param name="Version">The version of the client; null when it does not say.</param>
+public sealed record WebClientDto(bool IsInstalled, string? Version);
 
 /// <summary>
 /// The SOCKS5 proxy of a coordinator's outgoing requests and the route of each service. The password is never
@@ -115,6 +122,13 @@ public sealed class UpdateCoordinatorSettingsDto
 
     public int Port { get; init; }
 
+    /// <summary>
+    /// The domain or IP users reach the coordinator by, for login links and ACME certificates. Empty clears it, null
+    /// keeps the current one.
+    /// </summary>
+    [StringLength(253)]
+    public string? PublicHost { get; init; }
+
     /// <summary>Sets a new server password. Null keeps the current one.</summary>
     public string? NewPassword { get; init; }
 
@@ -151,6 +165,9 @@ public sealed class UpdateCoordinatorSettingsDto
 
     /// <summary>Links in messages get previews; null keeps the current choice.</summary>
     public bool? AreLinkPreviewsEnabled { get; init; }
+
+    /// <summary>The coordinator serves the browser client at /app; null keeps the current choice.</summary>
+    public bool? IsWebClientEnabled { get; init; }
 
     /// <summary>The proxy of outgoing requests; null keeps the current one.</summary>
     public UpdateProxySettingsDto? Proxy { get; init; }

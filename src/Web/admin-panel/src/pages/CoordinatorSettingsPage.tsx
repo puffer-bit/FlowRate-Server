@@ -41,11 +41,14 @@ import {
 import {
   useCoordinator,
   useCoordinatorSettings,
+  useCertificate,
   useCoordinatorSettingsDefaults,
   useSfuNodes,
+  useWebClient,
   useUpdateCoordinatorSettings,
 } from '../api/hooks'
 import { NodeAddress } from '../components/InfrastructureCells'
+import { CertificateSection } from '../components/CertificateSection'
 import { PanelIcon, type IconName } from '../components/PanelIcon'
 import { QueryState } from '../components/QueryState'
 import { SfuNodeStatusBadge } from '../components/SfuNodeStatusBadge'
@@ -100,6 +103,7 @@ interface Form {
   name: string
   ip: string
   port: number | string
+  publicHost: string
   passwordMode: PasswordMode
   newPassword: string
   maxOnlineUsers: number | string
@@ -126,6 +130,7 @@ interface Form {
   maxConnectionsPerIp: number | string
   sfuNodeIds: string[]
   linkPreviewsEnabled: boolean
+  webClientEnabled: boolean
   proxyHost: string
   proxyPort: number | string
   proxyUsername: string
@@ -142,6 +147,7 @@ function toForm(settings: CoordinatorSettings): Form {
     name: settings.name,
     ip: settings.ip,
     port: settings.port,
+    publicHost: settings.publicHost ?? '',
     passwordMode: 'keep',
     newPassword: '',
     maxOnlineUsers: settings.maxOnlineUsers,
@@ -171,6 +177,7 @@ function toForm(settings: CoordinatorSettings): Form {
     maxConnectionsPerIp: settings.rateLimits.maxConnectionsPerIp ?? '',
     sfuNodeIds: settings.sfuNodeIds.map(String),
     linkPreviewsEnabled: settings.areLinkPreviewsEnabled ?? true,
+    webClientEnabled: settings.isWebClientEnabled ?? false,
     proxyHost: settings.proxy?.host ?? '',
     proxyPort: settings.proxy?.host ? settings.proxy.port : defaultProxyPort,
     proxyUsername: settings.proxy?.username ?? '',
@@ -209,6 +216,7 @@ function toUpdate(form: Form, expectedRevision: number): UpdateCoordinatorSettin
     name: form.name.trim(),
     ip: form.ip.trim(),
     port: toNumber(form.port),
+    publicHost: form.publicHost.trim(),
     newPassword: form.passwordMode === 'set' ? form.newPassword : null,
     removePassword: form.passwordMode === 'remove',
     maxOnlineUsers: toNumber(form.maxOnlineUsers),
@@ -242,6 +250,7 @@ function toUpdate(form: Form, expectedRevision: number): UpdateCoordinatorSettin
     },
     sfuNodeIds: form.sfuNodeIds.map(Number),
     areLinkPreviewsEnabled: form.linkPreviewsEnabled,
+    isWebClientEnabled: form.webClientEnabled,
     proxy: toProxy(form),
   }
 }
@@ -265,7 +274,7 @@ type SectionId = 'general' | 'users' | 'media' | 'network' | 'proxy' | 'sfu'
 
 /** The sections of the page, in the order they are shown. */
 const sections: { id: SectionId, label: string, icon: IconName, description: string }[] = [
-  { id: 'general', label: 'General', icon: 'settings', description: 'The name, the address it listens on and the message of the day.' },
+  { id: 'general', label: 'General', icon: 'settings', description: 'The name, the addresses it listens on and is reached by, the message of the day and the browser client.' },
   { id: 'users', label: 'Users & access', icon: 'users', description: 'How many may connect and register, and who may connect at all.' },
   { id: 'media', label: 'Media & uploads', icon: 'image', description: 'File sizes, storage, how clients compress images and videos, unsent uploads.' },
   { id: 'network', label: 'Network', icon: 'network', description: 'Keep-alive checks and how many requests one client may send.' },
@@ -274,7 +283,8 @@ const sections: { id: SectionId, label: string, icon: IconName, description: str
 ]
 
 const sectionOfField: Record<keyof Form, SectionId> = {
-  name: 'general', ip: 'general', port: 'general', motdEnabled: 'general', motdText: 'general',
+  name: 'general', ip: 'general', port: 'general', publicHost: 'general', motdEnabled: 'general', motdText: 'general',
+  webClientEnabled: 'general',
   maxOnlineUsers: 'users', maxUsers: 'users', maxBots: 'users', passwordMode: 'users', newPassword: 'users',
   allowedIps: 'users',
   maxFileSizeMb: 'media', storageQuotaMb: 'media', imageMaxSide: 'media', imageQuality: 'media',
@@ -576,6 +586,11 @@ function SettingsForm({ id, saved: latest }: { id: string, saved: CoordinatorSet
                     value={form.port} onChange={set('port')} error={fieldErrors.take('Port')} />
                 </div>
               </SettingRow>
+              <SettingRow label="Public address" description="The domain or IP users reach the coordinator by. Login links point at it and Let's Encrypt issues the certificate for it; empty uses the server's PUBLIC_HOST"
+                keywords="domain host dns public certificate" changed={changed('publicHost')} onRevert={revert('publicHost')}>
+                <TextInput aria-label="Public address" placeholder="chat.example.com" value={form.publicHost}
+                  onChange={e => set('publicHost')(e.currentTarget.value)} error={fieldErrors.take('PublicHost')} />
+              </SettingRow>
               {movesEndpoint && (
                 <Alert color="yellow" className="settings-row-alert" title="The coordinator will restart">
                   Saving disconnects every user, and they have to connect to the new address.
@@ -592,6 +607,16 @@ function SettingsForm({ id, saved: latest }: { id: string, saved: CoordinatorSet
                   onChange={e => set('motdText')(e.currentTarget.value)} disabled={!form.motdEnabled}
                   error={fieldErrors.take('Motd.Text')} />
               </SettingRow>
+
+              <SettingGroup label="Browser client" />
+              <SettingRow label="Web client" keywords="browser web app wasm"
+                description="Serves FlowRate in the browser at /app on the port of this coordinator: opening the address of the server in a browser opens the client on it. Off: /app is not there"
+                changed={changed('webClientEnabled')} onRevert={revert('webClientEnabled')}>
+                <Switch aria-label="Serve the web client" checked={form.webClientEnabled}
+                  onChange={e => set('webClientEnabled')(e.currentTarget.checked)} />
+              </SettingRow>
+              <WebClientNotes coordinatorId={id} enabled={form.webClientEnabled} host={form.publicHost.trim()}
+                port={toNumber(form.port)} />
             </SettingsSection>
 
             <SettingsSection section={section('users')} changes={changesBySection.users}>
@@ -805,6 +830,9 @@ function SettingsForm({ id, saved: latest }: { id: string, saved: CoordinatorSet
             </SettingsSection>
 
             <SaveStatus error={update.error} otherErrors={fieldErrors.rest()} />
+
+            {/* Applies by itself, apart from the form */}
+            {!query && <CertificateSection owner={id} />}
 
             {(isDirty || justSaved || update.isPending) && (
               <div className={`settings-savebar${justSaved && !isDirty ? ' is-saved' : ''}`} role="status">
@@ -1161,3 +1189,48 @@ class FieldErrors {
     return [...this.errors.values()].flat()
   }
 }
+
+/**
+ * What the web client of a coordinator needs: a server built with it, and a certificate browsers trust, as a page and
+ * its WebSocket cannot be let through a self-signed one the way the apps trust it by its fingerprint.
+ */
+function WebClientNotes({ coordinatorId, enabled, host, port }: {
+  coordinatorId: string
+  enabled: boolean
+  host: string
+  port: number
+}) {
+  const webClient = useWebClient()
+  const certificate = useCertificate(coordinatorId)
+  if (!webClient.data)
+    return null
+
+  if (!webClient.data.isInstalled)
+    return (
+      <Alert color="gray" className="settings-row-alert" title="Not in this build">
+        This server was built without the web client, so turning it on serves nothing. The images of the releases
+        have it; a build of your own takes it from web-client.json.
+      </Alert>
+    )
+
+  if (!enabled)
+    return null
+
+  const address = `https://${host || window.location.hostname}:${port}/app/`
+  return (
+    <>
+      {certificate.data?.certificate.isSelfSigned && (
+        <Alert color="yellow" className="settings-row-alert" title="Browsers do not trust this certificate">
+          The coordinator presents a self-signed certificate. A browser warns before it opens the page and refuses
+          the connection to the server, unless the user accepts the certificate first. Give the coordinator a
+          certificate of Let's Encrypt or your own in its certificate section.
+        </Alert>
+      )}
+      <Text size="sm" c="dimmed" className="settings-row-alert">
+        Web client {webClient.data.version ?? ''} at <a className="inline-link" href={address} target="_blank" rel="noreferrer">{address}</a>
+        {' '}once saved.
+      </Text>
+    </>
+  )
+}
+

@@ -12,6 +12,9 @@ public sealed record CoordinatorSettingsChange
     public required string Ip { get; init; }
     public int Port { get; init; }
 
+    /// <summary>The domain or IP users reach the coordinator by; empty clears it, null keeps the current one.</summary>
+    public string? PublicHost { get; init; }
+
     /// <summary>Sets a new server password. Null keeps the current one.</summary>
     public string? NewPassword { get; init; }
 
@@ -54,6 +57,9 @@ public sealed record CoordinatorSettingsChange
 
     /// <summary>Links in messages get previews; null keeps the current choice.</summary>
     public bool? AreLinkPreviewsEnabled { get; init; }
+
+    /// <summary>The coordinator serves the browser client at /app; null keeps the current choice.</summary>
+    public bool? IsWebClientEnabled { get; init; }
 
     /// <summary>The proxy of outgoing requests; null keeps the current one. Only the control panel changes it.</summary>
     public ProxyChange? Proxy { get; init; }

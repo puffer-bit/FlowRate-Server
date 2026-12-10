@@ -329,3 +329,18 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--panel-accent); 
   .account-name { display: none; }
   .account-button { padding: 3px; }
 }
+
+/* Certificates */
+.certificate-card { border: 1px solid var(--panel-line); border-radius: 10px; padding: 14px 16px; background: var(--panel-surface); }
+.certificate-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; font-size: 13px; }
+.certificate-facts dt { color: var(--panel-muted); }
+.certificate-facts dd { margin: 0; overflow-wrap: anywhere; }
+.certificate-fingerprint { font-size: 11px; overflow-wrap: anywhere; white-space: normal; }
+
+/* Settings cards outside the coordinator settings form */
+.settings-card-alert { margin: 12px 16px 0; }
+.settings-card-body { padding: 14px 16px; }
+.settings-card-actions { display: flex; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--panel-line); background: var(--panel-bg); }
+.certificate-card { background: var(--panel-bg); }
+.certificate-facts dt { white-space: nowrap; }
+.certificate-inputs { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px 16px; }

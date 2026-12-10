@@ -1,6 +1,9 @@
 > [!WARNING]
 > FlowRate Server is still under development. Bugs, incomplete features, and breaking changes may occur.
 
+> [!CAUTION]
+> **End-to-end encryption is not implemented yet.** Messages, files and other chat content are not encrypted end-to-end. The server operator can read **any** message, including private chats and groups. Do not treat FlowRate as private from the server's administrator.
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/AppIcons/RoundedCube/svg/wordmark-on-dark.svg">
@@ -16,8 +19,7 @@ Deploy it on your own Linux server, then share the server address with your comm
 
 Personal chats and groups belong to their coordinator and use persistent membership, separate from
 server channels and role permissions. Only participants receive their messages and attachments;
-server administration permissions do not grant access to personal conversations. A compatible
-protocol 3 client is required. Existing text chats remain server channels after the database migration.
+server administration permissions do not grant access to personal conversations. Existing text chats remain server channels after the database migration.
 Membership is stored in `ChatSessionMembers`, one row per participant, with indexes for both chat and
 user lookups. Chat lists load membership in a single database query. Membership updates retain unchanged
 rows and their joining dates. The migration transfers existing JSON membership before removing the old
@@ -30,6 +32,12 @@ HTTPS access to the sites people link; it never contacts private, loopback or li
 ports other than 80 and 443, and it ignores proxy environment variables. Previews are kept in the
 `LinkPreviews` table for a day per address and their images next to the uploads, in
 `<media>/<coordinator id>-link-previews`; ones no message shows are removed after two days.
+
+## Client compatibility
+
+FlowRate Server 1.0.0 speaks protocol 4 and accepts FlowRate Client 1.0.0 or newer; older clients are refused
+when they connect. Protocol 4 grows only by optional additions, so later 1.x servers and clients keep working
+together. The server image also carries the browser client, see [Web client](#web-client).
 
 ## First launch
 
@@ -132,7 +140,7 @@ PASSKEY_DOMAIN=
 
 | Variable | Default in `.env.example` | What to set |
 | --- | --- | --- |
-| `PUBLIC_IP` | `127.0.0.1` (local testing only) | IP address clients reach the SFU at, without a scheme or port. Use the public IP for internet access, or the machine's LAN IP for LAN-only access. The installer asks for this value. |
+| `PUBLIC_IP` | `127.0.0.1` (local testing only) | IP address or host name clients reach the SFU at, without a scheme or port. Use the public IP for internet access, or the machine's LAN IP for LAN-only access. A host name is resolved to an IP when the SFU starts, so after the IP behind it changes, `docker compose restart mediasoup` picks up the new one. The installer asks for this value. |
 | `PUBLIC_HOST` | Empty (uses `PUBLIC_IP`) | Domain or IP users connect to, without a scheme or port. Only used in the login links and QR codes the control panel gives out with a login code. |
 | `RTC_LISTEN_IP` | Empty (all interfaces) | Local address the SFU binds for media. Usually leave empty. Only set an address actually assigned to this machine; see the network notes below. Ignored in bridge mode. |
 | `SFU_GRPC_USERNAME` | Empty | Optional username for the local SFU's internal API. Set together with the password; no `:` or surrounding whitespace. |
@@ -163,12 +171,15 @@ the SFU itself and seeds the server's node credentials only on the first launch;
 | `26666/tcp` | Client connections, uploads and downloads | Allow from client networks |
 | `4433/tcp` and `4433/udp` | Voice, video and screen sharing (WebRTC) | Allow both from client networks |
 | `7114/tcp` | Control panel | Keep private; localhost by default |
+| `80/tcp` | Let's Encrypt domain checks | Only while a certificate is issued; see [Certificates](#certificates) |
 | `50051/tcp` | Server-to-SFU gRPC API | Loopback only in host mode; internal container network in bridge mode |
 
 The default Compose setup uses the host's network. These ports must be free on the machine.
 The installer handles active ufw or firewalld rules with your confirmation; configure any cloud firewall
 or router separately. Behind a router, forward `26666/tcp` and `4433/tcp+udp` to the machine running FlowRate.
 `PUBLIC_IP` only tells clients where to send media; it does not create port forwarding or open a firewall.
+After editing `PUBLIC_IP` or any other value in `.env`, apply it with `docker compose up -d`: `docker compose restart`
+keeps the values the containers were created with.
 
 Leave `RTC_LISTEN_IP` empty when the public IP belongs to your router rather than the server itself.
 If the public IP is assigned directly to the server and clients also reach it through another interface
@@ -260,6 +271,26 @@ precedence. To disable push, clear both values and apply again. The installer al
 
 The panel must be opened with that domain for passkey registration; `https://localhost:7114/` will not match.
 Changing `PASSKEY_DOMAIN` later makes previously registered passkeys unusable for that domain.
+
+### Web client
+
+A coordinator can serve FlowRate in the browser. Turn on **Coordinators → Settings → Web client**: opening
+`https://<address>:26666/app` (the coordinator's own address and port) then starts the client on that server.
+Nothing else listens for it, and with the switch off `/app` does not exist. The client in the image is the one
+named in `src/Server/Server.Asp/web-client.json`; a browser client reloads into a newer one after the server is updated.
+The browser client does not join voice or video yet; users who need them download the desktop or Android client.
+
+### Certificates
+
+The panel and each coordinator start with the self-signed certificate made on the first launch. The panel's
+**Certificates** page and the certificate section of each coordinator can instead use files on the server,
+an uploaded PEM certificate with its key, or one issued by Let's Encrypt. For Let's Encrypt, set the
+coordinator's **Public address** (or the panel's domain) to a domain whose DNS points at this server, accept
+the terms on the **Certificates** page and keep port `80/tcp` reachable: Let's Encrypt always checks there,
+so a different **Challenge port** only works behind a forward from 80, and `0` turns issuing off. Certificates
+are renewed before they expire; use **Staging** to try the setup without hitting the limits of the real service.
+
+A coordinator's **Public address** also goes into its login links and QR codes; empty uses `PUBLIC_HOST`.
 
 ## SFU gRPC authentication
 

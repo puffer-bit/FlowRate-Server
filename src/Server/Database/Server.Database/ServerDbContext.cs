@@ -34,6 +34,8 @@ public class ServerDbContext : DbContext
     public DbSet<SessionPermissionOverrideEntity> SessionPermissionOverrides { get; set; }
     public DbSet<PanelAccountEntity> PanelAccounts { get; set; }
     public DbSet<PanelSessionEntity> PanelSessions { get; set; }
+    public DbSet<CertificateSettingsEntity> CertificateSettings { get; set; }
+    public DbSet<AcmeSettingsEntity> AcmeSettings { get; set; }
 
     public ServerDbContext(DbContextOptions<ServerDbContext> options) : base(options)
     {

@@ -10,6 +10,12 @@ public sealed class CoordinatorInstanceModel
     public bool IsDefault { get; }
     public string Ip { get; private set; }
     public int Port { get; private set; }
+
+    /// <summary>
+    /// The domain or IP users reach the coordinator by, for login links and certificates from ACME; null falls back
+    /// to Orchestrator:PublicHost, then to <see cref="Ip"/>.
+    /// </summary>
+    public string? PublicHost { get; private set; }
     public string? PasswordHash { get; private set; } 
     public DateTimeOffset CreateTime { get; }
     public DateTimeOffset FirstLaunchTime { get; }
@@ -42,6 +48,12 @@ public sealed class CoordinatorInstanceModel
     /// <summary>The proxy of outgoing requests, and which services go through it.</summary>
     public CoordinatorProxySettings Proxy { get; private set; }
 
+    /// <summary>
+    /// The coordinator serves the browser client of the server at /app on its port. Off by default: a host who does
+    /// not want it leaves it so.
+    /// </summary>
+    public bool IsWebClientEnabled { get; private set; }
+
     /// <summary>SFU nodes from the orchestrator's global pool available to this coordinator.</summary>
     public IReadOnlyList<int> SfuNodeIds { get; private set; }
 
@@ -54,7 +66,8 @@ public sealed class CoordinatorInstanceModel
         MotdSettings motd, AccessListSettings accessList, CoordinatorHeartbeatSettings heartbeat,
         CoordinatorMediaSettings media, CoordinatorUploadSettings uploads, CoordinatorRateLimitSettings rateLimits,
         IEnumerable<int> sfuNodeIds, string? passwordHash = null, long revision = 0, int maxBots = DefaultMaxBots,
-        bool areLinkPreviewsEnabled = true, CoordinatorProxySettings? proxy = null)
+        bool areLinkPreviewsEnabled = true, CoordinatorProxySettings? proxy = null, string? publicHost = null,
+        bool isWebClientEnabled = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
 
@@ -63,6 +76,7 @@ public sealed class CoordinatorInstanceModel
         IsDefault = isDefault;
         PasswordHash = passwordHash;
         (Ip, Port) = ValidateEndpoint(ip, port);
+        PublicHost = NormalizePublicHost(publicHost);
         CreateTime = createTime;
         FirstLaunchTime = firstLaunchTime;
         CurrentLaunchTime = currentLaunchTime;
@@ -76,6 +90,7 @@ public sealed class CoordinatorInstanceModel
         RateLimits = rateLimits;
         AreLinkPreviewsEnabled = areLinkPreviewsEnabled;
         Proxy = proxy ?? CoordinatorProxySettings.Disabled;
+        IsWebClientEnabled = isWebClientEnabled;
         SfuNodeIds = sfuNodeIds.ToList();
         ArgumentOutOfRangeException.ThrowIfNegative(revision);
         Revision = revision;
@@ -93,6 +108,8 @@ public sealed class CoordinatorInstanceModel
     public void SetPassword(string? passwordHash) => PasswordHash = passwordHash;
 
     public void Listen(string ip, int port) => (Ip, Port) = ValidateEndpoint(ip, port);
+
+    public void SetPublicHost(string? publicHost) => PublicHost = NormalizePublicHost(publicHost);
 
     public void SetUserLimits(int maxOnlineUsers, int maxUsers) =>
         (MaxOnlineUsers, MaxUsers) = ValidateLimits(maxOnlineUsers, maxUsers);
@@ -113,6 +130,8 @@ public sealed class CoordinatorInstanceModel
 
     public void SetLinkPreviews(bool isEnabled) => AreLinkPreviewsEnabled = isEnabled;
 
+    public void SetWebClient(bool isEnabled) => IsWebClientEnabled = isEnabled;
+
     public void SetProxy(CoordinatorProxySettings proxy) => Proxy = proxy ?? throw new ArgumentNullException(nameof(proxy));
 
     public void AssignSfuNodes(IEnumerable<int> sfuNodeIds) => SfuNodeIds = sfuNodeIds.Distinct().ToList();
@@ -126,6 +145,9 @@ public sealed class CoordinatorInstanceModel
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         return name;
     }
+
+    private static string? NormalizePublicHost(string? host) =>
+        string.IsNullOrWhiteSpace(host) ? null : host.Trim().ToLowerInvariant();
 
     private static (string, int) ValidateEndpoint(string ip, int port)
     {

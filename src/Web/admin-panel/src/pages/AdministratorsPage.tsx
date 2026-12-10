@@ -10,6 +10,7 @@ import {
 } from '../api/hooks'
 import { PanelIcon } from '../components/PanelIcon'
 import { QueryState } from '../components/QueryState'
+import { SettingLine } from '../components/SettingLine'
 import { formatAgo, formatDateTime } from '../format'
 
 const passwordMinLength = 10
@@ -121,7 +122,7 @@ function SecuritySection() {
   const blocked = !required && !hasCodes
 
   return (
-    <section className="data-section" aria-label="Panel security">
+    <section className="data-section settings-card" aria-label="Panel security">
       <div className="section-heading">
         <div>
           <Group gap="sm">
@@ -131,25 +132,24 @@ function SecuritySection() {
           <Text size="sm" c="dimmed" mt={6}>Settings of the orchestrator for every panel administrator.</Text>
         </div>
       </div>
-      {save.error && <Alert color="red" mb="sm">{save.error.message}</Alert>}
-      <Group justify="space-between" wrap="nowrap" align="flex-start">
-        <div>
-          <Text fw={600} size="sm">Require one-time codes</Text>
-          <Text size="sm" c="dimmed" maw={560}>
+      {save.error && <Alert color="red" className="settings-card-alert">{save.error.message}</Alert>}
+      <div className="settings-rows">
+        <SettingLine label="Require one-time codes"
+          description={<>
             Every administrator logs in with a code from an authenticator app as well as the password. Those without
             codes are signed out now and set them up at their next login.
-          </Text>
-          {blocked && <Text size="xs" c="orange" mt={4}>Turn on one-time codes for your own account first (account menu → Account settings).</Text>}
-        </div>
-        <Switch size="md" checked={required} disabled={security.isPending || blocked || save.isPending}
-          aria-label="Require one-time codes"
-          onChange={event => {
-            const next = event.currentTarget.checked
-            if (next && !window.confirm('Require one-time codes for every administrator? Those without codes are signed out now.'))
-              return
-            save.mutate({ requiresTwoFactor: next })
-          }} />
-      </Group>
+          </>}
+          hint={blocked ? <Text span size="xs" c="orange">Turn on one-time codes for your own account first (account menu → Account settings).</Text> : undefined}>
+          <Switch size="md" checked={required} disabled={security.isPending || blocked || save.isPending}
+            aria-label="Require one-time codes"
+            onChange={event => {
+              const next = event.currentTarget.checked
+              if (next && !window.confirm('Require one-time codes for every administrator? Those without codes are signed out now.'))
+                return
+              save.mutate({ requiresTwoFactor: next })
+            }} />
+        </SettingLine>
+      </div>
     </section>
   )
 }

@@ -5,7 +5,7 @@ let server: SFUServer | undefined;
 
 async function bootstrap() {
     try {
-        const config = loadConfig();
+        const config = await loadConfig();
         server = new SFUServer(config);
 
         console.log('[Mediasoup Node] Starting server...');

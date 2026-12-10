@@ -41,6 +41,26 @@ public class MessageParserTests
         Assert.Equal(ErrorCode.InvalidRequest, rejection?.Code);
     }
 
+    [Fact]
+    public void AKnownType_WithAnUnknownNestedType_IsAnsweredAsUnsupported()
+    {
+        Parse($$$"""{"$type":"LoginRequest","RequestId":"{{{Id}}}","Method":{"$type":"FutureMethod","Token":"t"}}""",
+            out var rejection);
+
+        Assert.Equal(ErrorCode.UnsupportedRequest, rejection?.Code);
+        Assert.Equal(Guid.Parse(Id), rejection?.RequestId);
+        Assert.Contains("FutureMethod", rejection?.Details);
+    }
+
+    [Fact]
+    public void AKnownType_WithAKnownNestedType_ThatDoesNotRead_IsAnsweredAsInvalid()
+    {
+        Parse($$$"""{"$type":"LoginRequest","RequestId":"{{{Id}}}","Method":{"$type":"Device","DeviceId":[1]}}""",
+            out var rejection);
+
+        Assert.Equal(ErrorCode.InvalidRequest, rejection?.Code);
+    }
+
     [Theory]
     [InlineData("""{"$type":"FutureRequest"}""")]
     [InlineData("""{"$type":"FutureRequest","RequestId":"00000000-0000-0000-0000-000000000000"}""")]

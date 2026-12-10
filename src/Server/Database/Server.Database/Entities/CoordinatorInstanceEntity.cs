@@ -11,6 +11,8 @@ namespace Server.Database.Entities
         public bool IsDefault { get; set; }
         public required string Ip { get; set; }
         public int Port { get; set; }
+        /// <summary>The domain or IP users reach the coordinator by; null when not set.</summary>
+        public string? PublicHost { get; set; }
         public DateTimeOffset CreateTime { get; set; }
         public DateTimeOffset FirstLaunchTime { get; set; }
         public DateTimeOffset CurrentLaunchTime { get; set; }
@@ -43,6 +45,9 @@ namespace Server.Database.Entities
         public int MediaTokenLifetimeMinutes { get; set; }
 
         public bool AreLinkPreviewsEnabled { get; set; } = true;
+
+        // The browser client at /app on the port of the coordinator
+        public bool IsWebClientEnabled { get; set; }
 
         // The SOCKS5 proxy of outgoing requests; no host, no proxy
         public string? ProxyHost { get; set; }

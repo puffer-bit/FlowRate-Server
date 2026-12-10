@@ -28,8 +28,9 @@ public interface IHybridSessionPeerManager : IDisposable
     /// </param>
     /// <param name="pastCapacity">The user may join although the session is full.</param>
     /// <param name="mayApprove">The user may let joiners in, so a session asking for approval admits them at once.</param>
+    /// <param name="isBot">The user is a bot, which receives no voices or cameras until it asks.</param>
     Task<(ErrorCode? result, TransportData? transportData)> AddPeerAsync(int userId, string clientEpoch,
-        string? connectionId = null, bool pastCapacity = false, bool mayApprove = false);
+        string? connectionId = null, bool pastCapacity = false, bool mayApprove = false, bool isBot = false);
     Task<ErrorCode?> ConnectPeerAsync(int userId, DTLSParameters dtlsParameters);
     Task<ErrorCode?> ApprovePeerAsync(int initiatorId, int userId);
     Task<ErrorCode?> RejectPeerAsync(int initiatorId, int userId, string? reason = null);
@@ -75,6 +76,11 @@ public interface IHybridSessionPeerManager : IDisposable
     Task<(ErrorCode? result, Inbound? inbound, Inbound? audioInbound)> SetScreenShareWatchAsync(
         int listenerUserId, int userId, bool isWatching);
     Task<ErrorCode?> ResumeInboundsAsync(int listenerUserId, IReadOnlyCollection<string> inboundIds);
+    /// <summary>
+    /// Whether the peer receives the voices and the cameras of the others: the running ones are sent at once, given
+    /// up ones dropped without a notice.
+    /// </summary>
+    Task<ErrorCode?> SetMediaSubscriptionAsync(int userId, bool voices, bool cameras);
 
     bool HasPeer(int userId);
     /// <summary>The user was moved here and the place kept for them is not taken yet.</summary>

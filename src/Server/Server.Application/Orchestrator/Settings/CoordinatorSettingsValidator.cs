@@ -31,6 +31,9 @@ public static class CoordinatorSettingsValidator
         if (!IPAddress.TryParse(change.Ip, out _))
             errors.Add(CoordinatorSettingsFields.Ip, $"'{change.Ip}' is not a valid IP address.");
         ValidatePort(errors, CoordinatorSettingsFields.Port, change.Port);
+        if (!string.IsNullOrWhiteSpace(change.PublicHost) && !IsPublicHost(change.PublicHost.Trim()))
+            errors.Add(CoordinatorSettingsFields.PublicHost,
+                $"'{change.PublicHost.Trim()}' is not an IP address or a domain (no scheme or port).");
 
         if (change.RemovePassword && change.NewPassword != null)
             errors.Add(CoordinatorSettingsFields.NewPassword, "Either set a new password or remove it, not both.");
@@ -184,6 +187,11 @@ public static class CoordinatorSettingsValidator
                 $"The number must be from 1 to {Limits.ConnectionsPerIpMax}.");
     }
 
+    /// <summary>An IP address or a domain name, without a scheme, a port or a path.</summary>
+    public static bool IsPublicHost(string host) =>
+        host.Length <= 253
+        && Uri.CheckHostName(host) is UriHostNameType.Dns or UriHostNameType.IPv4 or UriHostNameType.IPv6;
+
     private static void ValidatePort(Errors errors, string field, int port)
     {
         if (port is < 1 or > ushort.MaxValue)
@@ -223,6 +231,7 @@ public static class CoordinatorSettingsFields
     public const string Name = "Name";
     public const string Ip = "Ip";
     public const string Port = "Port";
+    public const string PublicHost = "PublicHost";
     public const string NewPassword = "NewPassword";
     public const string MaxOnlineUsers = "MaxOnlineUsers";
     public const string MaxUsers = "MaxUsers";

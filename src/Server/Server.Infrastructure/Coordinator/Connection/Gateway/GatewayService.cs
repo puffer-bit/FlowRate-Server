@@ -10,6 +10,7 @@ using Microsoft.Extensions.Logging;
 using Server.Infrastructure.Coordinator.Connection.Gateway.Kestrel;
 using Server.Infrastructure.Coordinator.Media;
 using Server.Infrastructure.Coordinator.Push;
+using Server.Infrastructure.Coordinator.WebClient;
 using Server.Infrastructure.Security;
 using Server.Application.Abstractions.Gateway;
 using Server.Application.Coordinator.Messaging;
@@ -35,20 +36,24 @@ public class GatewayService : IGatewayService
     private readonly ILogger _logger;
     private readonly IMessageParser _parser;
     private readonly JsonSerializerOptions _jsonOptions;
-    private readonly ServerCertificate _certificate;
+    private readonly ITlsCertificateSelector _certificates;
+    private readonly string _coordinatorInstanceId;
     private readonly IMediaHttpEndpoints? _mediaEndpoints;
     private readonly IPushHttpEndpoints? _pushEndpoints;
+    private readonly IWebClientHttpEndpoints? _webClient;
     private readonly RequestRateLimits _rateLimits;
 
     public GatewayService(ILogger logger,
         JsonSerializerOptions jsonOptions,
         IMessageParser parser,
-        ServerCertificate certificate,
+        ITlsCertificateSelector certificates,
         string coordinatorInstanceId, string ip, int port,
         IMediaHttpEndpoints? mediaEndpoints = null,
         RequestRateLimits? rateLimits = null,
-        IPushHttpEndpoints? pushEndpoints = null)
+        IPushHttpEndpoints? pushEndpoints = null,
+        IWebClientHttpEndpoints? webClient = null)
     {
+        _webClient = webClient;
         _rateLimits = rateLimits ?? RequestRateLimits.Default;
         _mediaEndpoints = mediaEndpoints;
         _pushEndpoints = pushEndpoints;
@@ -57,7 +62,8 @@ public class GatewayService : IGatewayService
         _logger = logger;
         _parser = parser;
         _jsonOptions = jsonOptions;
-        _certificate = certificate;
+        _certificates = certificates;
+        _coordinatorInstanceId = coordinatorInstanceId;
     }
 
     // The response headers the browser client reads: tus uploads, ranged downloads, the ban reason
@@ -91,11 +97,10 @@ public class GatewayService : IGatewayService
         builder.WebHost.ConfigureKestrel(kestrel =>
         {
             kestrel.AddServerHeader = false;
-            kestrel.Listen(address, _port, listen => listen.UseHttps(https =>
-            {
-                https.ServerCertificate = _certificate.Certificate;
-                https.SslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13;
-            }));
+            // Asked at every handshake, so a new certificate from the panel or a renewal applies to new connections
+            // without a restart
+            kestrel.Listen(address, _port, listen => listen.UseHttps(_certificates, _coordinatorInstanceId,
+                SslProtocols.Tls12 | SslProtocols.Tls13));
         });
 
         var app = builder.Build();
@@ -118,6 +123,7 @@ public class GatewayService : IGatewayService
         app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.Zero });
         _mediaEndpoints?.Map(app);
         _pushEndpoints?.Map(app);
+        _webClient?.Map(app);
         app.MapFallback(context => HandleConnectionAsync(context, messageRouter, stopping.Token));
 
         try
@@ -142,6 +148,13 @@ public class GatewayService : IGatewayService
     {
         if (!context.WebSockets.IsWebSocketRequest)
         {
+            // The address of the server opened in a browser leads to the browser client, when it serves one
+            if (_webClient is { IsEnabled: true } && HttpMethods.IsGet(context.Request.Method) && context.Request.Path == "/")
+            {
+                context.Response.Redirect(WebClientHttpEndpoints.Path + "/");
+                return;
+            }
+
             context.Response.StatusCode = StatusCodes.Status400BadRequest;
             return;
         }

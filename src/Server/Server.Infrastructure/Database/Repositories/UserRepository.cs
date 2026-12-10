@@ -74,7 +74,7 @@ public class UserRepository : IUserRepository
         return found.Count == 1 ? found[0].ToModel() : null;
     }
 
-    public async Task<IDictionary<int, UserModel>> GetAllAsync(
+    public async Task<IDictionary<int, UserModel>> GetAllAsync(string coordinatorInstanceId,
         CancellationToken cancellationToken = default)
     {
         await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken);
@@ -82,31 +82,34 @@ public class UserRepository : IUserRepository
         var users = await context.UserEntities
             .AsNoTracking()
             .Include(x => x.Roles)
+            .Where(x => x.CoordinatorInstanceId == coordinatorInstanceId)
             .ToListAsync(cancellationToken);
 
         return users.ToDictionary(entity => entity.Id).ToModelDictionary();
     }
 
-    public async Task<IReadOnlySet<string>> GetUsernamesStartingWithAsync(string prefix,
+    public async Task<IReadOnlySet<string>> GetUsernamesStartingWithAsync(string coordinatorInstanceId, string prefix,
         CancellationToken cancellationToken = default)
     {
         await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken);
 
         var usernames = await context.UserEntities
-            .Where(entity => entity.Username.StartsWith(prefix))
+            .Where(entity => entity.CoordinatorInstanceId == coordinatorInstanceId
+                             && entity.Username.StartsWith(prefix))
             .Select(entity => entity.Username)
             .ToListAsync(cancellationToken);
 
         return usernames.ToHashSet();
     }
 
-    public async Task<bool> IsUsernameTakenAsync(string username, int exceptUserId,
+    public async Task<bool> IsUsernameTakenAsync(string coordinatorInstanceId, string username, int exceptUserId,
         CancellationToken cancellationToken = default)
     {
         await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken);
 
         return await context.UserEntities
-            .AnyAsync(entity => entity.Username.ToLower() == username.ToLower() && entity.Id != exceptUserId,
+            .AnyAsync(entity => entity.CoordinatorInstanceId == coordinatorInstanceId
+                                && entity.Username.ToLower() == username.ToLower() && entity.Id != exceptUserId,
                 cancellationToken);
     }
 

@@ -59,7 +59,7 @@ public partial class HybridSessionPeerManager
         await _coordinatorEventBus.PublishAsync(new HybridSessionPeerUnmuteMicrophoneEvent(Model.Id, userId));
 
         await ConsumeAllAsync(_peers.Values
-            .Where(listener => listener.UserId != userId && listener.CanReceiveMedia)
+            .Where(listener => listener.UserId != userId && listener.CanReceiveMedia && listener.ReceivesVoices)
             .Select(listener => (listener.UserId, outbound)));
 
         _logger.LogTrace("Peer with ID {userId} successful started voice.", userId);
@@ -233,7 +233,7 @@ public partial class HybridSessionPeerManager
         peer.SetCameraActive(true);
         await _coordinatorEventBus.PublishAsync(new HybridSessionPeerAnnouncedVideoShareEvent(Model.Id, userId));
         await ConsumeAllAsync(_peers.Values
-            .Where(listener => listener.UserId != userId && listener.CanReceiveMedia)
+            .Where(listener => listener.UserId != userId && listener.CanReceiveMedia && listener.ReceivesCameras)
             .Select(listener => (listener.UserId, outbound)));
         return (null, outbound);
     }, timedOut: (ErrorCode.TimedOut, null));
@@ -637,10 +637,78 @@ public partial class HybridSessionPeerManager
         }
     }
 
+    /// <summary>Sends the listener the running voices and cameras it receives.</summary>
     private Task ConsumeExistingOutboundsAsync(int listenerUserId) =>
-        ConsumeAllAsync(_voiceOutbounds.Values.Concat(_cameraOutbounds.Values)
+        _peers.TryGetValue(listenerUserId, out var listener)
+            ? ConsumeExistingOutboundsAsync(listenerUserId, listener.ReceivesVoices, listener.ReceivesCameras)
+            : Task.CompletedTask;
+
+    private Task ConsumeExistingOutboundsAsync(int listenerUserId, bool voices, bool cameras) =>
+        ConsumeAllAsync((voices ? _voiceOutbounds.Values : Enumerable.Empty<Outbound>())
+            .Concat(cameras ? _cameraOutbounds.Values : Enumerable.Empty<Outbound>())
             .Where(outbound => outbound.UserId != listenerUserId)
             .Select(outbound => (listenerUserId, outbound)));
+
+    public Task<ErrorCode?> SetMediaSubscriptionAsync(int userId, bool voices, bool cameras) =>
+        LockedAsync<ErrorCode?>(async () =>
+    {
+        if (!EnsureReady("change media subscription", userId))
+            return ErrorCode.SFUUnavailable;
+        if (!_peers.TryGetValue(userId, out var peer))
+            return ErrorCode.PeerNotFound;
+        if (!peer.IsAdmitted)
+            return ErrorCode.NotAdmitted;
+
+        var addVoices = voices && !peer.ReceivesVoices;
+        var addCameras = cameras && !peer.ReceivesCameras;
+        var dropVoices = !voices && peer.ReceivesVoices;
+        var dropCameras = !cameras && peer.ReceivesCameras;
+        peer.SetMediaSubscription(voices, cameras);
+
+        if (dropVoices || dropCameras)
+        {
+            var dropped = _inbounds
+                .Where(pair => pair.Key.ListenerUserId == userId
+                               && (dropVoices && pair.Value.SourceType == MediaSourceType.Microphone
+                                   || dropCameras && pair.Value.SourceType == MediaSourceType.Camera))
+                .ToList();
+            foreach (var (key, inbound) in dropped)
+            {
+                _inbounds.Remove(key);
+                _readyInbounds.Remove(inbound.Id);
+            }
+
+            await Task.WhenAll(dropped.Select(pair => ReleaseSfuResourceAsync(userId, pair.Value.Id,
+                () => Gateway.RemoveInbound(Model.Id, userId, pair.Value.Id))));
+        }
+
+        // Not connected yet: the transport connection sends what it asked for
+        if ((addVoices || addCameras) && peer.CanReceiveMedia)
+            await ConsumeExistingOutboundsAsync(userId, addVoices, addCameras);
+
+        _logger.LogTrace("Peer with ID {userId} receives voices: {voices}, cameras: {cameras}.", userId, voices, cameras);
+        return null;
+    }, timedOut: ErrorCode.TimedOut);
+
+    /// <summary>
+    /// Whether the SFU sends the listener media of the session: an inbound of a voice or a camera (paused only while
+    /// the client gets ready), or of a screen share or its sound it watches (one paused after watching is not).
+    /// </summary>
+    private bool IsListening(int listenerUserId) =>
+        _inbounds.Any(pair => pair.Key.ListenerUserId == listenerUserId
+                              && (pair.Value.SourceType is MediaSourceType.Microphone or MediaSourceType.Camera
+                                  || _screenWatchers.Contains(pair.Key)));
+
+    /// <summary>Tells the session whose listening changed; run at the end of every locked change.</summary>
+    private async Task RefreshListeningAsync()
+    {
+        foreach (var peer in _peers.Values)
+        {
+            if (peer.SetListening(peer.State != HybridSessionPeerState.Closed && IsListening(peer.UserId)))
+                await _coordinatorEventBus.PublishAsync(
+                    new HybridSessionPeerListeningChangedEvent(Model.Id, peer.UserId, peer.IsListening));
+        }
+    }
 
     /// <summary>
     /// Creates the inbounds on the SFU in parallel, then records them one by one:
