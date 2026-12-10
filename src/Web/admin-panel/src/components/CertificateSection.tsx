@@ -1,9 +1,10 @@
-import { Alert, Badge, Button, Code, FileInput, Group, SegmentedControl, Stack, Text, TextInput, Title } from '@mantine/core'
+import { Alert, Badge, Button, Code, FileInput, Group, SegmentedControl, Text, TextInput, Title } from '@mantine/core'
 import { useEffect, useState } from 'react'
 import { panelCertificateOwner, type CertificateSource, type CertificateState } from '../api/client'
 import { useCertificate, useChooseCertificate, useIssueCertificate, useUploadCertificate } from '../api/hooks'
 import { formatDateTime } from '../format'
 import { PanelIcon } from './PanelIcon'
+import { SettingLine } from './SettingLine'
 import { QueryState } from './QueryState'
 
 const sources: { value: CertificateSource, label: string }[] = [
@@ -24,7 +25,7 @@ export function CertificateSection({ owner }: { owner: string }) {
   const isPanel = owner === panelCertificateOwner
 
   return (
-    <section className="data-section" aria-label="Certificate">
+    <section className="data-section settings-card" aria-label="Certificate">
       <div className="section-heading">
         <div>
           <Group gap="sm">
@@ -93,69 +94,94 @@ function CertificateEditor({ state, isPanel }: { state: CertificateState, isPane
     })
   }
 
+  const revert = () => {
+    setSource(state.source)
+    setDomain(state.domain ?? '')
+    setCertificatePath(state.certificatePath ?? '')
+    setKeyPath(state.keyPath ?? '')
+  }
+  const acmeReady = state.source === 'Acme' && source === 'Acme' && !changed
+
   return (
-    <Stack gap="md">
-      {error && <Alert color="red">{error.message}</Alert>}
-      <PresentedCertificate state={state} />
+    <>
+      {error && <Alert color="red" className="settings-card-alert">{error.message}</Alert>}
+      <div className="settings-card-body">
+        <PresentedCertificate state={state} />
+      </div>
+      <div className="settings-rows">
+        {isPanel
+          ? (
+            <SettingLine label="Domain of the panel" changed={domainChanged}
+              description="The address the panel is opened by; Let's Encrypt issues for it and the certificate is checked against it.">
+              <TextInput placeholder="panel.example.com" value={domain} aria-label="Domain of the panel"
+                onChange={event => setDomain(event.currentTarget.value)} />
+            </SettingLine>
+          )
+          : (
+            <SettingLine label="Domain"
+              description="The public address in the General section above; Let's Encrypt issues for it.">
+              {state.domain ? <Code>{state.domain}</Code> : <Text size="sm" c="dimmed">not set</Text>}
+            </SettingLine>
+          )}
 
-      {isPanel && (
-        <TextInput label="Domain of the panel" placeholder="panel.example.com" maw={420} value={domain}
-          onChange={event => setDomain(event.currentTarget.value)}
-          description="The address the panel is opened by; Let's Encrypt issues for it and the certificate is checked against it." />
-      )}
-      {!isPanel && (
-        <Text size="sm" c="dimmed">
-          Domain: {state.domain ? <Code>{state.domain}</Code> : 'not set'} — the public address in the General
-          section above; Let's Encrypt issues for it.
-        </Text>
-      )}
+        <SettingLine label="Source" stacked changed={source !== state.source} description={describeSource(source, isPanel)}>
+          <SegmentedControl data={sources} value={source} disabled={busy} fullWidth
+            onChange={value => setSource(value as CertificateSource)} />
+        </SettingLine>
 
-      <div>
-        <Text fw={600} size="sm" mb={6}>Source</Text>
-        <SegmentedControl data={sources} value={source} disabled={busy}
-          onChange={value => setSource(value as CertificateSource)} />
-        <Text size="xs" c="dimmed" mt={6}>{describeSource(source, isPanel)}</Text>
+        {source === 'Files' && (
+          <SettingLine label="Files on the server" stacked changed={pathsChanged}
+            description="Paths the server process can read.">
+            <div className="certificate-inputs">
+              <TextInput label="Certificate (PEM, with the chain)" placeholder="/etc/letsencrypt/live/example.com/fullchain.pem"
+                value={certificatePath} onChange={event => setCertificatePath(event.currentTarget.value)} />
+              <TextInput label="Private key (PEM)" placeholder="/etc/letsencrypt/live/example.com/privkey.pem"
+                value={keyPath} onChange={event => setKeyPath(event.currentTarget.value)} />
+            </div>
+          </SettingLine>
+        )}
+
+        {source === 'Uploaded' && (
+          <SettingLine label="Upload files" stacked
+            description={changed
+              ? 'Apply to switch to the files uploaded before, or upload new ones after applying.'
+              : 'A certificate with its chain and the private key, both PEM.'}>
+            {!changed && (
+              <div className="certificate-inputs">
+                <FileInput label="Certificate (PEM, with the chain)" placeholder="fullchain.pem" clearable
+                  accept=".pem,.crt,.cer" value={certificateFile} onChange={setCertificateFile} />
+                <FileInput label="Private key (PEM)" placeholder="privkey.pem" clearable
+                  accept=".pem,.key" value={keyFile} onChange={setKeyFile} />
+              </div>
+            )}
+          </SettingLine>
+        )}
+
+        {acmeReady && <AcmeStatus state={state} issuing={issue.isPending} />}
       </div>
 
-      {source === 'Files' && (
-        <Group align="flex-end" wrap="wrap">
-          <TextInput label="Certificate (PEM, with the chain)" placeholder="/etc/letsencrypt/live/example.com/fullchain.pem"
-            w={420} value={certificatePath} onChange={event => setCertificatePath(event.currentTarget.value)} />
-          <TextInput label="Private key (PEM)" placeholder="/etc/letsencrypt/live/example.com/privkey.pem"
-            w={420} value={keyPath} onChange={event => setKeyPath(event.currentTarget.value)} />
-        </Group>
-      )}
-
       {changed && (
-        <Group>
+        <div className="settings-card-actions">
           <Button onClick={save} loading={choose.isPending} disabled={busy && !choose.isPending}>Apply</Button>
-          <Button variant="default" disabled={busy} onClick={() => {
-            setSource(state.source)
-            setDomain(state.domain ?? '')
-            setCertificatePath(state.certificatePath ?? '')
-            setKeyPath(state.keyPath ?? '')
-          }}>Cancel</Button>
-        </Group>
+          <Button variant="default" disabled={busy} onClick={revert}>Cancel</Button>
+        </div>
       )}
-
-      {source === 'Uploaded' && !changed && (
-        <Group align="flex-end" wrap="wrap">
-          <FileInput label="Certificate (PEM, with the chain)" placeholder="fullchain.pem" w={260} clearable
-            accept=".pem,.crt,.cer" value={certificateFile} onChange={setCertificateFile} />
-          <FileInput label="Private key (PEM)" placeholder="privkey.pem" w={260} clearable
-            accept=".pem,.key" value={keyFile} onChange={setKeyFile} />
+      {!changed && source === 'Uploaded' && (
+        <div className="settings-card-actions">
           <Button onClick={send} loading={upload.isPending} disabled={!certificateFile || !keyFile || (busy && !upload.isPending)}>
             Upload
           </Button>
-        </Group>
+        </div>
       )}
-      {source === 'Uploaded' && changed && (
-        <Text size="xs" c="dimmed">Apply to switch to the files uploaded before, or upload new ones after applying.</Text>
+      {acmeReady && (
+        <div className="settings-card-actions">
+          <Button onClick={() => { choose.reset(); upload.reset(); issue.mutate() }}
+            loading={issue.isPending || state.acme.isIssuing} disabled={busy && !issue.isPending}>
+            {state.isFallback ? 'Issue certificate' : 'Renew now'}
+          </Button>
+        </div>
       )}
-
-      {state.source === 'Acme' && source === 'Acme' && !changed && <AcmeStatus state={state} busy={busy}
-        issuing={issue.isPending} onIssue={() => { choose.reset(); upload.reset(); issue.mutate() }} />}
-    </Stack>
+    </>
   )
 }
 
@@ -194,25 +220,18 @@ function PresentedCertificate({ state }: { state: CertificateState }) {
   )
 }
 
-function AcmeStatus({ state, busy, issuing, onIssue }: {
-  state: CertificateState, busy: boolean, issuing: boolean, onIssue: () => void
-}) {
+function AcmeStatus({ state, issuing }: { state: CertificateState, issuing: boolean }) {
   const acme = state.acme
   return (
-    <Stack gap={6}>
-      <Group gap="sm">
-        <Button onClick={onIssue} loading={issuing || acme.isIssuing} disabled={busy && !issuing}>
-          {state.isFallback ? 'Issue certificate' : 'Renew now'}
-        </Button>
-        {acme.renewsAt && <Text size="sm" c="dimmed">Renews by itself on {formatDateTime(acme.renewsAt)}.</Text>}
-      </Group>
-      {issuing && <Text size="xs" c="dimmed">Let's Encrypt checks the domain; this takes up to a minute or two.</Text>}
+    <SettingLine label="Let's Encrypt" stacked
+      description={acme.renewsAt ? `Renews by itself on ${formatDateTime(acme.renewsAt)}.` : 'Not issued yet.'}>
+      {(issuing || acme.isIssuing) && <Text size="xs" c="dimmed">Let's Encrypt checks the domain; this takes up to a minute or two.</Text>}
       {acme.lastAttemptAt && (
         <Text size="xs" c={acme.lastError ? 'red' : 'dimmed'}>
           Last attempt {formatDateTime(acme.lastAttemptAt)}{acme.lastError ? `: ${acme.lastError}` : ', issued.'}
         </Text>
       )}
-    </Stack>
+    </SettingLine>
   )
 }
 
