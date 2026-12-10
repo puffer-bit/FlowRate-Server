@@ -79,7 +79,7 @@ public class UserManagerTests
     public async Task ChangeUsername_NameStoredInDatabase_IsRejected()
     {
         Attach(1, "alice");
-        _users.Setup(r => r.IsUsernameTakenAsync("bob", 1, It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        _users.Setup(r => r.IsUsernameTakenAsync(CoordinatorId, "bob", 1, It.IsAny<CancellationToken>())).ReturnsAsync(true);
 
         var result = await _manager.ChangeUsername(1, "bob");
 
@@ -418,13 +418,56 @@ public class UserManagerTests
         var stored = Stored(1, "alice", CoordinatorId);
         var alice = Attach(1, "alice");
         var bob = Stored(2, "bob", CoordinatorId);
-        _users.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+        _users.Setup(r => r.GetAllAsync(CoordinatorId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Dictionary<int, UserModel> { [1] = stored, [2] = bob });
 
         var users = await _manager.GetAllUsersAsync();
 
         Assert.Same(alice, users[1]);
         Assert.Same(bob, users[2]);
+    }
+
+    [Fact]
+    public async Task GetAllUsersAsync_AsksOnlyForTheUsersOfTheCoordinator()
+    {
+        _users.Setup(r => r.GetAllAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<int, UserModel>());
+
+        await _manager.GetAllUsersAsync();
+
+        _users.Verify(r => r.GetAllAsync(CoordinatorId, It.IsAny<CancellationToken>()), Times.Once);
+        _users.Verify(r => r.GetAllAsync(It.Is<string>(id => id != CoordinatorId), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task GetUserAsync_StoredUserOfTheCoordinator_IsFound()
+    {
+        var alice = Stored(1, "alice", CoordinatorId);
+
+        Assert.Same(alice, await _manager.GetUserAsync(1));
+    }
+
+    [Fact]
+    public async Task GetUserAsync_UserOfOtherCoordinator_IsNull()
+    {
+        Stored(1, "alice", "other");
+
+        Assert.Null(await _manager.GetUserAsync(1));
+    }
+
+    [Fact]
+    public async Task ChangeUsername_NameTakenOnlyOnOtherCoordinator_Renames()
+    {
+        var alice = Attach(1, "alice");
+        _users.Setup(r => r.IsUsernameTakenAsync("other", "bob", It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+
+        var result = await _manager.ChangeUsername(1, "bob");
+
+        Assert.Null(result);
+        Assert.Equal("bob", alice.Username);
+        _users.Verify(r => r.IsUsernameTakenAsync(CoordinatorId, "bob", 1, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     private UserModel Stored(int id, string username, string coordinatorId)

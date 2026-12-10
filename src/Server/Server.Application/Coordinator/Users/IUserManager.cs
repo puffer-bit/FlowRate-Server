@@ -80,6 +80,7 @@ public interface IUserManager
     /// <returns>True when the user was detached.</returns>
     bool DetachConnection(IClientConnection connection, string reason);
     bool TryGetConnectedUser(int userId, out UserModel? user);
+    /// <summary>The user of the coordinator; null for a user of another coordinator.</summary>
     Task<UserModel?> GetUserAsync(int userId);
     IReadOnlyDictionary<int, UserModel> GetAllConnectedUsers();
     /// <summary>All the users of the coordinator; the connected ones as they are attached.</summary>

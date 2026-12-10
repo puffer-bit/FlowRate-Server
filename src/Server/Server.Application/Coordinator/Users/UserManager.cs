@@ -178,7 +178,7 @@ public class UserManager : IUserManager
             var takenByConnected = _context.AttachedUsers.Values
                 .Any(other => other.Id != userId
                               && string.Equals(other.Username, newUsername, StringComparison.OrdinalIgnoreCase));
-            if (takenByConnected || await _userRepository.IsUsernameTakenAsync(newUsername, userId))
+            if (takenByConnected || await _userRepository.IsUsernameTakenAsync(_coordinatorInstanceId, newUsername, userId))
                 return ErrorCode.NameTaken;
 
             user.Rename(newUsername);
@@ -321,7 +321,7 @@ public class UserManager : IUserManager
             {
                 var takenByConnected = _context.AttachedUsers.Values
                     .Any(other => string.Equals(other.Username, username, StringComparison.OrdinalIgnoreCase));
-                if (takenByConnected || await _userRepository.IsUsernameTakenAsync(username, 0))
+                if (takenByConnected || await _userRepository.IsUsernameTakenAsync(_coordinatorInstanceId, username, 0))
                     return (ErrorCode.NameTaken, null);
 
                 var bot = UserModel.CreateBot(_coordinatorInstanceId, username, ownerUserId, isDebug,
@@ -483,10 +483,15 @@ public class UserManager : IUserManager
         return false;
     }
 
-    public Task<UserModel?> GetUserAsync(int userId) =>
-        _context.AttachedUsers.TryGetValue(userId, out var user)
-            ? Task.FromResult<UserModel?>(user)
-            : _userRepository.GetByIdAsync(userId);
+    public async Task<UserModel?> GetUserAsync(int userId)
+    {
+        if (_context.AttachedUsers.TryGetValue(userId, out var attached))
+            return attached;
+
+        // A user of another coordinator is unknown here
+        var user = await _userRepository.GetByIdAsync(userId);
+        return user?.CoordinatorInstanceId == _coordinatorInstanceId ? user : null;
+    }
     
     public IReadOnlyDictionary<int, UserModel> GetAllConnectedUsers()
     {
@@ -495,7 +500,7 @@ public class UserManager : IUserManager
     
     public async Task<IReadOnlyDictionary<int, UserModel>> GetAllUsersAsync()
     {
-        var users = await _userRepository.GetAllAsync();
+        var users = await _userRepository.GetAllAsync(_coordinatorInstanceId);
 
         // The saved copy of a connected user is not connected, and may be older
         foreach (var (id, attached) in _context.AttachedUsers)
@@ -536,7 +541,7 @@ public class UserManager : IUserManager
                 return null;
             }
 
-            var takenNames = (await _userRepository.GetUsernamesStartingWithAsync(namePattern))
+            var takenNames = (await _userRepository.GetUsernamesStartingWithAsync(_coordinatorInstanceId, namePattern))
                 .Concat(GetAllConnectedUsers().Values.Select(user => user.Username))
                 .ToHashSet();
 
