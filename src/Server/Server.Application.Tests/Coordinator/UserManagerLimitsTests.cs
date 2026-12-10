@@ -27,7 +27,7 @@ public class UserManagerLimitsTests
     {
         _users.Setup(r => r.AddAsync(It.IsAny<UserModel>(), It.IsAny<UserRecoveryKeys>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => _nextId++);
-        _users.Setup(r => r.GetUsernamesStartingWithAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+        _users.Setup(r => r.GetUsernamesStartingWithAsync(CoordinatorId, It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new HashSet<string>());
         _users.Setup(r => r.CountAsync(CoordinatorId, It.IsAny<CancellationToken>())).ReturnsAsync(5);
 

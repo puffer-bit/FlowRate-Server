@@ -137,7 +137,7 @@ public sealed class UserSessionRepositoryTests : IDisposable
         await users.UpdateAsync(user);
 
         Assert.Equal(userId, (await users.GetByRecoveryKeyHashAsync(Coordinator, hash))?.Id);
-        Assert.True(await users.IsUsernameTakenAsync("alice2", 0));
+        Assert.True(await users.IsUsernameTakenAsync(Coordinator, "alice2", 0));
     }
 
     [Fact]
