@@ -48,6 +48,16 @@ public class ChatSessionManager : IChatSessionManager
 
     private const int ChangesResetThreshold = 500;
 
+    private IUserManager? _users;
+
+    public void WatchUsers(IUserManager users) => _users = users;
+
+    // A direct chat stays with a deleted member, and nobody is left to read what is sent to it
+    private async Task<bool> IsPeerDeletedAsync(ChatSessionModel chat, int senderUserId) =>
+        chat.Kind == ChatKind.Direct && _users != null
+        && chat.MemberIds.FirstOrDefault(id => id != senderUserId) is var peer
+        && await _users.GetUserAsync(peer) == null;
+
     public ChatSessionManager(
         ILogger logger,
         ICoordinatorEventBus coordinatorEventBus,
@@ -385,6 +395,8 @@ public class ChatSessionManager : IChatSessionManager
 
             if (!chat.CanPost)
                 return (ErrorCode.ChatReadOnly, null);
+            if (await IsPeerDeletedAsync(chat, senderUserId))
+                return (ErrorCode.UserNotFound, null);
 
             var command = ChatCommandRequest.Parse(message.TextContent?.Text);
             if (command is { IsValid: false }) return (ErrorCode.InvalidValue, null);

@@ -122,6 +122,7 @@ public partial class CoordinatorInstanceFactory(IServiceProvider provider) : ICo
         panelEvents.Watch(userManager);
         panelEvents.Watch(roleService);
         pushNotifier.Watch(userManager, chatSessionManager, roles);
+        chatSessionManager.WatchUsers(userManager);
         visibility.Watch(roles, sessionManager, userManager);
         hybridSessionManager.WatchPermissions(roles, visibility);
         chatCalls.Attach(hybridSessionManager);

@@ -16,6 +16,9 @@ namespace Server.Application.Coordinator.Sessions.Chat;
 
 public interface IChatSessionManager
 {
+    /// <summary>The users of the coordinator: a direct chat whose other member was deleted takes no messages.</summary>
+    void WatchUsers(IUserManager users);
+
     Task LoadAsync();
     Task<ErrorCode?> ChangeSettingsAsync(int sessionId, string name, string? description, int userId);
     Task<ErrorCode?> SetPinnedAsync(int sessionId, int messageId, bool pinned, int userId);

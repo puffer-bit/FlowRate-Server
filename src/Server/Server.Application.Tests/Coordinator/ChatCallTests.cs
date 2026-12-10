@@ -16,6 +16,7 @@ using Server.Core.Models.HybridSession;
 using Server.Core.Models.TextChat;
 using Server.Core.Models.User;
 using Shared.Enums;
+using Shared.Enums.User;
 using Shared.Models;
 using Shared.Models.DataTransferObjects;
 using Shared.Models.DataTransferObjects.ChatSession.Messages;
@@ -28,6 +29,7 @@ public sealed class ChatCallTests : IDisposable
 {
     private readonly Mock<IChatSessionManager> _chats = new();
     private readonly Mock<IUserManager> _users = new();
+    private readonly HashSet<int> _deleted = [];
     private readonly Mock<IVideoSessionFactory> _factory = new();
     private readonly Mock<IHybridSession> _session = new();
     private readonly Mock<IHybridSessionPeerManager> _peers = new();
@@ -60,6 +62,9 @@ public sealed class ChatCallTests : IDisposable
             .ReturnsAsync((ErrorCode?)null);
         UserModel? online = null;
         _users.Setup(u => u.TryGetConnectedUser(It.IsAny<int>(), out online)).Returns(true);
+        _users.Setup(u => u.GetUserAsync(It.IsAny<int>())).ReturnsAsync((int id) => _deleted.Contains(id) ? null
+            : new UserModel(id, "c", $"user{id}", UserState.Normal, UserStatus.Online, DateTimeOffset.UtcNow,
+                DateTimeOffset.UtcNow));
         _session.Setup(s => s.PeerManager).Returns(_peers.Object);
         _peers.Setup(p => p.GetAllPeerSnapshots()).Returns(new Dictionary<int, PeerSnapshot>());
         _factory.Setup(f => f.CreateHybridSession(It.IsAny<HybridSessionModel>(), It.IsAny<ICoordinatorEventBus>(),
@@ -347,6 +352,22 @@ public sealed class ChatCallTests : IDisposable
         await Act(id, ChatCallAction.Start);
         await Act(id, ChatCallAction.Join, 2, "callee");
         Assert.Equal(ErrorCode.InsufficientPermissions, await _manager.KickFromCallAsync(7, 1, "caller", 2, null));
+    }
+
+    [Fact]
+    public async Task DirectCall_WithADeletedMember_IsRefused()
+    {
+        _deleted.Add(2);
+        Assert.Equal(ErrorCode.UserNotFound, (await Act(Guid.NewGuid(), ChatCallAction.Start)).Error);
+    }
+
+    [Fact]
+    public async Task GroupCall_DoesNotRingDeletedMembers()
+    {
+        _deleted.Add(3);
+        var call = (await Act(Guid.NewGuid(), ChatCallAction.Start, chat: 8)).Call!;
+        Assert.Equal(ChatCallParticipantState.Ringing, StateOf(call, 2));
+        Assert.Null(StateOf(call, 3));
     }
 
     [Fact]

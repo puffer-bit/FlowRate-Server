@@ -93,6 +93,14 @@ public partial class HybridSessionManager
             if (!_callConnections!.UserConnections.TryGetValue(request.SenderId, out var devices)
                 || !devices.Contains(connectionId)) return (ErrorCode.NotConnected, null);
 
+            // Deleted members stay in the chat, but nobody is there to ring
+            var present = new HashSet<int>();
+            foreach (var id in chat.MemberIds)
+                if (await _callUsers.GetUserAsync(id) != null) present.Add(id);
+            if (chat.Kind == ChatKind.Direct && present.Count < 2
+                && request.Action is ChatCallAction.Start or ChatCallAction.Join or ChatCallAction.Ring)
+                return (ErrorCode.UserNotFound, null);
+
             if (!_calls.TryGetValue(request.CallId, out var call))
             {
                 if (request.Action != ChatCallAction.Start) return (ErrorCode.CallNotFound, null);
@@ -102,7 +110,7 @@ public partial class HybridSessionManager
                     var joinError = await JoinAsync(running, request.SenderId, connectionId);
                     return joinError != null ? (joinError, null) : (null, CallDto(running, connectionId));
                 }
-                var (startError, started) = await StartAsync(chat, request.CallId, request.SenderId, connectionId);
+                var (startError, started) = await StartAsync(chat, present, request.CallId, request.SenderId, connectionId);
                 if (startError != null) return (startError, null);
                 call = started!;
             }
@@ -117,7 +125,7 @@ public partial class HybridSessionManager
                     ChatCallAction.Leave => call.Selected(request.SenderId, connectionId)
                         ? await LeaveAsync(call, request.SenderId)
                         : ErrorCode.NotMember,
-                    ChatCallAction.Ring => Ring(call, chat, request.SenderId, connectionId, request.TargetUserId),
+                    ChatCallAction.Ring => Ring(call, present, request.SenderId, connectionId, request.TargetUserId),
                     _ => ErrorCode.InvalidValue
                 };
                 if (error != null) return (error, null);
@@ -130,7 +138,7 @@ public partial class HybridSessionManager
         finally { _callsLock.Release(); }
     }
 
-    private async Task<(ErrorCode? Error, Call? Call)> StartAsync(ChatSessionModel chat, Guid callId, int caller,
+    private async Task<(ErrorCode? Error, Call? Call)> StartAsync(ChatSessionModel chat, IReadOnlySet<int> present, Guid callId, int caller,
         string connectionId)
     {
         var call = new Call(callId, chat.Id, caller, _time.GetUtcNow());
@@ -163,7 +171,7 @@ public partial class HybridSessionManager
         call.Devices[caller] = connectionId;
         call.Participants[caller] = new Participant(caller) { State = ChatCallParticipantState.Joined };
         _calls.TryAdd(call.Id, call);
-        var rung = chat.MemberIds.Where(id => id != caller).Select(id => StartRing(call, id)).ToList();
+        var rung = present.Where(id => id != caller).Select(id => StartRing(call, id)).ToList();
         PublishCall(call, rung);
         return (null, call);
     }
@@ -208,13 +216,13 @@ public partial class HybridSessionManager
         return null;
     }
 
-    private ErrorCode? Ring(Call call, ChatSessionModel chat, int userId, string connectionId, int? targetId)
+    private ErrorCode? Ring(Call call, IReadOnlySet<int> present, int userId, string connectionId, int? targetId)
     {
         if (!call.Selected(userId, connectionId)) return ErrorCode.NotMember;
-        if (targetId is { } target && (!chat.MemberIds.Contains(target) || call.IsJoined(target)))
+        if (targetId is { } target && (!present.Contains(target) || call.IsJoined(target)))
             return ErrorCode.InvalidValue;
         var targets = targetId is { } single ? [single]
-            : chat.MemberIds.Where(id => !call.IsJoined(id)).ToList();
+            : present.Where(id => !call.IsJoined(id)).ToList();
         PublishCall(call, targets.Select(id => StartRing(call, id)).ToList());
         return null;
     }
