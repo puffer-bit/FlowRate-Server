@@ -49,7 +49,8 @@ public record HybridSessionPeerStartedVideoShareEvent(int SessionId, int UserId,
     Inbound Inbound, string? ListenerConnectionId = null) : HybridSessionUpdatedEvent(SessionId);
 
 /// <summary>The camera of a peer is on: told to everyone who sees the session, before the tracks go to its peers.</summary>
-public record HybridSessionPeerAnnouncedVideoShareEvent(int SessionId, int UserId) : HybridSessionUpdatedEvent(SessionId);
+public record HybridSessionPeerAnnouncedVideoShareEvent(int SessionId, int UserId,
+    H264Profile Profile = H264Profile.ConstrainedBaseline) : HybridSessionUpdatedEvent(SessionId);
 
 public record HybridSessionPeerStoppedVideoShareEvent(int SessionId, int UserId, int? InitiatorUserId = null)
     : HybridSessionUpdatedEvent(SessionId);
@@ -62,7 +63,8 @@ public record HybridSessionPeerStoppedVoiceShareEvent(int SessionId, int UserId,
     : HybridSessionUpdatedEvent(SessionId);
 
 public record HybridSessionPeerStartedScreenShareEvent(int SessionId, int UserId, int? ListenerUserId = null,
-    Inbound? Inbound = null, bool HasAudio = false) : HybridSessionUpdatedEvent(SessionId);
+    Inbound? Inbound = null, bool HasAudio = false, H264Profile Profile = H264Profile.ConstrainedBaseline)
+    : HybridSessionUpdatedEvent(SessionId);
 
 public record HybridSessionPeerStoppedScreenShareEvent(int SessionId, int UserId, int? InitiatorUserId = null)
     : HybridSessionUpdatedEvent(SessionId);

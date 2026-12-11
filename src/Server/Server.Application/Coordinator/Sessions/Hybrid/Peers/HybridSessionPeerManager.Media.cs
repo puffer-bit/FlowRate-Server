@@ -230,8 +230,8 @@ public partial class HybridSessionPeerManager
             return (OutboundError(result), null);
 
         _cameraOutbounds[userId] = outbound;
-        peer.SetCameraActive(true);
-        await _coordinatorEventBus.PublishAsync(new HybridSessionPeerAnnouncedVideoShareEvent(Model.Id, userId));
+        peer.SetCameraActive(true, outbound.Profile);
+        await _coordinatorEventBus.PublishAsync(new HybridSessionPeerAnnouncedVideoShareEvent(Model.Id, userId, outbound.Profile));
         await ConsumeAllAsync(_peers.Values
             .Where(listener => listener.UserId != userId && listener.CanReceiveMedia && listener.ReceivesCameras)
             .Select(listener => (listener.UserId, outbound)));
@@ -300,9 +300,9 @@ public partial class HybridSessionPeerManager
             }
         }
 
-        sharer.SetScreenShareActive(true, withAudio);
+        sharer.SetScreenShareActive(true, withAudio, outbound.Profile);
         await _coordinatorEventBus.PublishAsync(new HybridSessionPeerStartedScreenShareEvent(Model.Id, userId,
-            HasAudio: withAudio));
+            HasAudio: withAudio, Profile: outbound.Profile));
 
         _logger.LogTrace("Peer with ID {userId} successful started screen share, with audio: {withAudio}.", userId, withAudio);
         return (null, outbound, audioOutbound);
