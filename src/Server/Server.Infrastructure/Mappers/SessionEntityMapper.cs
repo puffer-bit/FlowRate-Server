@@ -17,38 +17,7 @@ public static class SessionEntityMapper
         ArgumentNullException.ThrowIfNull(entity);
 
         return new HybridSessionModel(entity.Id, entity.CoordinatorInstanceId, entity.Name, ToCapacity(entity.Capacity),
-            entity.EngineType, entity.IsHostMustApprove, entity.ToMedia());
-    }
-
-    private static HybridMediaSettings ToMedia(this HybridSessionEntity entity) => new(
-        entity.CameraCodec,
-        entity.ScreenCodec,
-        entity.AudioCodec,
-        entity.IsVideoNackEnabled,
-        entity.IsVideoRtxEnabled,
-        entity.KeyFrameRequestDelayMs,
-        entity.IsAudioNackEnabled,
-        entity.IsOpusFecEnabled,
-        entity.OpusPacketLossPercent,
-        entity.IsVoiceDtxEnabled,
-        entity.VoiceJitterBufferMs,
-        entity.VideoJitterBufferMs);
-
-    /// <summary>Copies the media settings of the model onto a new or a stored entity.</summary>
-    public static void SetMedia(this HybridSessionEntity entity, HybridMediaSettings media)
-    {
-        entity.CameraCodec = media.CameraCodec;
-        entity.ScreenCodec = media.ScreenCodec;
-        entity.AudioCodec = media.AudioCodec;
-        entity.IsVideoNackEnabled = media.IsVideoNackEnabled;
-        entity.IsVideoRtxEnabled = media.IsVideoRtxEnabled;
-        entity.KeyFrameRequestDelayMs = media.KeyFrameRequestDelayMs;
-        entity.IsAudioNackEnabled = media.IsAudioNackEnabled;
-        entity.IsOpusFecEnabled = media.IsOpusFecEnabled;
-        entity.OpusPacketLossPercent = media.OpusPacketLossPercent;
-        entity.IsVoiceDtxEnabled = media.IsVoiceDtxEnabled;
-        entity.VoiceJitterBufferMs = media.VoiceJitterBufferMs;
-        entity.VideoJitterBufferMs = media.VideoJitterBufferMs;
+            entity.EngineType, entity.IsHostMustApprove);
     }
 
     public static List<HybridSessionModel> ToModelList(this IEnumerable<HybridSessionEntity>? entities)
@@ -65,7 +34,7 @@ public static class SessionEntityMapper
     {
         ArgumentNullException.ThrowIfNull(model);
 
-        var entity = new HybridSessionEntity
+        return new HybridSessionEntity
         {
             Id = model.Id,
             CoordinatorInstanceId = model.CoordinatorInstanceId,
@@ -75,8 +44,6 @@ public static class SessionEntityMapper
             IsHostMustApprove = model.IsApprovalRequired,
             CreatedAt = DateTimeOffset.UtcNow
         };
-        entity.SetMedia(model.Media);
-        return entity;
     }
 
     // -----------------------------------------------------------------

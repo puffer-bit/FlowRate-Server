@@ -167,7 +167,6 @@ public partial class MediasoupGateway : ISFUGateway
             RtxSSRC = response.RtxSsrc,
             TransportCcExtensionId = (int)response.TransportCcExtensionId,
             IsFecEnabled = settings.IsFecEnabled,
-            FecLossPercent = settings.FecLossPercent,
             IsDtxEnabled = settings.IsDtxEnabled
         });
     }
@@ -307,8 +306,7 @@ public partial class MediasoupGateway : ISFUGateway
             ClockRate = (int)(response.Codec?.ClockRate ?? 0),
             Channels = (int)(response.Codec?.Channels ?? 1),
             Profile = ToH264Profile(response.Codec?.ProfileLevelId),
-            IsNackEnabled = settings.IsNackEnabled,
-            JitterBufferMs = settings.JitterBufferMs
+            IsNackEnabled = settings.IsNackEnabled
         });
     }
 

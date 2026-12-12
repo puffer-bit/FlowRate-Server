@@ -17,7 +17,8 @@ public interface IHybridSessionManager : IDisposable
     Task<(ErrorCode? result, Shared.Models.Media.Transport.TransportData? transportData)> JoinPeerAsync(
         int sessionId, int userId, string clientEpoch, string? connectionId = null,
         bool pastCapacity = false, bool mayApprove = false, bool isBot = false,
-        bool isCameraOnDemand = false, IReadOnlyList<Shared.Enums.WebRTC.WebRTCVideoCodecs>? decodedCodecs = null);
+        bool isCameraOnDemand = false, IReadOnlyList<Shared.Enums.WebRTC.WebRTCVideoCodecs>? decodedCodecs = null,
+        Shared.Models.Media.InboundStreamSettings? receiveSettings = null);
     /// <summary>Whether the user takes part in a chat call.</summary>
     bool IsInCall(int userId);
     /// <summary>Sends the running calls of the user's chats to a connection that has just loaded them.</summary>
@@ -43,7 +44,7 @@ public interface IHybridSessionManager : IDisposable
 
     /// <summary>Replaces the settings of the session, saves them and tells every client.</summary>
     Task<ErrorCode?> ChangeSettingsAsync(int sessionId, string name, int capacity,
-        bool isApprovalRequired, HybridMediaSettings media, int userId);
+        bool isApprovalRequired, int userId);
     bool TryGetSession(int sessionId, [NotNullWhen(true)] out IHybridSession? session);
     IReadOnlyCollection<IHybridSession> GetAllSessions();
 

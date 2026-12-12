@@ -31,9 +31,11 @@ public interface IHybridSessionPeerManager : IDisposable
     /// <param name="isBot">The user is a bot, which receives no voices or cameras until it asks.</param>
     /// <param name="isCameraOnDemand">The client asks for each camera it wants.</param>
     /// <param name="decodedCodecs">The video codecs its device decodes; null when it does not tell.</param>
+    /// <param name="receiveSettings">How the streams of the others are sent to it; null for the usual.</param>
     Task<(ErrorCode? result, TransportData? transportData)> AddPeerAsync(int userId, string clientEpoch,
         string? connectionId = null, bool pastCapacity = false, bool mayApprove = false, bool isBot = false,
-        bool isCameraOnDemand = false, IReadOnlyList<Shared.Enums.WebRTC.WebRTCVideoCodecs>? decodedCodecs = null);
+        bool isCameraOnDemand = false, IReadOnlyList<Shared.Enums.WebRTC.WebRTCVideoCodecs>? decodedCodecs = null,
+        Shared.Models.Media.InboundStreamSettings? receiveSettings = null);
     Task<ErrorCode?> ConnectPeerAsync(int userId, DTLSParameters dtlsParameters);
     Task<ErrorCode?> ApprovePeerAsync(int initiatorId, int userId);
     Task<ErrorCode?> RejectPeerAsync(int initiatorId, int userId, string? reason = null);

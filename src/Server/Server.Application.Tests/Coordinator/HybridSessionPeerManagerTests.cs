@@ -1313,14 +1313,13 @@ public class HybridSessionPeerManagerTests
         var (_, firstInbound, _) = await manager.SetVideoWatchAsync(GuestId, HostId, MediaSourceType.Screen, true);
         await manager.StopScreenShareAsync(HostId, HostId);
 
-        var media = model.Media with
+        var picture = new OutboundStreamSettings
         {
-            ScreenCodec = WebRTCVideoCodecs.AV1, IsVideoNackEnabled = false, IsVideoRtxEnabled = false,
-            IsAudioNackEnabled = true, IsOpusFecEnabled = false, OpusPacketLossPercent = 0,
-            VoiceJitterBufferMs = 40, VideoJitterBufferMs = 80, KeyFrameRequestDelayMs = 500
+            VideoCodec = WebRTCVideoCodecs.AV1, IsRtxEnabled = false, KeyFrameRequestDelayMs = 500
         };
-        model.SetMedia(media);
-        var (result, video, audio) = await manager.StartScreenShareAsync(HostId, ScreenOffer, ScreenAudioOffer);
+        var sound = new OutboundStreamSettings { IsFecEnabled = false };
+        var (result, video, audio) = await manager.StartScreenShareAsync(HostId,
+            ScreenOffer with { Settings = picture }, ScreenAudioOffer with { Settings = sound });
         var (watchResult, inbound, _) = await manager.SetVideoWatchAsync(GuestId, HostId, MediaSourceType.Screen, true);
 
         Assert.Null(result);
@@ -1334,29 +1333,33 @@ public class HybridSessionPeerManagerTests
         Assert.Equal(2, _gateway.CallCount("CreatePeerTransport"));
         Assert.Equal(0, _gateway.CallCount("ClosePeerTransport"));
         Assert.Equal(HybridSessionPeerState.Connected, StateOf(manager, HostId));
-        Assert.Equal(media.ForOutbound(MediaSourceType.Screen, MediaType.Video), _gateway.OutboundSettings.ToArray()[2]);
-        Assert.Equal(media.ForOutbound(MediaSourceType.Screen, MediaType.Audio), _gateway.OutboundSettings.Last());
-        Assert.Equal(media.ForInbound(MediaType.Video), _gateway.InboundSettings.ToArray()[2]);
-        Assert.Equal(media.ForInbound(MediaType.Audio), _gateway.InboundSettings.Last());
+        Assert.Equal(TrackMediaSettings.ForOutbound(MediaSourceType.Screen, MediaType.Video, picture),
+            _gateway.OutboundSettings.ToArray()[2]);
+        Assert.Equal(TrackMediaSettings.ForOutbound(MediaSourceType.Screen, MediaType.Audio, sound),
+            _gateway.OutboundSettings.Last());
     }
 
     [Fact]
-    public async Task RestartScreenShare_AfterOnlyBufferingChanges_ReplacesPausedConsumers()
+    public async Task ReceiveSettings_AreThoseOfEachListener_AndReplacedByTheNextJoin()
     {
-        var model = HybridSessionModel.Create("coordinator", "room", 10, WebRTCEngine.Mediasoup);
-        var manager = await CreateManager(model: model);
-        await JoinAndConnect(manager, HostId, GuestId);
-        await manager.StartScreenShareAsync(HostId, ScreenOffer);
-        var (_, first, _) = await manager.SetVideoWatchAsync(GuestId, HostId, MediaSourceType.Screen, true);
-        await manager.StopScreenShareAsync(HostId, HostId);
+        var manager = await CreateManager();
+        await JoinAndConnect(manager, HostId, OtherGuestId);
+        Assert.Null((await manager.AddPeerAsync(GuestId, "epoch",
+            receiveSettings: new InboundStreamSettings { IsVideoNackEnabled = false, IsAudioNackEnabled = true })).result);
+        Assert.Null(await manager.ConnectPeerAsync(GuestId, FakeSfuGateway.Dtls()));
+        await manager.StartScreenShareAsync(HostId, ScreenOffer, ScreenAudioOffer);
 
-        model.SetMedia(model.Media with { VideoJitterBufferMs = 80 });
-        await manager.StartScreenShareAsync(HostId, ScreenOffer);
-        var (_, replacement, _) = await manager.SetVideoWatchAsync(GuestId, HostId, MediaSourceType.Screen, true);
+        await manager.SetVideoWatchAsync(GuestId, HostId, MediaSourceType.Screen, true);
+        Assert.Equal([new InboundMediaSettings(false), new InboundMediaSettings(true)], _gateway.InboundSettings);
 
-        Assert.NotEqual(first!.Id, replacement!.Id);
-        Assert.Equal(80, _gateway.InboundSettings.Last().JitterBufferMs);
-        Assert.Equal(0, _gateway.CallCount("ClosePeerTransport"));
+        await manager.SetVideoWatchAsync(OtherGuestId, HostId, MediaSourceType.Screen, true);
+        Assert.Equal([new InboundMediaSettings(true), new InboundMediaSettings(false)], _gateway.InboundSettings.Skip(2));
+
+        // An older client on another device asks for nothing
+        Assert.Null((await manager.AddPeerAsync(GuestId, "next")).result);
+        Assert.Null(await manager.ConnectPeerAsync(GuestId, FakeSfuGateway.Dtls()));
+        await manager.SetVideoWatchAsync(GuestId, HostId, MediaSourceType.Screen, true);
+        Assert.Equal([new InboundMediaSettings(true), new InboundMediaSettings(false)], _gateway.InboundSettings.Skip(4));
     }
 
     [Fact]

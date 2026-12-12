@@ -16,7 +16,7 @@ public partial class HybridSessionPeerManager
     private readonly Dictionary<int, Outbound> _voiceOutbounds = new();
     private readonly Dictionary<int, Outbound> _screenOutbounds = new();
     private readonly Dictionary<int, Outbound> _screenAudioOutbounds = new();
-    private readonly Dictionary<string, (OutboundMediaSettings Sent, InboundMediaSettings Received)> _screenMediaSettings = new();
+    private readonly Dictionary<string, OutboundMediaSettings> _screenMediaSettings = new();
     private readonly Dictionary<(int ListenerUserId, string OutboundId), Inbound> _inbounds = new();
     // Who asked for a screen share, its sound or a camera; a camera sent without asking is not here
     private readonly HashSet<(int ListenerUserId, string OutboundId)> _videoWatchers = new();
@@ -48,7 +48,7 @@ public partial class HybridSessionPeerManager
         }
 
         var (result, outbound) = await Gateway.AddOutbound(Model.Id, userId, MediaSourceType.Microphone, MediaType.Audio,
-            Model.Media.ForOutbound(MediaSourceType.Microphone, MediaType.Audio, offer.Settings), offer);
+            TrackMediaSettings.ForOutbound(MediaSourceType.Microphone, MediaType.Audio, offer.Settings), offer);
         if (result != SFUOutboundCreateResult.NoError || outbound == null)
         {
             _logger.LogError("Peer with ID {userId} failed to start voice. SFU service return error: {error}", userId, result);
@@ -226,7 +226,7 @@ public partial class HybridSessionPeerManager
         }
 
         var (result, outbound) = await Gateway.AddOutbound(Model.Id, userId, MediaSourceType.Camera, MediaType.Video,
-            Model.Media.ForOutbound(MediaSourceType.Camera, MediaType.Video, offer.Settings), offer);
+            TrackMediaSettings.ForOutbound(MediaSourceType.Camera, MediaType.Video, offer.Settings), offer);
         if (result != SFUOutboundCreateResult.NoError || outbound == null)
             return (OutboundError(result), null);
 
@@ -356,9 +356,7 @@ public partial class HybridSessionPeerManager
     private async Task<(ErrorCode? result, Outbound? outbound)> PublishScreenAsync(int userId, MediaType mediaType,
         OutboundOffer offer, Dictionary<int, Outbound> outbounds)
     {
-        // What a track is made with: its sender's settings, and the session's for those who receive it
-        var settings = (Sent: Model.Media.ForOutbound(MediaSourceType.Screen, mediaType, offer.Settings),
-            Received: Model.Media.ForInbound(mediaType));
+        var settings = TrackMediaSettings.ForOutbound(MediaSourceType.Screen, mediaType, offer.Settings);
         if (outbounds.TryGetValue(userId, out var outbound))
         {
             // A producer keeps its profile: one paused in High cannot carry a share in Constrained Baseline
@@ -374,7 +372,7 @@ public partial class HybridSessionPeerManager
                 return (ErrorCode.SFUError, null);
             }
 
-            // Paused producers and their consumers keep their original codecs and buffering settings, and
+            // Paused producers and their consumers keep the codec and the settings they were made with, and
             // their SSRC. Replace them inside the existing peer transport when the settings changed
             // or the client offers the screen in another stream or another H.264 profile.
             if (!await ReplaceOutboundAsync(userId, outbound, outbounds))
@@ -382,7 +380,7 @@ public partial class HybridSessionPeerManager
         }
 
         var (result, created) = await Gateway.AddOutbound(Model.Id, userId, MediaSourceType.Screen, mediaType,
-            settings.Sent, offer);
+            settings, offer);
         if (result != SFUOutboundCreateResult.NoError || created == null)
         {
             _logger.LogError("Peer with ID {userId} failed to start screen share {mediaType}. SFU service return error: {error}",
@@ -409,7 +407,7 @@ public partial class HybridSessionPeerManager
         return true;
     }
 
-    /// <summary>An offer without the codec of the session is the client's to fix, anything else the SFU's.</summary>
+    /// <summary>An offer without the codec it asks for is the client's to fix, anything else the SFU's.</summary>
     private static ErrorCode OutboundError(SFUOutboundCreateResult result) =>
         result == SFUOutboundCreateResult.UnsupportedMediaType ? ErrorCode.UnsupportedMedia : ErrorCode.SFUError;
 
@@ -763,7 +761,8 @@ public partial class HybridSessionPeerManager
         try
         {
             var (result, inbound) = await Gateway.AddInbound(Model.Id, listenerUserId, outbound,
-                Model.Media.ForInbound(outbound.MediaType));
+                TrackMediaSettings.ForInbound(outbound.MediaType,
+                    _peers.TryGetValue(listenerUserId, out var listener) ? listener.ReceiveSettings : null));
             if (result == SFUInboundCreateResult.NoError && inbound != null)
                 return inbound;
 

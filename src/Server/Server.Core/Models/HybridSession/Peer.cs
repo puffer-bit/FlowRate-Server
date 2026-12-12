@@ -42,6 +42,9 @@ public sealed class Peer
     /// <summary>The video codecs the device of the user decodes; null when its client does not tell.</summary>
     public IReadOnlyList<WebRTCVideoCodecs>? DecodedCodecs { get; private set; }
 
+    /// <summary>How the streams of the others are sent to the peer; null for the usual.</summary>
+    public InboundStreamSettings? ReceiveSettings { get; private set; }
+
     /// <summary>
     /// The peer receives the cameras of the others without asking for each; see <see cref="ReceivesMediaByDefault"/>
     /// and <see cref="IsCameraOnDemand"/>.
@@ -204,6 +207,8 @@ public sealed class Peer
     public void SetDecodedCodecs(IEnumerable<WebRTCVideoCodecs>? codecs) =>
         DecodedCodecs = codecs?.Where(codec => codec != WebRTCVideoCodecs.Undefined && Enum.IsDefined(codec))
             .Distinct().ToArray();
+
+    public void SetReceiveSettings(InboundStreamSettings? settings) => ReceiveSettings = settings;
 
     public void SetMediaSubscription(bool voices, bool cameras)
     {
