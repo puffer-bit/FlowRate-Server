@@ -413,7 +413,7 @@ public partial class HybridSessionPeerManager
     private static ErrorCode OutboundError(SFUOutboundCreateResult result) =>
         result == SFUOutboundCreateResult.UnsupportedMediaType ? ErrorCode.UnsupportedMedia : ErrorCode.SFUError;
 
-    public Task<ErrorCode?> StopScreenShareAsync(int initiatorId, int userId) => LockedAsync<ErrorCode?>(async () =>
+    public Task<ErrorCode?> StopScreenShareAsync(int initiatorId, int userId, bool isRestarting = false) => LockedAsync<ErrorCode?>(async () =>
     {
         if (!EnsureReady("stop screen share", userId))
             return ErrorCode.SFUUnavailable;
@@ -448,7 +448,7 @@ public partial class HybridSessionPeerManager
         }
 
         await _coordinatorEventBus.PublishAsync(new HybridSessionPeerStoppedScreenShareEvent(Model.Id, userId,
-            InitiatorOrNull(initiatorId, userId)));
+            InitiatorOrNull(initiatorId, userId), isRestarting));
 
         if (result != SFUOutboundCreateResult.NoError)
         {

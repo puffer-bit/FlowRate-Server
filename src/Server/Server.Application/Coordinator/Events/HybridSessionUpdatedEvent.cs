@@ -66,7 +66,8 @@ public record HybridSessionPeerStartedScreenShareEvent(int SessionId, int UserId
     Inbound? Inbound = null, bool HasAudio = false, VideoStreamInfo? Stream = null)
     : HybridSessionUpdatedEvent(SessionId);
 
-public record HybridSessionPeerStoppedScreenShareEvent(int SessionId, int UserId, int? InitiatorUserId = null)
+public record HybridSessionPeerStoppedScreenShareEvent(int SessionId, int UserId, int? InitiatorUserId = null,
+    bool IsRestarting = false)
     : HybridSessionUpdatedEvent(SessionId);
 
 public record HybridSessionPeerMuteMicrophoneEvent(int SessionId, int UserId, int? InitiatorUserId = null)

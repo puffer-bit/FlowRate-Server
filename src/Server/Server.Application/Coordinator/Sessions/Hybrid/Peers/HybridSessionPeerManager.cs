@@ -87,7 +87,8 @@ public partial class HybridSessionPeerManager : IHybridSessionPeerManager
 
     public Task<(ErrorCode? result, TransportData? transportData)> AddPeerAsync(int userId,
         string clientEpoch, string? connectionId = null, bool pastCapacity = false, bool mayApprove = false,
-        bool isBot = false, bool isCameraOnDemand = false) => LockedAsync<(ErrorCode? result, TransportData? transportData)>(async () =>
+        bool isBot = false, bool isCameraOnDemand = false,
+        IReadOnlyList<Shared.Enums.WebRTC.WebRTCVideoCodecs>? decodedCodecs = null) => LockedAsync<(ErrorCode? result, TransportData? transportData)>(async () =>
     {
         if (Model.CallDevices is { } devices &&
             (!devices.TryGetValue(userId, out var selected) || selected != connectionId))
@@ -124,6 +125,7 @@ public partial class HybridSessionPeerManager : IHybridSessionPeerManager
 
         // A bot receives no voices or cameras until it asks, also after a rejoin
         peer!.UseMediaByDefault(!isBot, isCameraOnDemand);
+        peer.SetDecodedCodecs(decodedCodecs);
 
         if (!IsReady)
         {

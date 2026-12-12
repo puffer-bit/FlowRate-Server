@@ -1198,6 +1198,20 @@ public class HybridSessionPeerManagerTests
         Assert.Empty(manager.GetAllPeerSnapshots()[GuestId].WatchedScreenShares!);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task StopScreenShare_TellsWhetherTheShareStartsAgain(bool isRestarting)
+    {
+        var manager = await CreateManager();
+        await JoinAndConnect(manager, HostId);
+        await manager.StartScreenShareAsync(HostId, ScreenOffer);
+
+        await manager.StopScreenShareAsync(HostId, HostId, isRestarting);
+
+        Assert.Equal(isRestarting, Assert.Single(_events.Of<HybridSessionPeerStoppedScreenShareEvent>()).IsRestarting);
+    }
+
     [Fact]
     public async Task WatcherLeaving_IsNotToldAsStoppedWatching()
     {
@@ -1754,6 +1768,20 @@ public class HybridSessionPeerManagerTests
     {
         Assert.Null((await manager.AddPeerAsync(userId, "epoch", isCameraOnDemand: true)).result);
         Assert.Null(await manager.ConnectPeerAsync(userId, FakeSfuGateway.Dtls()));
+    }
+
+    [Fact]
+    public async Task DecodedCodecs_AreToldToTheOthers_AndReplacedByTheNextJoin()
+    {
+        var manager = await CreateManager();
+
+        await manager.AddPeerAsync(GuestId, "epoch",
+            decodedCodecs: [WebRTCVideoCodecs.H264, WebRTCVideoCodecs.H264, (WebRTCVideoCodecs)99, WebRTCVideoCodecs.Undefined]);
+        Assert.Equal([WebRTCVideoCodecs.H264], manager.GetAllPeerSnapshots()[GuestId].ToDto().DecodedCodecs!);
+
+        // An older client on another device does not tell
+        await manager.AddPeerAsync(GuestId, "epoch");
+        Assert.Null(manager.GetAllPeerSnapshots()[GuestId].ToDto().DecodedCodecs);
     }
 
     [Fact]

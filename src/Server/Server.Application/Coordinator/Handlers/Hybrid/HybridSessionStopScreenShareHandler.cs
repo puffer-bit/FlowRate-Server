@@ -20,5 +20,5 @@ public class HybridSessionStopScreenShareHandler : HybridSessionRequestHandler<H
     protected override int GetSessionId(HybridSessionStopScreenShareRequest request) => request.SessionId;
 
     protected override async Task<BaseMessage> HandleAsync(HybridSessionStopScreenShareRequest request, IHybridSession session) =>
-        request.Answer(await session.PeerManager.StopScreenShareAsync(request.SenderId, request.SenderId), request.ToResponse);
+        request.Answer(await session.PeerManager.StopScreenShareAsync(request.SenderId, request.SenderId, request.IsRestarting), request.ToResponse);
 }

@@ -209,7 +209,7 @@ public class HybridSessionNotifier :
     public Task HandleAsync(HybridSessionPeerStoppedScreenShareEvent evt, CancellationToken ct = default)
     {
         _visibility.Send(evt.SessionId, new HybridSessionPeerMediaChangedNotification(evt.SessionId, evt.UserId, MediaSourceType.Screen, false,
-            InitiatorUserId: evt.InitiatorUserId));
+            InitiatorUserId: evt.InitiatorUserId, IsRestarting: evt.IsRestarting));
         return Task.CompletedTask;
     }
 

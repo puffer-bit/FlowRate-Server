@@ -25,6 +25,7 @@ public static class PeerMapperExtensions
             VideoShareProfile = peer.CameraStream?.Profile ?? default,
             ScreenShareStream = peer.ScreenShareStream,
             VideoShareStream = peer.CameraStream,
+            DecodedCodecs = peer.DecodedCodecs?.ToList(),
             IsListening = peer.IsListening,
             IsAfk = peer.IsAfk,
             AfkMessage = peer.AfkReason,

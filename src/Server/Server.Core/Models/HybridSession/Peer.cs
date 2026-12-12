@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using Server.Core.Enums;
 using Shared.Enums;
+using Shared.Enums.WebRTC;
 using Shared.Models.Media;
 
 namespace Server.Core.Models.HybridSession;
@@ -37,6 +38,9 @@ public sealed class Peer
     /// The client asks for each camera it wants, so none is sent to it on its own.
     /// </summary>
     public bool IsCameraOnDemand { get; private set; }
+
+    /// <summary>The video codecs the device of the user decodes; null when its client does not tell.</summary>
+    public IReadOnlyList<WebRTCVideoCodecs>? DecodedCodecs { get; private set; }
 
     /// <summary>
     /// The peer receives the cameras of the others without asking for each; see <see cref="ReceivesMediaByDefault"/>
@@ -196,6 +200,11 @@ public sealed class Peer
         ReceivesCameras = receives && !isCameraOnDemand;
     }
 
+    /// <summary>Notes what the device the user joins from decodes; codecs this server does not know are left out.</summary>
+    public void SetDecodedCodecs(IEnumerable<WebRTCVideoCodecs>? codecs) =>
+        DecodedCodecs = codecs?.Where(codec => codec != WebRTCVideoCodecs.Undefined && Enum.IsDefined(codec))
+            .Distinct().ToArray();
+
     public void SetMediaSubscription(bool voices, bool cameras)
     {
         ReceivesVoices = voices;
@@ -284,5 +293,5 @@ public sealed class Peer
     public PeerSnapshot ToSnapshot() =>
         new(UserId, State, IsTransportConnected, IsApproved, IsRejected, IsMicrophoneMuted, IsScreenShareActive, IsSoundMuted,
             IsScreenAudioActive, IsAfk, AfkReason, WatchedScreenShares, IsCameraActive, IsListening, ScreenShareStream,
-            CameraStream);
+            CameraStream, DecodedCodecs);
 }
