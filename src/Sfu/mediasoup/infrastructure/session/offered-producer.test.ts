@@ -21,7 +21,7 @@ test('the router takes a producer under the payload types and extension ids of t
                     parameters: 'level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f' }]],
             [MediaSourceType.Screen, MediaType.Video, [
                 { mimeType: 'video/H264', payloadType: 115, clockRate: 90000, rtxPayloadType: 116,
-                    parameters: 'level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=640c34' }]],
+                    parameters: 'level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=640c1f' }]],
             [MediaSourceType.Camera, MediaType.Video, [{ mimeType: 'video/VP8', payloadType: 96, clockRate: 90000, rtxPayloadType: 97 }]],
             [MediaSourceType.Microphone, MediaType.Audio, [{ mimeType: 'audio/opus', payloadType: 111, clockRate: 48000, channels: 2 }]]
         ] as const) {
@@ -31,7 +31,7 @@ test('the router takes a producer under the payload types and extension ids of t
                 kind: profile.kind,
                 rtpParameters: getOfferedRtpParameters(profile, {
                     mid: String(source), ssrc, rtxSsrc: ssrc + 1, codecs: [...codecs],
-                    headerExtensions: [{ uri: TRANSPORT_CC, id: 3 }]
+                    headerExtensions: [{ uri: TRANSPORT_CC, id: 3 }], h264High: true
                 })
             });
             const consumer = await receiving.consume({

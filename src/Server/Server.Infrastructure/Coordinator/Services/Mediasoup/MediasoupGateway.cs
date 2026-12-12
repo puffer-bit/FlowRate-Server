@@ -180,7 +180,11 @@ public partial class MediasoupGateway : ISFUGateway
 
     private static Server.Api.Grpc.OutboundOffer ToProto(Shared.Models.Media.OutboundOffer offer)
     {
-        var proto = new Server.Api.Grpc.OutboundOffer { Mid = offer.Mid, Ssrc = offer.SSRC, RtxSsrc = offer.RtxSSRC };
+        var proto = new Server.Api.Grpc.OutboundOffer
+        {
+            Mid = offer.Mid, Ssrc = offer.SSRC, RtxSsrc = offer.RtxSSRC,
+            H264High = offer.H264Profile == Shared.Models.Media.H264Profile.High
+        };
         proto.Codecs.AddRange(offer.Codecs.Select(codec => new Server.Api.Grpc.OfferedCodec
         {
             MimeType = codec.MimeType,

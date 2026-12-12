@@ -96,28 +96,36 @@ test('an offer without the codec of the session, without SSRC or with layers is 
     }), UnsupportedMediaError);
 });
 
-test('an offered H.264 High wins over Constrained Baseline and keeps its level', () => {
+const HIGH_AT_31: OfferedCodec = { mimeType: 'video/H264', payloadType: 115, clockRate: 90000,
+    parameters: 'level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=640c1f' };
+
+test('H.264 High is taken where the client asks for it, at the level of the router', () => {
     const profile = getMediaProfile(MediaSourceType.Screen, MediaType.Video);
-    const parameters = getOfferedRtpParameters(profile, {
-        mid: '3', ssrc: 1111, codecs: [
-            ...LIBWEBRTC_VIDEO,
-            { mimeType: 'video/H264', payloadType: 115, clockRate: 90000,
-                parameters: 'level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=640c2a' }
-        ]
-    });
+    const parameters = getOfferedRtpParameters(profile, { mid: '3', ssrc: 1111, codecs: [...LIBWEBRTC_VIDEO, HIGH_AT_31], h264High: true });
     assert.equal(parameters.codecs[0]!.payloadType, 115);
-    assert.equal(parameters.codecs[0]!.parameters?.['profile-level-id'], '64002a');
+    assert.equal(parameters.codecs[0]!.parameters?.['profile-level-id'], '640034');
+});
+
+test('an offered High is not taken unless asked for: libwebrtc offers it whatever it encodes', () => {
+    const profile = getMediaProfile(MediaSourceType.Screen, MediaType.Video);
+    const parameters = getOfferedRtpParameters(profile, { mid: '3', ssrc: 1111, codecs: [HIGH_AT_31, ...LIBWEBRTC_VIDEO] });
+    assert.equal(parameters.codecs[0]!.payloadType, 109);
+    assert.equal(parameters.codecs[0]!.parameters?.['profile-level-id'], '42e01f');
+});
+
+test('asked for High without one offered, Constrained Baseline is taken', () => {
+    const profile = getMediaProfile(MediaSourceType.Screen, MediaType.Video);
+    const parameters = getOfferedRtpParameters(profile, { mid: '3', ssrc: 1111, codecs: LIBWEBRTC_VIDEO, h264High: true });
+    assert.equal(parameters.codecs[0]!.payloadType, 109);
 });
 
 test('High in packetization mode 0 is not taken', () => {
     const profile = getMediaProfile(MediaSourceType.Screen, MediaType.Video);
     const parameters = getOfferedRtpParameters(profile, {
-        mid: '3', ssrc: 1111, codecs: [
-            { mimeType: 'video/H264', payloadType: 115, clockRate: 90000,
-                parameters: 'level-asymmetry-allowed=1;packetization-mode=0;profile-level-id=640c2a' },
+        mid: '3', ssrc: 1111, h264High: true, codecs: [
+            { ...HIGH_AT_31, parameters: 'level-asymmetry-allowed=1;packetization-mode=0;profile-level-id=640c1f' },
             ...LIBWEBRTC_VIDEO
         ]
     });
     assert.equal(parameters.codecs[0]!.payloadType, 109);
-    assert.equal(parameters.codecs[0]!.parameters?.['profile-level-id'], '42e01f');
 });
