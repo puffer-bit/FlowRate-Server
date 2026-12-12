@@ -1,7 +1,6 @@
 using System.Collections.Immutable;
 using Server.Core.Enums;
 using Shared.Enums;
-using Shared.Models.Media;
 
 namespace Server.Core.Models.HybridSession;
 
@@ -167,8 +166,6 @@ public sealed class Peer
         IsScreenShareActive = false;
         IsScreenAudioActive = false;
         IsCameraActive = false;
-        ScreenShareProfile = H264Profile.ConstrainedBaseline;
-        CameraProfile = H264Profile.ConstrainedBaseline;
         IsAfk = false;
         AfkReason = null;
         WatchedScreenShares = ImmutableHashSet<int>.Empty;
@@ -251,28 +248,15 @@ public sealed class Peer
     }
 
     /// <param name="hasAudio">The share carries the sound of the shared application or system; ignored when stopped.</param>
-    /// <param name="profile">The H.264 profile of the picture; null keeps the one it has.</param>
-    public void SetScreenShareActive(bool isActive, bool hasAudio = false, H264Profile? profile = null)
+    public void SetScreenShareActive(bool isActive, bool hasAudio = false)
     {
         IsScreenShareActive = isActive;
         IsScreenAudioActive = isActive && hasAudio;
-        ScreenShareProfile = isActive ? profile ?? ScreenShareProfile : H264Profile.ConstrainedBaseline;
     }
 
-    public void SetCameraActive(bool isActive, H264Profile profile = H264Profile.ConstrainedBaseline)
-    {
-        IsCameraActive = isActive;
-        CameraProfile = isActive ? profile : H264Profile.ConstrainedBaseline;
-    }
-
-    /// <summary>The H.264 profile of the screen share, while there is one.</summary>
-    public H264Profile ScreenShareProfile { get; private set; }
-
-    /// <summary>The H.264 profile of the camera, while it is on.</summary>
-    public H264Profile CameraProfile { get; private set; }
+    public void SetCameraActive(bool isActive) => IsCameraActive = isActive;
 
     public PeerSnapshot ToSnapshot() =>
         new(UserId, State, IsTransportConnected, IsApproved, IsRejected, IsMicrophoneMuted, IsScreenShareActive, IsSoundMuted,
-            IsScreenAudioActive, IsAfk, AfkReason, WatchedScreenShares, IsCameraActive, IsListening, ScreenShareProfile,
-            CameraProfile);
+            IsScreenAudioActive, IsAfk, AfkReason, WatchedScreenShares, IsCameraActive, IsListening);
 }

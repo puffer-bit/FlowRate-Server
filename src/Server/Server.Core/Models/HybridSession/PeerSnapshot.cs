@@ -17,6 +17,4 @@ public sealed record PeerSnapshot(
     string? AfkReason = null,
     IReadOnlyCollection<int>? WatchedScreenShares = null,
     bool IsCameraActive = false,
-    bool IsListening = false,
-    Shared.Models.Media.H264Profile ScreenShareProfile = Shared.Models.Media.H264Profile.ConstrainedBaseline,
-    Shared.Models.Media.H264Profile CameraProfile = Shared.Models.Media.H264Profile.ConstrainedBaseline);
+    bool IsListening = false);
