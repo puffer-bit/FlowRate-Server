@@ -347,7 +347,7 @@ public partial class HybridSessionPeerManager
 
     /// <summary>
     /// Resumes the screen outbound of the media type a previous share left paused, when the client offers
-    /// it in the same stream again in the same H.264 profile and the settings are the same, or creates it.
+    /// it in the same stream again and the settings are the same, or creates it.
     /// </summary>
     /// <returns>The outbound, or the error when there is none.</returns>
     private async Task<(ErrorCode? result, Outbound? outbound)> PublishScreenAsync(int userId, MediaType mediaType,
@@ -356,9 +356,7 @@ public partial class HybridSessionPeerManager
         var media = Model.Media;
         if (outbounds.TryGetValue(userId, out var outbound))
         {
-            // A producer keeps its profile: one paused in High cannot carry a share in Constrained Baseline
-            if (_screenMediaSettings.GetValueOrDefault(outbound.Id) == media && outbound.SSRC == offer.SSRC &&
-                outbound.Profile == offer.H264Profile)
+            if (_screenMediaSettings.GetValueOrDefault(outbound.Id) == media && outbound.SSRC == offer.SSRC)
             {
                 var resumeResult = await Gateway.ResumeOutbound(Model.Id, outbound.Id);
                 if (resumeResult == SFUOutboundCreateResult.NoError)
@@ -371,7 +369,7 @@ public partial class HybridSessionPeerManager
 
             // Paused producers and their consumers keep their original codecs and buffering settings, and
             // their SSRC. Replace them inside the existing peer transport when the session settings changed
-            // or the client offers the screen in another stream or another H.264 profile.
+            // or the client offers the screen in another stream.
             if (!await ReplaceOutboundAsync(userId, outbound, outbounds))
                 return (ErrorCode.SFUError, null);
         }
