@@ -7,7 +7,9 @@ public partial class HybridSessionManager
 {
     public async Task<(ErrorCode? result, TransportData? transportData)> JoinPeerAsync(
         int sessionId, int userId, string clientEpoch, string? connectionId = null,
-        bool pastCapacity = false, bool mayApprove = false, bool isBot = false)
+        bool pastCapacity = false, bool mayApprove = false, bool isBot = false,
+        bool isCameraOnDemand = false, IReadOnlyList<Shared.Enums.WebRTC.WebRTCVideoCodecs>? decodedCodecs = null,
+        Shared.Models.Media.InboundStreamSettings? receiveSettings = null)
     {
         // Calls, channel joins and moderator moves must not acquire media membership concurrently.
         await _callsLock.WaitAsync();
@@ -30,7 +32,7 @@ public partial class HybridSessionManager
                 if (error != null) return (error, null);
             }
             return await session.PeerManager.AddPeerAsync(userId, clientEpoch, connectionId, pastCapacity, mayApprove,
-                isBot);
+                isBot, isCameraOnDemand, decodedCodecs, receiveSettings);
         }
         finally { _callsLock.Release(); }
     }

@@ -1403,12 +1403,6 @@ namespace Server.Database.Sqlite.Migrations
                 {
                     b.HasBaseType("Server.Database.Entities.SessionEntity");
 
-                    b.Property<int>("AudioCodec")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int>("CameraCodec")
-                        .HasColumnType("INTEGER");
-
                     b.Property<int>("ConnectedUsersCount")
                         .HasColumnType("INTEGER");
 
@@ -1432,37 +1426,7 @@ namespace Server.Database.Sqlite.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("INTEGER");
 
-                    b.Property<bool>("IsAudioNackEnabled")
-                        .HasColumnType("INTEGER");
-
                     b.Property<bool>("IsHostMustApprove")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<bool>("IsOpusFecEnabled")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<bool>("IsVideoNackEnabled")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<bool>("IsVideoRtxEnabled")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<bool>("IsVoiceDtxEnabled")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int>("KeyFrameRequestDelayMs")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int>("OpusPacketLossPercent")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int>("ScreenCodec")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int>("VideoJitterBufferMs")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int>("VoiceJitterBufferMs")
                         .HasColumnType("INTEGER");
 
                     b.ToTable("HybridSessions", (string)null);

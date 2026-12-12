@@ -90,40 +90,9 @@ public static class SessionMapperExtensions
             SessionType = entity.SessionType,
             IsApprovalRequired = entity.IsApprovalRequired,
             State = entity.State,
-            Media = entity.Media.ToDto(),
             PermissionOverrides = entity.PermissionOverrides.ToDtos()
         };
     }
-
-    public static HybridMediaSettingsDTO ToDto(this HybridMediaSettings media) => new()
-    {
-        CameraCodec = media.CameraCodec,
-        ScreenCodec = media.ScreenCodec,
-        AudioCodec = media.AudioCodec,
-        IsVideoNackEnabled = media.IsVideoNackEnabled,
-        IsVideoRtxEnabled = media.IsVideoRtxEnabled,
-        KeyFrameRequestDelayMs = media.KeyFrameRequestDelayMs,
-        IsAudioNackEnabled = media.IsAudioNackEnabled,
-        IsOpusFecEnabled = media.IsOpusFecEnabled,
-        OpusPacketLossPercent = media.OpusPacketLossPercent,
-        IsVoiceDtxEnabled = media.IsVoiceDtxEnabled,
-        VoiceJitterBufferMs = media.VoiceJitterBufferMs,
-        VideoJitterBufferMs = media.VideoJitterBufferMs
-    };
-
-    public static HybridMediaSettings ToModel(this HybridMediaSettingsDTO media) => new(
-        media.CameraCodec,
-        media.ScreenCodec,
-        media.AudioCodec,
-        media.IsVideoNackEnabled,
-        media.IsVideoRtxEnabled,
-        media.KeyFrameRequestDelayMs,
-        media.IsAudioNackEnabled,
-        media.IsOpusFecEnabled,
-        media.OpusPacketLossPercent,
-        media.IsVoiceDtxEnabled,
-        media.VoiceJitterBufferMs,
-        media.VideoJitterBufferMs);
 
     public static List<HybridSessionDTO> ToDtoList(this IEnumerable<HybridSessionModel>? models)
     {

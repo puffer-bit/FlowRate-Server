@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Server.Core.Models.HybridSession;
 using Server.Database;
 using Server.Infrastructure.Database.Repositories;
@@ -51,21 +53,24 @@ public sealed class VideoSessionRepositoryTests : IDisposable
         Assert.Equal(createdAt, await CreatedAt(model.Id));
     }
 
+    /// <summary>The migration that takes the media settings out of the sessions, both ways, over a saved session.</summary>
     [Fact]
-    public async Task MediaSettings_AreSavedOnCreationAndOnUpdate()
+    public async Task RemovingTheMediaSettings_KeepsTheSession_AndCanBeUndone()
     {
-        var media = new HybridMediaSettings(ScreenCodec: WebRTCVideoCodecs.VP8, IsOpusFecEnabled: false,
-            KeyFrameRequestDelayMs: 500, VideoJitterBufferMs: 300);
-        var model = HybridSessionModel.Create("coordinator", "room", 10, WebRTCEngine.Mediasoup, media: media);
+        var model = HybridSessionModel.Create("coordinator", "room", 7, WebRTCEngine.Mediasoup, true);
         model.Id = await _repository.AddAsync(model);
 
-        Assert.Equal(media, (await _repository.GetByIdAsync(model.Id))?.Media);
+        await using (var context = _factory.CreateDbContext())
+        {
+            var migrator = context.GetService<IMigrator>();
+            await migrator.MigrateAsync("WebClient");
+            Assert.Equal(1000, (await context.Database
+                .SqlQueryRaw<int>("SELECT \"KeyFrameRequestDelayMs\" AS \"Value\" FROM \"HybridSessions\"").ToListAsync()).Single());
+            await migrator.MigrateAsync();
+        }
 
-        var changed = media with { IsAudioNackEnabled = true, OpusPacketLossPercent = 30 };
-        model.SetMedia(changed);
-        await _repository.UpdateAsync(model);
-
-        Assert.Equal(changed, (await _repository.GetByIdAsync(model.Id))?.Media);
+        var saved = await _repository.GetByIdAsync(model.Id);
+        Assert.Equal(("room", 7, true), (saved!.Name, saved.Capacity, saved.IsApprovalRequired));
     }
 
     private async Task<DateTimeOffset> CreatedAt(int sessionId)

@@ -53,7 +53,8 @@ public class HybridSessionJoinHandler : HybridSessionRequestHandler<HybridSessio
     {
         var (result, transportData) = await _callSessions.JoinPeerAsync(session.Model.Id, request.SenderId,
             request.ClientEpoch ?? string.Empty, connectionId, MayJoinPastCapacity(request.SenderId, session),
-            MayApprove(request.SenderId, session), IsBot(request.SenderId));
+            MayApprove(request.SenderId, session), IsBot(request.SenderId), request.IsCameraOnDemand,
+            request.DecodedCodecs, request.ReceiveSettings);
         return request.Answer(result, () => request.ToResponse(transportData));
     }
 }

@@ -1,3 +1,4 @@
+using Shared.Models.Media;
 using Server.Core.Models.Coordinator.Settings;
 using Shared.Models;
 using Shared.Models.Requests.Auth;
@@ -103,6 +104,8 @@ public sealed class RequestRateLimits
             => RequestRateGroup.SessionManagement,
         CreateSessionCategoryRequest or RenameSessionCategoryRequest or DeleteSessionCategoryRequest
             or MoveSessionRequest or MoveSessionCategoryRequest => RequestRateGroup.SessionLayout,
+        // One for each camera of the session, right after joining it
+        HybridSessionSetScreenShareWatchRequest { Source: MediaSourceType.Camera } => RequestRateGroup.InboundResume,
         LeaveSessionRequest
             or HybridSessionJoinRequest or HybridSessionConnectTransportRequest
             or HybridSessionStartVoiceRequest or HybridSessionStopVoiceRequest

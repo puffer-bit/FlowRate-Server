@@ -2,6 +2,7 @@ using Server.Application.Abstractions.Sfu;
 using Microsoft.Extensions.Logging;
 using Shared.Enums;
 using Shared.Models.Media;
+using Server.Application.Mappers;
 using Server.Core.Models.HybridSession;
 using Server.Application.Coordinator.Events;
 
@@ -16,9 +17,10 @@ public partial class HybridSessionPeerManager
     private readonly Dictionary<int, Outbound> _voiceOutbounds = new();
     private readonly Dictionary<int, Outbound> _screenOutbounds = new();
     private readonly Dictionary<int, Outbound> _screenAudioOutbounds = new();
-    private readonly Dictionary<string, HybridMediaSettings> _screenMediaSettings = new();
+    private readonly Dictionary<string, OutboundMediaSettings> _screenMediaSettings = new();
     private readonly Dictionary<(int ListenerUserId, string OutboundId), Inbound> _inbounds = new();
-    private readonly HashSet<(int ListenerUserId, string OutboundId)> _screenWatchers = new();
+    // Who asked for a screen share, its sound or a camera; a camera sent without asking is not here
+    private readonly HashSet<(int ListenerUserId, string OutboundId)> _videoWatchers = new();
     private readonly HashSet<string> _readyInbounds = new();
 
     public Task<(ErrorCode? result, Outbound? outbound)> StartVoiceShareAsync(int userId, OutboundOffer offer) =>
@@ -47,7 +49,7 @@ public partial class HybridSessionPeerManager
         }
 
         var (result, outbound) = await Gateway.AddOutbound(Model.Id, userId, MediaSourceType.Microphone, MediaType.Audio,
-            Model.Media.ForOutbound(MediaSourceType.Microphone, MediaType.Audio), offer);
+            TrackMediaSettings.ForOutbound(MediaSourceType.Microphone, MediaType.Audio, offer.Settings?.ToModel()), offer);
         if (result != SFUOutboundCreateResult.NoError || outbound == null)
         {
             _logger.LogError("Peer with ID {userId} failed to start voice. SFU service return error: {error}", userId, result);
@@ -225,13 +227,14 @@ public partial class HybridSessionPeerManager
         }
 
         var (result, outbound) = await Gateway.AddOutbound(Model.Id, userId, MediaSourceType.Camera, MediaType.Video,
-            Model.Media.ForOutbound(MediaSourceType.Camera, MediaType.Video), offer);
+            TrackMediaSettings.ForOutbound(MediaSourceType.Camera, MediaType.Video, offer.Settings?.ToModel()), offer);
         if (result != SFUOutboundCreateResult.NoError || outbound == null)
             return (OutboundError(result), null);
 
         _cameraOutbounds[userId] = outbound;
-        peer.SetCameraActive(true, outbound.Profile);
-        await _coordinatorEventBus.PublishAsync(new HybridSessionPeerAnnouncedVideoShareEvent(Model.Id, userId, outbound.Profile));
+        var stream = outbound.ToVideoStream();
+        peer.SetCameraActive(true, stream);
+        await _coordinatorEventBus.PublishAsync(new HybridSessionPeerAnnouncedVideoShareEvent(Model.Id, userId, stream.ToDto()));
         await ConsumeAllAsync(_peers.Values
             .Where(listener => listener.UserId != userId && listener.CanReceiveMedia && listener.ReceivesCameras)
             .Select(listener => (listener.UserId, outbound)));
@@ -300,9 +303,10 @@ public partial class HybridSessionPeerManager
             }
         }
 
-        sharer.SetScreenShareActive(true, withAudio, outbound.Profile);
+        var stream = outbound.ToVideoStream();
+        sharer.SetScreenShareActive(true, withAudio, stream);
         await _coordinatorEventBus.PublishAsync(new HybridSessionPeerStartedScreenShareEvent(Model.Id, userId,
-            HasAudio: withAudio, Profile: outbound.Profile));
+            HasAudio: withAudio, Stream: stream.ToDto()));
 
         _logger.LogTrace("Peer with ID {userId} successful started screen share, with audio: {withAudio}.", userId, withAudio);
         return (null, outbound, audioOutbound);
@@ -323,7 +327,7 @@ public partial class HybridSessionPeerManager
 
         sharer.SetScreenShareActive(true, hasAudio: true);
 
-        var watchers = _screenWatchers
+        var watchers = _videoWatchers
             .Where(key => key.OutboundId == video.Id)
             .Select(key => key.ListenerUserId)
             .ToList();
@@ -334,7 +338,7 @@ public partial class HybridSessionPeerManager
                 continue;
 
             // One watcher without the sound still sees the picture, and the others hear it
-            if (await WatchScreenOutboundAsync(listenerUserId, audioOutbound) is not { } inbound)
+            if (await WatchOutboundAsync(listenerUserId, audioOutbound) is not { } inbound)
                 continue;
 
             await _coordinatorEventBus.PublishAsync(new HybridSessionPeerStartedScreenShareEvent(Model.Id, userId,
@@ -353,11 +357,11 @@ public partial class HybridSessionPeerManager
     private async Task<(ErrorCode? result, Outbound? outbound)> PublishScreenAsync(int userId, MediaType mediaType,
         OutboundOffer offer, Dictionary<int, Outbound> outbounds)
     {
-        var media = Model.Media;
+        var settings = TrackMediaSettings.ForOutbound(MediaSourceType.Screen, mediaType, offer.Settings?.ToModel());
         if (outbounds.TryGetValue(userId, out var outbound))
         {
             // A producer keeps its profile: one paused in High cannot carry a share in Constrained Baseline
-            if (_screenMediaSettings.GetValueOrDefault(outbound.Id) == media && outbound.SSRC == offer.SSRC &&
+            if (_screenMediaSettings.GetValueOrDefault(outbound.Id) == settings && outbound.SSRC == offer.SSRC &&
                 outbound.Profile == offer.H264Profile)
             {
                 var resumeResult = await Gateway.ResumeOutbound(Model.Id, outbound.Id);
@@ -369,15 +373,15 @@ public partial class HybridSessionPeerManager
                 return (ErrorCode.SFUError, null);
             }
 
-            // Paused producers and their consumers keep their original codecs and buffering settings, and
-            // their SSRC. Replace them inside the existing peer transport when the session settings changed
+            // Paused producers and their consumers keep the codec and the settings they were made with, and
+            // their SSRC. Replace them inside the existing peer transport when the settings changed
             // or the client offers the screen in another stream or another H.264 profile.
             if (!await ReplaceOutboundAsync(userId, outbound, outbounds))
                 return (ErrorCode.SFUError, null);
         }
 
         var (result, created) = await Gateway.AddOutbound(Model.Id, userId, MediaSourceType.Screen, mediaType,
-            media.ForOutbound(MediaSourceType.Screen, mediaType), offer);
+            settings, offer);
         if (result != SFUOutboundCreateResult.NoError || created == null)
         {
             _logger.LogError("Peer with ID {userId} failed to start screen share {mediaType}. SFU service return error: {error}",
@@ -386,7 +390,7 @@ public partial class HybridSessionPeerManager
         }
 
         outbounds[userId] = created;
-        _screenMediaSettings[created.Id] = media;
+        _screenMediaSettings[created.Id] = settings;
         return (null, created);
     }
 
@@ -404,11 +408,11 @@ public partial class HybridSessionPeerManager
         return true;
     }
 
-    /// <summary>An offer without the codec of the session is the client's to fix, anything else the SFU's.</summary>
+    /// <summary>An offer without the codec it asks for is the client's to fix, anything else the SFU's.</summary>
     private static ErrorCode OutboundError(SFUOutboundCreateResult result) =>
         result == SFUOutboundCreateResult.UnsupportedMediaType ? ErrorCode.UnsupportedMedia : ErrorCode.SFUError;
 
-    public Task<ErrorCode?> StopScreenShareAsync(int initiatorId, int userId) => LockedAsync<ErrorCode?>(async () =>
+    public Task<ErrorCode?> StopScreenShareAsync(int initiatorId, int userId, bool isRestarting = false) => LockedAsync<ErrorCode?>(async () =>
     {
         if (!EnsureReady("stop screen share", userId))
             return ErrorCode.SFUUnavailable;
@@ -443,7 +447,7 @@ public partial class HybridSessionPeerManager
         }
 
         await _coordinatorEventBus.PublishAsync(new HybridSessionPeerStoppedScreenShareEvent(Model.Id, userId,
-            InitiatorOrNull(initiatorId, userId)));
+            InitiatorOrNull(initiatorId, userId), isRestarting));
 
         if (result != SFUOutboundCreateResult.NoError)
         {
@@ -455,83 +459,89 @@ public partial class HybridSessionPeerManager
         return null;
     }, timedOut: ErrorCode.TimedOut);
 
-    public Task<(ErrorCode? result, Inbound? inbound, Inbound? audioInbound)> SetScreenShareWatchAsync(
-        int listenerUserId, int userId, bool isWatching) => LockedAsync<(ErrorCode? result, Inbound? inbound, Inbound? audioInbound)>(async () =>
+    public Task<(ErrorCode? result, Inbound? inbound, Inbound? audioInbound)> SetVideoWatchAsync(
+        int listenerUserId, int userId, MediaSourceType source, bool isWatching) => LockedAsync<(ErrorCode? result, Inbound? inbound, Inbound? audioInbound)>(async () =>
     {
-        if (!EnsureReady("change screen share watch", listenerUserId))
+        if (!EnsureReady("change video watch", listenerUserId))
             return (ErrorCode.SFUUnavailable, null, null);
+
+        if (source is not (MediaSourceType.Screen or MediaSourceType.Camera))
+            return (ErrorCode.UnsupportedMedia, null, null);
+
+        var isScreen = source == MediaSourceType.Screen;
 
         if (!_peers.TryGetValue(listenerUserId, out var listener) || !_peers.TryGetValue(userId, out var sharer) ||
             listenerUserId == userId)
         {
-            _logger.LogError("Peer with ID {listenerUserId} failed to change watch of screen share of peer {userId}. Peer not exists.",
-                listenerUserId, userId);
+            _logger.LogError("Peer with ID {listenerUserId} failed to change watch of {source} of peer {userId}. Peer not exists.",
+                listenerUserId, source, userId);
             return (ErrorCode.PeerNotFound, null, null);
         }
 
-        _screenOutbounds.TryGetValue(userId, out var outbound);
-        _screenAudioOutbounds.TryGetValue(userId, out var audioOutbound);
+        var outbound = (isScreen ? _screenOutbounds : _cameraOutbounds).GetValueOrDefault(userId);
+        var audioOutbound = isScreen ? _screenAudioOutbounds.GetValueOrDefault(userId) : null;
 
         if (!isWatching)
         {
-            var (result, watched) = await UnwatchScreenOutboundAsync(listenerUserId, outbound);
-            var (audioResult, heard) = await UnwatchScreenOutboundAsync(listenerUserId, audioOutbound);
+            var (result, watched) = await UnwatchOutboundAsync(listenerUserId, outbound);
+            var (audioResult, heard) = await UnwatchOutboundAsync(listenerUserId, audioOutbound);
 
             if (result != SFUInboundCreateResult.NoError || audioResult != SFUInboundCreateResult.NoError)
             {
-                _logger.LogError("Peer with ID {listenerUserId} failed to stop watching screen share of peer {userId}. SFU service return error: {error}",
-                    listenerUserId, userId, result != SFUInboundCreateResult.NoError ? result : audioResult);
+                _logger.LogError("Peer with ID {listenerUserId} failed to stop watching {source} of peer {userId}. SFU service return error: {error}",
+                    listenerUserId, source, userId, result != SFUInboundCreateResult.NoError ? result : audioResult);
                 return (ErrorCode.SFUError, null, null);
             }
 
-            await ForgetScreenShareWatchAsync(listenerUserId, userId);
+            if (isScreen)
+                await ForgetScreenShareWatchAsync(listenerUserId, userId);
 
             if (watched != null)
-                _logger.LogTrace("Peer with ID {listenerUserId} stopped watching screen share of peer {userId}.", listenerUserId, userId);
+                _logger.LogTrace("Peer with ID {listenerUserId} stopped watching {source} of peer {userId}.", listenerUserId, source, userId);
             return (null, watched, heard);
         }
 
-        if (outbound == null || !sharer.IsScreenShareActive)
+        if (outbound == null || !(isScreen ? sharer.IsScreenShareActive : sharer.IsCameraActive))
             return (ErrorCode.MediaNotActive, null, null);
 
         if (!listener.CanReceiveMedia)
             return (ErrorCode.PeerNotFound, null, null);
 
-        var inbound = await WatchScreenOutboundAsync(listenerUserId, outbound);
+        var inbound = await WatchOutboundAsync(listenerUserId, outbound);
         if (inbound == null)
             return (ErrorCode.SFUError, null, null);
 
         Inbound? audioInbound = null;
         if (sharer.IsScreenAudioActive && audioOutbound != null)
         {
-            audioInbound = await WatchScreenOutboundAsync(listenerUserId, audioOutbound);
+            audioInbound = await WatchOutboundAsync(listenerUserId, audioOutbound);
             if (audioInbound == null)
             {
-                await UnwatchScreenOutboundAsync(listenerUserId, outbound);
+                await UnwatchOutboundAsync(listenerUserId, outbound);
                 return (ErrorCode.SFUError, null, null);
             }
         }
 
-        if (listener.StartWatchingScreenShare(userId))
+        if (isScreen && listener.StartWatchingScreenShare(userId))
             await _coordinatorEventBus.PublishAsync(
                 new HybridSessionPeerStartedWatchingScreenShareEvent(Model.Id, listenerUserId, userId));
 
-        _logger.LogTrace("Peer with ID {listenerUserId} started watching screen share of peer {userId}.", listenerUserId, userId);
+        _logger.LogTrace("Peer with ID {listenerUserId} started watching {source} of peer {userId}.", listenerUserId, source, userId);
         return (null, inbound, audioInbound);
     }, timedOut: (ErrorCode.TimedOut, null, null));
 
     /// <summary>
-    /// Makes the listener receive one outbound of a screen share: resumes the inbound it already has,
+    /// Makes the listener receive one outbound it asked for, of a screen share or a camera: resumes the inbound it already has,
     /// or creates one, which starts once the listener reports it ready.
     /// </summary>
     /// <returns>Null when the SFU failed.</returns>
-    private async Task<Inbound?> WatchScreenOutboundAsync(int listenerUserId, Outbound outbound)
+    private async Task<Inbound?> WatchOutboundAsync(int listenerUserId, Outbound outbound)
     {
         var key = (listenerUserId, outbound.Id);
 
         if (_inbounds.TryGetValue(key, out var inbound))
         {
-            if (_screenWatchers.Contains(key))
+            if (_videoWatchers.Contains(key))
                 return inbound;
 
             var resumeResult = _readyInbounds.Contains(inbound.Id)
@@ -539,7 +549,7 @@ public partial class HybridSessionPeerManager
                 : SFUInboundCreateResult.NoError;
             if (resumeResult != SFUInboundCreateResult.NoError)
             {
-                _logger.LogError("Peer with ID {listenerUserId} failed to resume inbound of screen outbound {outboundId}. SFU service return error: {error}",
+                _logger.LogError("Peer with ID {listenerUserId} failed to resume inbound of watched outbound {outboundId}. SFU service return error: {error}",
                     listenerUserId, outbound.Id, resumeResult);
                 return null;
             }
@@ -553,15 +563,15 @@ public partial class HybridSessionPeerManager
             _inbounds[key] = inbound;
         }
 
-        _screenWatchers.Add(key);
+        _videoWatchers.Add(key);
         return inbound;
     }
 
     /// <returns>The paused inbound, or null when the listener did not receive the outbound.</returns>
-    private async Task<(SFUInboundCreateResult result, Inbound? inbound)> UnwatchScreenOutboundAsync(
+    private async Task<(SFUInboundCreateResult result, Inbound? inbound)> UnwatchOutboundAsync(
         int listenerUserId, Outbound? outbound)
     {
-        if (outbound == null || !_screenWatchers.Remove((listenerUserId, outbound.Id)))
+        if (outbound == null || !_videoWatchers.Remove((listenerUserId, outbound.Id)))
             return (SFUInboundCreateResult.NoError, null);
 
         if (!_inbounds.TryGetValue((listenerUserId, outbound.Id), out var watched))
@@ -577,7 +587,7 @@ public partial class HybridSessionPeerManager
         if (!EnsureReady("resume inbounds", listenerUserId))
             return ErrorCode.SFUUnavailable;
 
-        if (!_peers.ContainsKey(listenerUserId))
+        if (!_peers.TryGetValue(listenerUserId, out var listener))
         {
             _logger.LogError("Peer with ID {listenerUserId} failed to resume inbounds. Peer not exists.", listenerUserId);
             return ErrorCode.PeerNotFound;
@@ -594,10 +604,8 @@ public partial class HybridSessionPeerManager
             if (_readyInbounds.Contains(inbound.Id))
                 continue;
 
-            // An unwatched screen only waits to be watched, which resumes it then
-            var isScreen = _screenOutbounds.Values.Concat(_screenAudioOutbounds.Values)
-                .Any(outbound => outbound.Id == key.OutboundId);
-            if (isScreen && !_screenWatchers.Contains(key))
+            // An unwatched screen or camera only waits to be watched, which resumes it then
+            if (IsSentOnRequest(listener, inbound) && !_videoWatchers.Contains(key))
             {
                 _readyInbounds.Add(inbound.Id);
                 continue;
@@ -620,12 +628,17 @@ public partial class HybridSessionPeerManager
         return result;
     }, timedOut: ErrorCode.TimedOut);
 
+    /// <summary>The listener receives the inbound only while it watches, rather than from the start.</summary>
+    private static bool IsSentOnRequest(Peer listener, Inbound inbound) =>
+        inbound.SourceType == MediaSourceType.Screen ||
+        inbound.SourceType == MediaSourceType.Camera && !listener.ReceivesCameras;
+
     private async Task PauseScreenWatchersAsync(string outboundId)
     {
-        var watchers = _screenWatchers.Where(key => key.OutboundId == outboundId).ToList();
+        var watchers = _videoWatchers.Where(key => key.OutboundId == outboundId).ToList();
 
         foreach (var key in watchers)
-            _screenWatchers.Remove(key);
+            _videoWatchers.Remove(key);
 
         try
         {
@@ -667,16 +680,18 @@ public partial class HybridSessionPeerManager
         var dropCameras = !cameras && peer.ReceivesCameras;
         peer.SetMediaSubscription(voices, cameras);
 
-        if (dropVoices || dropCameras)
+        // Cameras it asked for one by one start over as sent to everyone: some may be paused
+        if (dropVoices || dropCameras || addCameras)
         {
             var dropped = _inbounds
                 .Where(pair => pair.Key.ListenerUserId == userId
                                && (dropVoices && pair.Value.SourceType == MediaSourceType.Microphone
-                                   || dropCameras && pair.Value.SourceType == MediaSourceType.Camera))
+                                   || (dropCameras || addCameras) && pair.Value.SourceType == MediaSourceType.Camera))
                 .ToList();
             foreach (var (key, inbound) in dropped)
             {
                 _inbounds.Remove(key);
+                _videoWatchers.Remove(key);
                 _readyInbounds.Remove(inbound.Id);
             }
 
@@ -693,20 +708,20 @@ public partial class HybridSessionPeerManager
     }, timedOut: ErrorCode.TimedOut);
 
     /// <summary>
-    /// Whether the SFU sends the listener media of the session: an inbound of a voice or a camera (paused only while
-    /// the client gets ready), or of a screen share or its sound it watches (one paused after watching is not).
+    /// Whether the SFU sends the listener media of the session: an inbound that comes without asking (paused only while
+    /// the client gets ready), or one it watches (one paused after watching is not).
     /// </summary>
-    private bool IsListening(int listenerUserId) =>
-        _inbounds.Any(pair => pair.Key.ListenerUserId == listenerUserId
-                              && (pair.Value.SourceType is MediaSourceType.Microphone or MediaSourceType.Camera
-                                  || _screenWatchers.Contains(pair.Key)));
+    private bool IsListening(Peer listener) =>
+        _inbounds.Any(pair => pair.Key.ListenerUserId == listener.UserId
+                              && (!IsSentOnRequest(listener, pair.Value)
+                                  || _videoWatchers.Contains(pair.Key)));
 
     /// <summary>Tells the session whose listening changed; run at the end of every locked change.</summary>
     private async Task RefreshListeningAsync()
     {
         foreach (var peer in _peers.Values)
         {
-            if (peer.SetListening(peer.State != HybridSessionPeerState.Closed && IsListening(peer.UserId)))
+            if (peer.SetListening(peer.State != HybridSessionPeerState.Closed && IsListening(peer)))
                 await _coordinatorEventBus.PublishAsync(
                     new HybridSessionPeerListeningChangedEvent(Model.Id, peer.UserId, peer.IsListening));
         }
@@ -747,7 +762,8 @@ public partial class HybridSessionPeerManager
         try
         {
             var (result, inbound) = await Gateway.AddInbound(Model.Id, listenerUserId, outbound,
-                Model.Media.ForInbound(outbound.MediaType));
+                TrackMediaSettings.ForInbound(outbound.MediaType,
+                    _peers.TryGetValue(listenerUserId, out var listener) ? listener.ReceiveSettings : null));
             if (result == SFUInboundCreateResult.NoError && inbound != null)
                 return inbound;
 
@@ -770,7 +786,7 @@ public partial class HybridSessionPeerManager
         foreach (var (key, inbound) in consumed)
         {
             _inbounds.Remove(key);
-            _screenWatchers.Remove(key);
+            _videoWatchers.Remove(key);
             _readyInbounds.Remove(inbound.Id);
         }
 
@@ -855,7 +871,7 @@ public partial class HybridSessionPeerManager
                 _readyInbounds.Remove(inbound.Id);
         }
 
-        _screenWatchers.RemoveWhere(key => key.OutboundId == outboundId);
+        _videoWatchers.RemoveWhere(key => key.OutboundId == outboundId);
     }
 
     private void ResetMediaState()
@@ -866,7 +882,7 @@ public partial class HybridSessionPeerManager
         _screenAudioOutbounds.Clear();
         _screenMediaSettings.Clear();
         _inbounds.Clear();
-        _screenWatchers.Clear();
+        _videoWatchers.Clear();
         _readyInbounds.Clear();
 
         foreach (var peer in _peers.Values)

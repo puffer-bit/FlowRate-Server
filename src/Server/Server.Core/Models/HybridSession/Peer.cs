@@ -1,7 +1,7 @@
 using System.Collections.Immutable;
 using Server.Core.Enums;
 using Shared.Enums;
-using Shared.Models.Media;
+using Shared.Enums.WebRTC;
 
 namespace Server.Core.Models.HybridSession;
 
@@ -33,7 +33,21 @@ public sealed class Peer
     /// <summary>The peer receives the voices of the others; see <see cref="ReceivesMediaByDefault"/>.</summary>
     public bool ReceivesVoices { get; private set; } = true;
 
-    /// <summary>The peer receives the cameras of the others; see <see cref="ReceivesMediaByDefault"/>.</summary>
+    /// <summary>
+    /// The client asks for each camera it wants, so none is sent to it on its own.
+    /// </summary>
+    public bool IsCameraOnDemand { get; private set; }
+
+    /// <summary>The video codecs the device of the user decodes; null when its client does not tell.</summary>
+    public IReadOnlyList<WebRTCVideoCodecs>? DecodedCodecs { get; private set; }
+
+    /// <summary>How the streams of the others are sent to the peer; null for the usual.</summary>
+    public ReceiveSettings? ReceiveSettings { get; private set; }
+
+    /// <summary>
+    /// The peer receives the cameras of the others without asking for each; see <see cref="ReceivesMediaByDefault"/>
+    /// and <see cref="IsCameraOnDemand"/>.
+    /// </summary>
     public bool ReceivesCameras { get; private set; } = true;
 
     /// <summary>
@@ -167,24 +181,33 @@ public sealed class Peer
         IsScreenShareActive = false;
         IsScreenAudioActive = false;
         IsCameraActive = false;
-        ScreenShareProfile = H264Profile.ConstrainedBaseline;
-        CameraProfile = H264Profile.ConstrainedBaseline;
+        ScreenShareStream = null;
+        CameraStream = null;
         IsAfk = false;
         AfkReason = null;
         WatchedScreenShares = ImmutableHashSet<int>.Empty;
         ReceivesVoices = ReceivesMediaByDefault;
-        ReceivesCameras = ReceivesMediaByDefault;
+        ReceivesCameras = ReceivesMediaByDefault && !IsCameraOnDemand;
     }
 
     /// <summary>
     /// Sets what the peer receives without asking (a bot nothing) and starts it over from that, as on joining.
     /// </summary>
-    public void UseMediaByDefault(bool receives)
+    /// <param name="isCameraOnDemand">The client asks for each camera it wants.</param>
+    public void UseMediaByDefault(bool receives, bool isCameraOnDemand = false)
     {
         ReceivesMediaByDefault = receives;
+        IsCameraOnDemand = isCameraOnDemand;
         ReceivesVoices = receives;
-        ReceivesCameras = receives;
+        ReceivesCameras = receives && !isCameraOnDemand;
     }
+
+    /// <summary>Notes what the device the user joins from decodes; codecs this server does not know are left out.</summary>
+    public void SetDecodedCodecs(IEnumerable<WebRTCVideoCodecs>? codecs) =>
+        DecodedCodecs = codecs?.Where(codec => codec != WebRTCVideoCodecs.Undefined && Enum.IsDefined(codec))
+            .Distinct().ToArray();
+
+    public void SetReceiveSettings(ReceiveSettings? settings) => ReceiveSettings = settings;
 
     public void SetMediaSubscription(bool voices, bool cameras)
     {
@@ -251,28 +274,28 @@ public sealed class Peer
     }
 
     /// <param name="hasAudio">The share carries the sound of the shared application or system; ignored when stopped.</param>
-    /// <param name="profile">The H.264 profile of the picture; null keeps the one it has.</param>
-    public void SetScreenShareActive(bool isActive, bool hasAudio = false, H264Profile? profile = null)
+    /// <param name="stream">How the picture is sent; null keeps what it is.</param>
+    public void SetScreenShareActive(bool isActive, bool hasAudio = false, VideoStream? stream = null)
     {
         IsScreenShareActive = isActive;
         IsScreenAudioActive = isActive && hasAudio;
-        ScreenShareProfile = isActive ? profile ?? ScreenShareProfile : H264Profile.ConstrainedBaseline;
+        ScreenShareStream = isActive ? stream ?? ScreenShareStream : null;
     }
 
-    public void SetCameraActive(bool isActive, H264Profile profile = H264Profile.ConstrainedBaseline)
+    public void SetCameraActive(bool isActive, VideoStream? stream = null)
     {
         IsCameraActive = isActive;
-        CameraProfile = isActive ? profile : H264Profile.ConstrainedBaseline;
+        CameraStream = isActive ? stream : null;
     }
 
-    /// <summary>The H.264 profile of the screen share, while there is one.</summary>
-    public H264Profile ScreenShareProfile { get; private set; }
+    /// <summary>How the screen share is sent, while there is one.</summary>
+    public VideoStream? ScreenShareStream { get; private set; }
 
-    /// <summary>The H.264 profile of the camera, while it is on.</summary>
-    public H264Profile CameraProfile { get; private set; }
+    /// <summary>How the camera is sent, while it is on.</summary>
+    public VideoStream? CameraStream { get; private set; }
 
     public PeerSnapshot ToSnapshot() =>
         new(UserId, State, IsTransportConnected, IsApproved, IsRejected, IsMicrophoneMuted, IsScreenShareActive, IsSoundMuted,
-            IsScreenAudioActive, IsAfk, AfkReason, WatchedScreenShares, IsCameraActive, IsListening, ScreenShareProfile,
-            CameraProfile);
+            IsScreenAudioActive, IsAfk, AfkReason, WatchedScreenShares, IsCameraActive, IsListening, ScreenShareStream,
+            CameraStream, DecodedCodecs);
 }

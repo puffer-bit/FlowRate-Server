@@ -26,9 +26,6 @@ public class HybridSessionSettingsTests
     private readonly HybridSessionModel _room = new(7, "coordinator", "room", 10, WebRTCEngine.Mediasoup);
     private readonly HybridSessionModel _hall = new(8, "coordinator", "hall", 10, WebRTCEngine.Mediasoup);
 
-    private static readonly HybridMediaSettings LossyMedia = new(CameraCodec: WebRTCVideoCodecs.H264,
-        IsAudioNackEnabled: true, OpusPacketLossPercent: 25, VoiceJitterBufferMs: 160);
-
     private async Task<HybridSessionManager> CreateManager()
     {
         _repository.Setup(r => r.GetByCoordinatorIdAsync("coordinator", It.IsAny<CancellationToken>()))
@@ -138,11 +135,10 @@ public class HybridSessionSettingsTests
     {
         using var manager = await CreateManager();
 
-        var result = await manager.ChangeSettingsAsync(7, "lounge", 5, true, LossyMedia, 3);
+        var result = await manager.ChangeSettingsAsync(7, "lounge", 5, true, 3);
 
         Assert.Equal(null, result);
         Assert.Equal(("lounge", 5, true), (_room.Name, _room.Capacity, _room.IsApprovalRequired));
-        Assert.Equal(LossyMedia, _room.Media);
         _repository.Verify(r => r.UpdateAsync(_room, It.IsAny<CancellationToken>()), Times.Once);
         var evt = Assert.Single(_events.Of<HybridSessionReconfiguredEvent>());
         Assert.Same(_room, evt.Session);
@@ -154,7 +150,7 @@ public class HybridSessionSettingsTests
     {
         using var manager = await CreateManager();
 
-        var result = await manager.ChangeSettingsAsync(7, "room", 4, false, HybridMediaSettings.Default, 1);
+        var result = await manager.ChangeSettingsAsync(7, "room", 4, false, 1);
 
         Assert.Equal(null, result);
         Assert.Equal(4, _room.Capacity);
@@ -165,7 +161,7 @@ public class HybridSessionSettingsTests
     {
         using var manager = await CreateManager();
 
-        var result = await manager.ChangeSettingsAsync(7, "hall", 10, false, HybridMediaSettings.Default, 1);
+        var result = await manager.ChangeSettingsAsync(7, "hall", 10, false, 1);
 
         Assert.Equal(ErrorCode.NameTaken, result);
         Assert.Equal("room", _room.Name);
@@ -178,7 +174,7 @@ public class HybridSessionSettingsTests
         using var manager = await CreateManager();
         AddPeers(7, 3);
 
-        var result = await manager.ChangeSettingsAsync(7, "room", 2, false, HybridMediaSettings.Default, 1);
+        var result = await manager.ChangeSettingsAsync(7, "room", 2, false, 1);
 
         Assert.Equal(ErrorCode.InvalidValue, result);
         Assert.Equal(10, _room.Capacity);
@@ -190,7 +186,7 @@ public class HybridSessionSettingsTests
     {
         using var manager = await CreateManager();
 
-        var result = await manager.ChangeSettingsAsync(99, "room", 10, false, HybridMediaSettings.Default, 1);
+        var result = await manager.ChangeSettingsAsync(99, "room", 10, false, 1);
 
         Assert.Equal(ErrorCode.SessionNotFound, result);
     }
@@ -202,11 +198,10 @@ public class HybridSessionSettingsTests
         _repository.Setup(r => r.UpdateAsync(It.IsAny<HybridSessionModel>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException());
 
-        var result = await manager.ChangeSettingsAsync(7, "lounge", 5, true, LossyMedia, 1);
+        var result = await manager.ChangeSettingsAsync(7, "lounge", 5, true, 1);
 
         Assert.Equal(ErrorCode.Internal, result);
         Assert.Equal(("room", 10, false), (_room.Name, _room.Capacity, _room.IsApprovalRequired));
-        Assert.Equal(HybridMediaSettings.Default, _room.Media);
         Assert.Empty(_events.Events);
     }
 }

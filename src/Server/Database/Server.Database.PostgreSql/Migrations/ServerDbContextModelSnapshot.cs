@@ -1435,12 +1435,6 @@ namespace Server.Database.PostgreSql.Migrations
                 {
                     b.HasBaseType("Server.Database.Entities.SessionEntity");
 
-                    b.Property<int>("AudioCodec")
-                        .HasColumnType("integer");
-
-                    b.Property<int>("CameraCodec")
-                        .HasColumnType("integer");
-
                     b.Property<int>("ConnectedUsersCount")
                         .HasColumnType("integer");
 
@@ -1464,38 +1458,8 @@ namespace Server.Database.PostgreSql.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
 
-                    b.Property<bool>("IsAudioNackEnabled")
-                        .HasColumnType("boolean");
-
                     b.Property<bool>("IsHostMustApprove")
                         .HasColumnType("boolean");
-
-                    b.Property<bool>("IsOpusFecEnabled")
-                        .HasColumnType("boolean");
-
-                    b.Property<bool>("IsVideoNackEnabled")
-                        .HasColumnType("boolean");
-
-                    b.Property<bool>("IsVideoRtxEnabled")
-                        .HasColumnType("boolean");
-
-                    b.Property<bool>("IsVoiceDtxEnabled")
-                        .HasColumnType("boolean");
-
-                    b.Property<int>("KeyFrameRequestDelayMs")
-                        .HasColumnType("integer");
-
-                    b.Property<int>("OpusPacketLossPercent")
-                        .HasColumnType("integer");
-
-                    b.Property<int>("ScreenCodec")
-                        .HasColumnType("integer");
-
-                    b.Property<int>("VideoJitterBufferMs")
-                        .HasColumnType("integer");
-
-                    b.Property<int>("VoiceJitterBufferMs")
-                        .HasColumnType("integer");
 
                     b.ToTable("HybridSessions", (string)null);
                 });
