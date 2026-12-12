@@ -1229,6 +1229,23 @@ public class HybridSessionPeerManagerTests
     }
 
     [Fact]
+    public async Task StopScreenShare_ThenStartInAnotherProfile_ReplacesThePausedOutbound()
+    {
+        var manager = await CreateManager();
+        await JoinAndConnect(manager, HostId, GuestId);
+        var (_, first, _) = await manager.StartScreenShareAsync(HostId, ScreenOffer with { H264Profile = H264Profile.High });
+        await manager.StopScreenShareAsync(HostId, HostId);
+
+        var (result, second, _) = await manager.StartScreenShareAsync(HostId, ScreenOffer);
+
+        Assert.Null(result);
+        Assert.NotEqual(first!.Id, second!.Id);
+        Assert.Equal(H264Profile.ConstrainedBaseline, second.Profile);
+        Assert.Equal(1, _gateway.CallCount($"RemoveOutbound:{first.Id}"));
+        Assert.Equal(0, _gateway.CallCount($"ResumeOutbound:{first.Id}"));
+    }
+
+    [Fact]
     public async Task StartVoice_OfferedAgain_KeepsTheSameStream_AndReplacesAnotherOne()
     {
         var manager = await CreateManager();
