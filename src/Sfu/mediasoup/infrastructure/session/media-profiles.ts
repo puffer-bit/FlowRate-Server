@@ -16,8 +16,8 @@ const H264 = {
     }
 };
 /**
- * H.264 High next to Constrained Baseline, at the highest level (5.2): libwebrtc offers High at 3.1
- * whatever it sends, and the level only tells a decoder what to be ready for.
+ * H.264 High next to Constrained Baseline. A producer keeps the level it offered; the router one is the
+ * highest (5.2), and level-asymmetry-allowed lets any level through.
  */
 const H264_HIGH = {
     mimeType: 'video/H264',
@@ -231,11 +231,6 @@ export interface OutboundOffer {
     codecs: OfferedCodec[];
     headerExtensions?: OfferedHeaderExtension[];
     rids?: string[];
-    /**
-     * The client encodes H.264 High. Its WebRTC engine offers every common profile whatever it encodes,
-     * so High is taken only when this asks for it.
-     */
-    h264High?: boolean;
 }
 
 /** No codec of an offer fits the profile of its source: the client cannot send what the session uses. */
@@ -305,19 +300,17 @@ export function getOfferedRtpParameters(profile: MediaProfile, offer: OutboundOf
     if (!offer.ssrc)
         throw new UnsupportedMediaError('The offered stream has no SSRC');
 
-    // H.264 in the profile the client encodes: High where it asks for it and offers it, otherwise
-    // Constrained Baseline
-    const isH264 = profile.codec.mimeType.toLowerCase() === 'video/h264';
-    const fitsInOrder: H264Fit[] = isH264 ? (offer.h264High ? ['high', 'baseline'] : ['baseline']) : [undefined];
-    const offered = fitsInOrder
-        .map(fit => offer.codecs.find(candidate => fits(candidate, profile.codec) && (!isH264 || h264Fit(candidate, profile.codec) === fit)))
-        .find(candidate => candidate !== undefined);
+    // H.264 High wins over Constrained Baseline: a client offers it only when it encodes it
+    const offered = offer.codecs.find(candidate => fits(candidate, profile.codec) &&
+            (profile.codec.mimeType.toLowerCase() !== 'video/h264' || h264Fit(candidate, profile.codec) === 'high'))
+        ?? offer.codecs.find(candidate => fits(candidate, profile.codec));
     if (!offered)
         throw new UnsupportedMediaError(`None of the offered codecs is ${profile.codec.mimeType}`);
 
-    // As plain High (6400): mediasoup reads 640c as Constrained High, another profile
-    const base: RtpCodecParameters = isH264 && h264Fit(offered, profile.codec) === 'high'
-        ? { ...profile.codec, parameters: { ...H264_HIGH.parameters } }
+    const offeredProfileLevelId = parseFormatParameters(offered.parameters)['profile-level-id']?.toLowerCase();
+    const base: RtpCodecParameters = h264Fit(offered, profile.codec) === 'high'
+        // As plain High (6400) with the offered level: mediasoup reads 640c as Constrained High, another profile
+        ? { ...profile.codec, parameters: { ...H264_HIGH.parameters, 'profile-level-id': `6400${offeredProfileLevelId!.slice(4)}` } }
         : profile.codec;
 
     const rtxPayloadType = profile.rtx && offer.rtxSsrc && offered.rtxPayloadType ? offered.rtxPayloadType : undefined;

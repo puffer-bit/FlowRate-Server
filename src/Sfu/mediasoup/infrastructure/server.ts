@@ -148,8 +148,7 @@ export class SFUServer {
                 rtxPayloadType: codec.rtx_payload_type
             })),
             headerExtensions: (offer.header_extensions ?? []).map((extension: any) => ({ uri: extension.uri, id: extension.id })),
-            rids: offer.rids ?? [],
-            h264High: offer.h264_high === true
+            rids: offer.rids ?? []
         };
     }
 
