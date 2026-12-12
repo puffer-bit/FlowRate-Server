@@ -39,8 +39,7 @@ public static class CoordinatorMapperExtensions
             AllowOriginalImages = model.Media.AllowOriginalImages,
             VideoMaxSide = model.Media.VideoMaxSide,
             AllowOriginalVideos = model.Media.AllowOriginalVideos,
-            SettingsRevision = model.Revision,
-            Features = [..Shared.Protocol.ServerFeatures.All]
+            SettingsRevision = model.Revision
         };
     }
 

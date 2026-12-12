@@ -188,8 +188,7 @@ export class SFUServer {
             mime_type: codec?.mimeType ?? '',
             payload_type: codec?.payloadType ?? 0,
             clock_rate: codec?.clockRate ?? 0,
-            channels: codec?.channels ?? 1,
-            profile_level_id: String(codec?.parameters?.['profile-level-id'] ?? '')
+            channels: codec?.channels ?? 1
         };
     }
 

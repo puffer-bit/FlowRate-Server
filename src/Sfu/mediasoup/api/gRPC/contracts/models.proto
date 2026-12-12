@@ -21,8 +21,6 @@ message RtpCodec {
   uint32 payload_type = 2;
   uint32 clock_rate = 3;
   uint32 channels = 4;
-  // profile-level-id of an H.264 codec, empty for others
-  string profile_level_id = 5;
 }
 
 message IceCandidate {

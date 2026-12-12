@@ -162,7 +162,6 @@ public partial class MediasoupGateway : ISFUGateway
             PayloadType = (int)(response.Codec?.PayloadType ?? 0),
             ClockRate = (int)(response.Codec?.ClockRate ?? 0),
             Channels = (int)(response.Codec?.Channels ?? 1),
-            Profile = ToH264Profile(response.Codec?.ProfileLevelId),
             RtxPayloadType = (int)response.RtxPayloadType,
             RtxSSRC = response.RtxSsrc,
             TransportCcExtensionId = (int)response.TransportCcExtensionId,
@@ -171,12 +170,6 @@ public partial class MediasoupGateway : ISFUGateway
             IsDtxEnabled = settings.IsDtxEnabled
         });
     }
-
-    /// <summary>High for a profile-level-id with profile_idc 0x64; anything else is read as Constrained Baseline.</summary>
-    internal static Shared.Models.Media.H264Profile ToH264Profile(string? profileLevelId) =>
-        profileLevelId is { Length: 6 } && profileLevelId.StartsWith("64", StringComparison.Ordinal)
-            ? Shared.Models.Media.H264Profile.High
-            : Shared.Models.Media.H264Profile.ConstrainedBaseline;
 
     private static Server.Api.Grpc.OutboundOffer ToProto(Shared.Models.Media.OutboundOffer offer)
     {
@@ -302,7 +295,6 @@ public partial class MediasoupGateway : ISFUGateway
             PayloadType = (int)(response.Codec?.PayloadType ?? 0),
             ClockRate = (int)(response.Codec?.ClockRate ?? 0),
             Channels = (int)(response.Codec?.Channels ?? 1),
-            Profile = ToH264Profile(response.Codec?.ProfileLevelId),
             IsNackEnabled = settings.IsNackEnabled,
             JitterBufferMs = settings.JitterBufferMs
         });

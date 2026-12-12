@@ -95,29 +95,3 @@ test('an offer without the codec of the session, without SSRC or with layers is 
         mid: '1', ssrc: 5, codecs: LIBWEBRTC_VIDEO.filter(codec => codec.payloadType !== 109)
     }), UnsupportedMediaError);
 });
-
-test('an offered H.264 High wins over Constrained Baseline and keeps its level', () => {
-    const profile = getMediaProfile(MediaSourceType.Screen, MediaType.Video);
-    const parameters = getOfferedRtpParameters(profile, {
-        mid: '3', ssrc: 1111, codecs: [
-            ...LIBWEBRTC_VIDEO,
-            { mimeType: 'video/H264', payloadType: 115, clockRate: 90000,
-                parameters: 'level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=640c2a' }
-        ]
-    });
-    assert.equal(parameters.codecs[0]!.payloadType, 115);
-    assert.equal(parameters.codecs[0]!.parameters?.['profile-level-id'], '64002a');
-});
-
-test('High in packetization mode 0 is not taken', () => {
-    const profile = getMediaProfile(MediaSourceType.Screen, MediaType.Video);
-    const parameters = getOfferedRtpParameters(profile, {
-        mid: '3', ssrc: 1111, codecs: [
-            { mimeType: 'video/H264', payloadType: 115, clockRate: 90000,
-                parameters: 'level-asymmetry-allowed=1;packetization-mode=0;profile-level-id=640c2a' },
-            ...LIBWEBRTC_VIDEO
-        ]
-    });
-    assert.equal(parameters.codecs[0]!.payloadType, 109);
-    assert.equal(parameters.codecs[0]!.parameters?.['profile-level-id'], '42e01f');
-});
