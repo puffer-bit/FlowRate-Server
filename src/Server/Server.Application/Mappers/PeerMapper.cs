@@ -21,6 +21,8 @@ public static class PeerMapperExtensions
             IsScreenShareActive = peer.IsScreenShareActive,
             IsScreenAudioActive = peer.IsScreenAudioActive,
             IsVideoShareActive = peer.IsCameraActive,
+            ScreenShareProfile = peer.ScreenShareProfile,
+            VideoShareProfile = peer.CameraProfile,
             IsListening = peer.IsListening,
             IsAfk = peer.IsAfk,
             AfkMessage = peer.AfkReason,
