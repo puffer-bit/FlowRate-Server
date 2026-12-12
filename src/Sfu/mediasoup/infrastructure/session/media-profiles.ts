@@ -15,6 +15,20 @@ const H264 = {
         'level-asymmetry-allowed': 1
     }
 };
+/**
+ * H.264 High next to Constrained Baseline. A producer keeps the level it offered; the router one is the
+ * highest (5.2), and level-asymmetry-allowed lets any level through.
+ */
+const H264_HIGH = {
+    mimeType: 'video/H264',
+    clockRate: 90000,
+    payloadType: 106,
+    parameters: {
+        'packetization-mode': 1,
+        'profile-level-id': '640034',
+        'level-asymmetry-allowed': 1
+    }
+};
 
 const VIDEO_CODECS: Record<string, RtpCodecParameters> = {
     'video/vp8': VP8,
@@ -55,7 +69,7 @@ export function getProducerHeaderExtensions(codec: RtpCodecParameters): RtpHeade
 /** Codecs of every session router; each profile below must match one of them. */
 export const ROUTER_CODECS: RtpCodecCapability[] = [
     { kind: 'audio', mimeType: OPUS.mimeType, clockRate: OPUS.clockRate, channels: OPUS.channels, preferredPayloadType: OPUS.payloadType },
-    ...Object.values(VIDEO_CODECS).map<RtpCodecCapability>(({ payloadType, ...codec }) => ({
+    ...[...Object.values(VIDEO_CODECS), H264_HIGH].map<RtpCodecCapability>(({ payloadType, ...codec }) => ({
         kind: 'video', preferredPayloadType: payloadType, ...codec
     }))
 ];
@@ -235,8 +249,8 @@ function parseFormatParameters(line: string | undefined): Record<string, string>
 }
 
 /**
- * Constrained Baseline, the only H.264 profile the router has: profile_idc 0x42 with constraint_set1
- * (RFC 6184, 8.1). 42e01f, 42c01f and 4240xx are all of it; 42001f is Baseline.
+ * Constrained Baseline: profile_idc 0x42 with constraint_set1 (RFC 6184, 8.1). 42e01f, 42c01f and
+ * 4240xx are all of it; 42001f is Baseline.
  */
 function isConstrainedBaseline(profileLevelId: string | undefined): boolean {
     if (!profileLevelId || profileLevelId.length !== 6)
@@ -246,6 +260,21 @@ function isConstrainedBaseline(profileLevelId: string | undefined): boolean {
     return profileIdc === 0x42 && (iop & 0x40) !== 0;
 }
 
+/** High: profile_idc 0x64, any constraints and level. */
+function isHigh(profileLevelId: string | undefined): boolean {
+    return !!profileLevelId && profileLevelId.length === 6 && parseInt(profileLevelId.slice(0, 2), 16) === 0x64;
+}
+
+type H264Fit = 'high' | 'baseline' | undefined;
+
+function h264Fit(offered: OfferedCodec, codec: RtpCodecParameters): H264Fit {
+    const parameters = parseFormatParameters(offered.parameters);
+    if (parameters['packetization-mode'] !== String(codec.parameters?.['packetization-mode'] ?? 0))
+        return undefined;
+    const profileLevelId = parameters['profile-level-id']?.toLowerCase();
+    return isHigh(profileLevelId) ? 'high' : isConstrainedBaseline(profileLevelId) ? 'baseline' : undefined;
+}
+
 function fits(offered: OfferedCodec, codec: RtpCodecParameters): boolean {
     if (offered.mimeType.toLowerCase() !== codec.mimeType.toLowerCase() || offered.clockRate !== codec.clockRate)
         return false;
@@ -253,11 +282,8 @@ function fits(offered: OfferedCodec, codec: RtpCodecParameters): boolean {
     if (codec.mimeType.toLowerCase() === 'audio/opus')
         return (offered.channels ?? 0) === (codec.channels ?? 2);
 
-    if (codec.mimeType.toLowerCase() === 'video/h264') {
-        const parameters = parseFormatParameters(offered.parameters);
-        return parameters['packetization-mode'] === String(codec.parameters?.['packetization-mode'] ?? 0) &&
-            isConstrainedBaseline(parameters['profile-level-id']?.toLowerCase());
-    }
+    if (codec.mimeType.toLowerCase() === 'video/h264')
+        return h264Fit(offered, codec) !== undefined;
 
     return true;
 }
@@ -274,13 +300,22 @@ export function getOfferedRtpParameters(profile: MediaProfile, offer: OutboundOf
     if (!offer.ssrc)
         throw new UnsupportedMediaError('The offered stream has no SSRC');
 
-    const offered = offer.codecs.find(candidate => fits(candidate, profile.codec));
+    // H.264 High wins over Constrained Baseline: a client offers it only when it encodes it
+    const offered = offer.codecs.find(candidate => fits(candidate, profile.codec) &&
+            (profile.codec.mimeType.toLowerCase() !== 'video/h264' || h264Fit(candidate, profile.codec) === 'high'))
+        ?? offer.codecs.find(candidate => fits(candidate, profile.codec));
     if (!offered)
         throw new UnsupportedMediaError(`None of the offered codecs is ${profile.codec.mimeType}`);
 
+    const offeredProfileLevelId = parseFormatParameters(offered.parameters)['profile-level-id']?.toLowerCase();
+    const base: RtpCodecParameters = h264Fit(offered, profile.codec) === 'high'
+        // As plain High (6400) with the offered level: mediasoup reads 640c as Constrained High, another profile
+        ? { ...profile.codec, parameters: { ...H264_HIGH.parameters, 'profile-level-id': `6400${offeredProfileLevelId!.slice(4)}` } }
+        : profile.codec;
+
     const rtxPayloadType = profile.rtx && offer.rtxSsrc && offered.rtxPayloadType ? offered.rtxPayloadType : undefined;
     const codec: RtpCodecParameters = {
-        ...profile.codec,
+        ...base,
         payloadType: offered.payloadType,
         // Without RTX the client resends nothing, so a NACK of the SFU would go unanswered
         rtcpFeedback: rtxPayloadType === undefined
