@@ -29,8 +29,10 @@ public interface IHybridSessionPeerManager : IDisposable
     /// <param name="pastCapacity">The user may join although the session is full.</param>
     /// <param name="mayApprove">The user may let joiners in, so a session asking for approval admits them at once.</param>
     /// <param name="isBot">The user is a bot, which receives no voices or cameras until it asks.</param>
+    /// <param name="isCameraOnDemand">The client asks for each camera it wants.</param>
     Task<(ErrorCode? result, TransportData? transportData)> AddPeerAsync(int userId, string clientEpoch,
-        string? connectionId = null, bool pastCapacity = false, bool mayApprove = false, bool isBot = false);
+        string? connectionId = null, bool pastCapacity = false, bool mayApprove = false, bool isBot = false,
+        bool isCameraOnDemand = false);
     Task<ErrorCode?> ConnectPeerAsync(int userId, DTLSParameters dtlsParameters);
     Task<ErrorCode?> ApprovePeerAsync(int initiatorId, int userId);
     Task<ErrorCode?> RejectPeerAsync(int initiatorId, int userId, string? reason = null);
@@ -73,8 +75,9 @@ public interface IHybridSessionPeerManager : IDisposable
         OutboundOffer offer, OutboundOffer? audioOffer = null);
     Task<ErrorCode?> StopScreenShareAsync(int initiatorId, int userId);
     /// <returns>The inbound of the picture and, when the share carries sound, the inbound of the sound.</returns>
-    Task<(ErrorCode? result, Inbound? inbound, Inbound? audioInbound)> SetScreenShareWatchAsync(
-        int listenerUserId, int userId, bool isWatching);
+    /// <param name="source">The screen share or the camera of the user.</param>
+    Task<(ErrorCode? result, Inbound? inbound, Inbound? audioInbound)> SetVideoWatchAsync(
+        int listenerUserId, int userId, MediaSourceType source, bool isWatching);
     Task<ErrorCode?> ResumeInboundsAsync(int listenerUserId, IReadOnlyCollection<string> inboundIds);
     /// <summary>
     /// Whether the peer receives the voices and the cameras of the others: the running ones are sent at once, given

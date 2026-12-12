@@ -18,5 +18,5 @@ public sealed record PeerSnapshot(
     IReadOnlyCollection<int>? WatchedScreenShares = null,
     bool IsCameraActive = false,
     bool IsListening = false,
-    Shared.Models.Media.H264Profile ScreenShareProfile = Shared.Models.Media.H264Profile.ConstrainedBaseline,
-    Shared.Models.Media.H264Profile CameraProfile = Shared.Models.Media.H264Profile.ConstrainedBaseline);
+    Shared.Models.Media.VideoStreamInfo? ScreenShareStream = null,
+    Shared.Models.Media.VideoStreamInfo? CameraStream = null);

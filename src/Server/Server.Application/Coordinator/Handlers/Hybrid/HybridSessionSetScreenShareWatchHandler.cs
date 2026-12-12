@@ -23,8 +23,8 @@ public class HybridSessionSetScreenShareWatchHandler : HybridSessionRequestHandl
 
     protected override async Task<BaseMessage> HandleAsync(HybridSessionSetScreenShareWatchRequest request, IHybridSession session)
     {
-        var (result, inbound, audioInbound) = await session.PeerManager.SetScreenShareWatchAsync(request.SenderId,
-            request.SharerUserId, request.IsWatching);
+        var (result, inbound, audioInbound) = await session.PeerManager.SetVideoWatchAsync(request.SenderId,
+            request.SharerUserId, request.Source, request.IsWatching);
         return request.Answer(result, () => request.ToResponse(inbound, audioInbound));
     }
 }

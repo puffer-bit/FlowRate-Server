@@ -31,6 +31,24 @@ public class TrackMediaSettingsTests
     }
 
     [Fact]
+    public void Outbound_TheSenderGoesBeforeTheSession()
+    {
+        var asked = new OutboundStreamSettings
+        {
+            VideoCodec = WebRTCVideoCodecs.AV1, IsRtxEnabled = true, IsFecEnabled = false, FecLossPercent = 5, IsDtxEnabled = true
+        };
+        var video = Media.ForOutbound(MediaSourceType.Screen, MediaType.Video, asked);
+        var sound = Media.ForOutbound(MediaSourceType.Screen, MediaType.Audio, asked);
+
+        Assert.Equal((WebRTCVideoCodecs.AV1, true, true, 1000),
+            (video.VideoCodec, video.IsNackEnabled, video.IsRtxEnabled, video.KeyFrameRequestDelayMs));
+        Assert.Equal((WebRTCVideoCodecs.Undefined, false, 5, true),
+            (sound.VideoCodec, sound.IsFecEnabled, sound.FecLossPercent, sound.IsDtxEnabled));
+        Assert.Equal(WebRTCVideoCodecs.VP8, Media.ForOutbound(MediaSourceType.Screen, MediaType.Video,
+            new OutboundStreamSettings()).VideoCodec);
+    }
+
+    [Fact]
     public void Outbound_CarriesTheLossRecovery()
     {
         var outbound = Media.ForOutbound(MediaSourceType.Screen, MediaType.Video);
