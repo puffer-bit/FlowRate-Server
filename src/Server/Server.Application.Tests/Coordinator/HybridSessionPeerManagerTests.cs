@@ -1333,9 +1333,9 @@ public class HybridSessionPeerManagerTests
         Assert.Equal(2, _gateway.CallCount("CreatePeerTransport"));
         Assert.Equal(0, _gateway.CallCount("ClosePeerTransport"));
         Assert.Equal(HybridSessionPeerState.Connected, StateOf(manager, HostId));
-        Assert.Equal(TrackMediaSettings.ForOutbound(MediaSourceType.Screen, MediaType.Video, picture),
+        Assert.Equal(TrackMediaSettings.ForOutbound(MediaSourceType.Screen, MediaType.Video, picture.ToModel()),
             _gateway.OutboundSettings.ToArray()[2]);
-        Assert.Equal(TrackMediaSettings.ForOutbound(MediaSourceType.Screen, MediaType.Audio, sound),
+        Assert.Equal(TrackMediaSettings.ForOutbound(MediaSourceType.Screen, MediaType.Audio, sound.ToModel()),
             _gateway.OutboundSettings.Last());
     }
 

@@ -42,11 +42,8 @@ public class TrackMediaSettingsTests
     [Fact]
     public void Outbound_FollowsItsSender()
     {
-        var asked = new OutboundStreamSettings
-        {
-            VideoCodec = WebRTCVideoCodecs.AV1, IsRtxEnabled = false, KeyFrameRequestDelayMs = 300, IsFecEnabled = false,
-            IsDtxEnabled = true
-        };
+        var asked = new SendSettings(WebRTCVideoCodecs.AV1, IsRtxEnabled: false, KeyFrameRequestDelayMs: 300,
+            IsFecEnabled: false, IsDtxEnabled: true);
         var video = TrackMediaSettings.ForOutbound(MediaSourceType.Screen, MediaType.Video, asked);
         var sound = TrackMediaSettings.ForOutbound(MediaSourceType.Screen, MediaType.Audio, asked);
 
@@ -58,7 +55,7 @@ public class TrackMediaSettingsTests
     [Fact]
     public void Inbound_FollowsItsReceiverByKind()
     {
-        var asked = new InboundStreamSettings { IsVideoNackEnabled = false, IsAudioNackEnabled = true };
+        var asked = new ReceiveSettings(IsVideoNackEnabled: false, IsAudioNackEnabled: true);
 
         Assert.True(TrackMediaSettings.ForInbound(MediaType.Audio, asked).IsNackEnabled);
         Assert.False(TrackMediaSettings.ForInbound(MediaType.Video, asked).IsNackEnabled);

@@ -25,10 +25,10 @@ public static class TrackMediaSettings
 {
     /// <param name="asked">What the sender asks of its stream; null from older clients.</param>
     public static OutboundMediaSettings ForOutbound(MediaSourceType sourceType, MediaType mediaType,
-        OutboundStreamSettings? asked = null)
+        SendSettings? asked = null)
     {
         // A film or music in a screen share is not a pause, so only a voice goes quiet on its own
-        asked ??= new OutboundStreamSettings { IsDtxEnabled = sourceType == MediaSourceType.Microphone };
+        asked ??= new SendSettings(IsDtxEnabled: sourceType == MediaSourceType.Microphone);
 
         return new OutboundMediaSettings(
             mediaType != MediaType.Video ? WebRTCVideoCodecs.Undefined
@@ -43,26 +43,11 @@ public static class TrackMediaSettings
     }
 
     /// <param name="asked">What the receiver asks of the streams sent to it; null from older clients.</param>
-    public static InboundMediaSettings ForInbound(MediaType mediaType, InboundStreamSettings? asked = null)
+    public static InboundMediaSettings ForInbound(MediaType mediaType, ReceiveSettings? asked = null)
     {
-        asked ??= new InboundStreamSettings();
+        asked ??= new ReceiveSettings();
         return new InboundMediaSettings(mediaType == MediaType.Audio ? asked.IsAudioNackEnabled : asked.IsVideoNackEnabled);
     }
-
-    /// <summary>How a picture is sent, for those who may watch it.</summary>
-    /// <param name="outbound">A video the SFU took.</param>
-    public static VideoStreamInfo ToStreamInfo(this Outbound outbound) => new()
-    {
-        Codec = outbound.MimeType.ToLowerInvariant() switch
-        {
-            "video/vp8" => WebRTCVideoCodecs.VP8,
-            "video/h264" => WebRTCVideoCodecs.H264,
-            "video/av1" => WebRTCVideoCodecs.AV1,
-            _ => WebRTCVideoCodecs.Undefined
-        },
-        Profile = outbound.Profile,
-        IsRtxEnabled = outbound.RtxSSRC != 0
-    };
 
     // What older clients read in the session too, see HybridMediaSettingsDTO
     private static WebRTCVideoCodecs DefaultCodec(MediaSourceType sourceType) =>

@@ -2,7 +2,6 @@ using System.Collections.Immutable;
 using Server.Core.Enums;
 using Shared.Enums;
 using Shared.Enums.WebRTC;
-using Shared.Models.Media;
 
 namespace Server.Core.Models.HybridSession;
 
@@ -43,7 +42,7 @@ public sealed class Peer
     public IReadOnlyList<WebRTCVideoCodecs>? DecodedCodecs { get; private set; }
 
     /// <summary>How the streams of the others are sent to the peer; null for the usual.</summary>
-    public InboundStreamSettings? ReceiveSettings { get; private set; }
+    public ReceiveSettings? ReceiveSettings { get; private set; }
 
     /// <summary>
     /// The peer receives the cameras of the others without asking for each; see <see cref="ReceivesMediaByDefault"/>
@@ -208,7 +207,7 @@ public sealed class Peer
         DecodedCodecs = codecs?.Where(codec => codec != WebRTCVideoCodecs.Undefined && Enum.IsDefined(codec))
             .Distinct().ToArray();
 
-    public void SetReceiveSettings(InboundStreamSettings? settings) => ReceiveSettings = settings;
+    public void SetReceiveSettings(ReceiveSettings? settings) => ReceiveSettings = settings;
 
     public void SetMediaSubscription(bool voices, bool cameras)
     {
@@ -276,24 +275,24 @@ public sealed class Peer
 
     /// <param name="hasAudio">The share carries the sound of the shared application or system; ignored when stopped.</param>
     /// <param name="stream">How the picture is sent; null keeps what it is.</param>
-    public void SetScreenShareActive(bool isActive, bool hasAudio = false, VideoStreamInfo? stream = null)
+    public void SetScreenShareActive(bool isActive, bool hasAudio = false, VideoStream? stream = null)
     {
         IsScreenShareActive = isActive;
         IsScreenAudioActive = isActive && hasAudio;
         ScreenShareStream = isActive ? stream ?? ScreenShareStream : null;
     }
 
-    public void SetCameraActive(bool isActive, VideoStreamInfo? stream = null)
+    public void SetCameraActive(bool isActive, VideoStream? stream = null)
     {
         IsCameraActive = isActive;
         CameraStream = isActive ? stream : null;
     }
 
     /// <summary>How the screen share is sent, while there is one.</summary>
-    public VideoStreamInfo? ScreenShareStream { get; private set; }
+    public VideoStream? ScreenShareStream { get; private set; }
 
     /// <summary>How the camera is sent, while it is on.</summary>
-    public VideoStreamInfo? CameraStream { get; private set; }
+    public VideoStream? CameraStream { get; private set; }
 
     public PeerSnapshot ToSnapshot() =>
         new(UserId, State, IsTransportConnected, IsApproved, IsRejected, IsMicrophoneMuted, IsScreenShareActive, IsSoundMuted,

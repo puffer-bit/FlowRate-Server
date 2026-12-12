@@ -2,6 +2,7 @@ using Server.Application.Abstractions.Sfu;
 using Microsoft.Extensions.Logging;
 using Shared.Enums;
 using Shared.Models.Media;
+using Server.Application.Mappers;
 using Server.Core.Models.HybridSession;
 using Server.Application.Coordinator.Events;
 
@@ -48,7 +49,7 @@ public partial class HybridSessionPeerManager
         }
 
         var (result, outbound) = await Gateway.AddOutbound(Model.Id, userId, MediaSourceType.Microphone, MediaType.Audio,
-            TrackMediaSettings.ForOutbound(MediaSourceType.Microphone, MediaType.Audio, offer.Settings), offer);
+            TrackMediaSettings.ForOutbound(MediaSourceType.Microphone, MediaType.Audio, offer.Settings?.ToModel()), offer);
         if (result != SFUOutboundCreateResult.NoError || outbound == null)
         {
             _logger.LogError("Peer with ID {userId} failed to start voice. SFU service return error: {error}", userId, result);
@@ -226,14 +227,14 @@ public partial class HybridSessionPeerManager
         }
 
         var (result, outbound) = await Gateway.AddOutbound(Model.Id, userId, MediaSourceType.Camera, MediaType.Video,
-            TrackMediaSettings.ForOutbound(MediaSourceType.Camera, MediaType.Video, offer.Settings), offer);
+            TrackMediaSettings.ForOutbound(MediaSourceType.Camera, MediaType.Video, offer.Settings?.ToModel()), offer);
         if (result != SFUOutboundCreateResult.NoError || outbound == null)
             return (OutboundError(result), null);
 
         _cameraOutbounds[userId] = outbound;
-        var stream = outbound.ToStreamInfo();
+        var stream = outbound.ToVideoStream();
         peer.SetCameraActive(true, stream);
-        await _coordinatorEventBus.PublishAsync(new HybridSessionPeerAnnouncedVideoShareEvent(Model.Id, userId, stream));
+        await _coordinatorEventBus.PublishAsync(new HybridSessionPeerAnnouncedVideoShareEvent(Model.Id, userId, stream.ToDto()));
         await ConsumeAllAsync(_peers.Values
             .Where(listener => listener.UserId != userId && listener.CanReceiveMedia && listener.ReceivesCameras)
             .Select(listener => (listener.UserId, outbound)));
@@ -302,10 +303,10 @@ public partial class HybridSessionPeerManager
             }
         }
 
-        var stream = outbound.ToStreamInfo();
+        var stream = outbound.ToVideoStream();
         sharer.SetScreenShareActive(true, withAudio, stream);
         await _coordinatorEventBus.PublishAsync(new HybridSessionPeerStartedScreenShareEvent(Model.Id, userId,
-            HasAudio: withAudio, Stream: stream));
+            HasAudio: withAudio, Stream: stream.ToDto()));
 
         _logger.LogTrace("Peer with ID {userId} successful started screen share, with audio: {withAudio}.", userId, withAudio);
         return (null, outbound, audioOutbound);
@@ -356,7 +357,7 @@ public partial class HybridSessionPeerManager
     private async Task<(ErrorCode? result, Outbound? outbound)> PublishScreenAsync(int userId, MediaType mediaType,
         OutboundOffer offer, Dictionary<int, Outbound> outbounds)
     {
-        var settings = TrackMediaSettings.ForOutbound(MediaSourceType.Screen, mediaType, offer.Settings);
+        var settings = TrackMediaSettings.ForOutbound(MediaSourceType.Screen, mediaType, offer.Settings?.ToModel());
         if (outbounds.TryGetValue(userId, out var outbound))
         {
             // A producer keeps its profile: one paused in High cannot carry a share in Constrained Baseline

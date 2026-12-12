@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using Shared.Enums;
 using Shared.Models.Media.Transport;
 using Server.Core.Enums;
+using Server.Application.Mappers;
 using Server.Core.Models.HybridSession;
 using Server.Application.Coordinator.Events;
 using Server.Application.Abstractions.Sfu;
@@ -127,7 +128,7 @@ public partial class HybridSessionPeerManager : IHybridSessionPeerManager
         // A bot receives no voices or cameras until it asks, also after a rejoin
         peer!.UseMediaByDefault(!isBot, isCameraOnDemand);
         peer.SetDecodedCodecs(decodedCodecs);
-        peer.SetReceiveSettings(receiveSettings);
+        peer.SetReceiveSettings(receiveSettings?.ToModel());
 
         if (!IsReady)
         {
