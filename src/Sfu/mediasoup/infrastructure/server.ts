@@ -5,7 +5,7 @@ import type { IceCandidate, RtpCodecParameters, WebRtcTransport } from "mediasou
 import type { SfuConfig } from "./config.js";
 import type { Session } from "./session/session.js";
 import { requireAuth } from "./auth.js";
-import { UnsupportedMediaError, type OutboundOffer } from "./session/media-profiles.js";
+import { UnsupportedMediaError, type OutboundOffer } from "./session/offered-producer.js";
 
 class NotFoundError extends Error {}
 

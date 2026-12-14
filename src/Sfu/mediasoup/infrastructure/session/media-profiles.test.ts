@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { MediaSourceType } from '../../core/enums/media-source-type.js';
 import { MediaType } from '../../core/enums/media-type.js';
-import { AV1_DEPENDENCY_DESCRIPTOR, getMediaProfile, getOfferedRtpParameters, getRtxPayloadType, getTransportCcExtensionId, ROUTER_CODECS, UnsupportedMediaError, type OfferedCodec } from './media-profiles.js';
+import { AV1_DEPENDENCY_DESCRIPTOR, getMediaProfile, getRtxPayloadType, ROUTER_CODECS } from './media-profiles.js';
+import { getOfferedRtpParameters, getTransportCcExtensionId, UnsupportedMediaError, type OfferedCodec } from './offered-producer.js';
 
 test('AV1 producers match the router and retain RTX and transport feedback', () => {
     for (const source of [MediaSourceType.Screen, MediaSourceType.Camera]) {
