@@ -1,6 +1,7 @@
 import { MediaSourceType } from '../../core/enums/media-source-type.js';
 import { MediaType } from '../../core/enums/media-type.js';
-import { getClientRtpCapabilities, getMediaProfile, getOfferedRtpParameters, getTransportCcExtensionId, type OutboundOffer, type OutboundSettings } from './media-profiles.js';
+import { getClientRtpCapabilities, getMediaProfile, type OutboundSettings } from './media-profiles.js';
+import { getOfferedRtpParameters, getTransportCcExtensionId, type OutboundOffer } from './offered-producer.js';
 import type {
     Consumer,
     DtlsParameters,

@@ -1,35 +1,11 @@
 import { MediaSourceType } from '../../core/enums/media-source-type.js';
 import { MediaType } from '../../core/enums/media-type.js';
-import type { MediaKind, RtcpFeedback, RtpCapabilities, RtpCodecCapability, RtpCodecParameters, RtpHeaderExtensionParameters, RtpParameters } from 'mediasoup/types';
+import type { MediaKind, RtcpFeedback, RtpCapabilities, RtpCodecCapability, RtpCodecParameters, RtpHeaderExtensionParameters } from 'mediasoup/types';
+import { H264, H264_HIGH } from './h264.js';
 
 const OPUS = { mimeType: 'audio/opus', clockRate: 48000, channels: 2, payloadType: 100 };
 const VP8 = { mimeType: 'video/VP8', clockRate: 90000, payloadType: 96 };
 const AV1 = { mimeType: 'video/AV1', clockRate: 90000, payloadType: 104 };
-const H264 = {
-    mimeType: 'video/H264',
-    clockRate: 90000,
-    payloadType: 102,
-    parameters: {
-        'packetization-mode': 1,
-        'profile-level-id': '42e01f',
-        'level-asymmetry-allowed': 1
-    }
-};
-/**
- * H.264 High next to Constrained Baseline, at the highest level (5.2): libwebrtc offers High at 3.1
- * whatever it sends, and the level only tells a decoder what to be ready for.
- */
-const H264_HIGH = {
-    mimeType: 'video/H264',
-    clockRate: 90000,
-    payloadType: 106,
-    parameters: {
-        'packetization-mode': 1,
-        'profile-level-id': '640034',
-        'level-asymmetry-allowed': 1
-    }
-};
-
 const VIDEO_CODECS: Record<string, RtpCodecParameters> = {
     'video/vp8': VP8,
     'video/h264': H264,
@@ -45,15 +21,16 @@ const NACK_FEEDBACK: RtcpFeedback = { type: 'nack', parameter: '' };
 
 const TRANSPORT_CC_FEEDBACK: RtcpFeedback = { type: 'transport-cc', parameter: '' };
 
+export const TRANSPORT_CC_URI = 'http://www.ietf.org/id/draft-holmer-rmcat-transport-wide-cc-extensions-01';
+
 /**
  * The header extensions a producer is read with. A client that sends the transport-wide sequence number
  * gets transport-cc feedback on it, and estimates the bandwidth by the delays. The ids are the ones the
  * client offered (see getOfferedRtpParameters); these are only the ones of tests.
  */
 export const PRODUCER_HEADER_EXTENSIONS: RtpHeaderExtensionParameters[] = [
-    { uri: 'http://www.ietf.org/id/draft-holmer-rmcat-transport-wide-cc-extensions-01', id: 5 }
+    { uri: TRANSPORT_CC_URI, id: 5 }
 ];
-
 
 /** AV1 keyframe detection in mediasoup requires this extension, including for a single layer. */
 export const AV1_DEPENDENCY_DESCRIPTOR: RtpHeaderExtensionParameters = {
@@ -204,149 +181,4 @@ export function getMediaProfile(source: MediaSourceType, type: MediaType, settin
     }
 
     throw new Error('Current media source type and media is not supported');
-}
-
-/** A codec of a stream a client offers to send, by the payload type of its own offer. */
-export interface OfferedCodec {
-    mimeType: string;
-    payloadType: number;
-    clockRate: number;
-    channels?: number;
-    /** The fmtp line, as the offer has it. */
-    parameters?: string;
-    /** 0 or absent when the client resends nothing of it. */
-    rtxPayloadType?: number;
-}
-
-export interface OfferedHeaderExtension {
-    uri: string;
-    id: number;
-}
-
-/** A stream a client offers to send: the SSRCs, payload types and extension ids are its own. */
-export interface OutboundOffer {
-    mid: string;
-    ssrc: number;
-    rtxSsrc?: number;
-    codecs: OfferedCodec[];
-    headerExtensions?: OfferedHeaderExtension[];
-    rids?: string[];
-    /**
-     * The client encodes H.264 High. Its WebRTC engine offers every common profile whatever it encodes,
-     * so High is taken only when this asks for it.
-     */
-    h264High?: boolean;
-}
-
-/** No codec of an offer fits the profile of its source: the client cannot send what the session uses. */
-export class UnsupportedMediaError extends Error {}
-
-const TRANSPORT_CC_URI = 'http://www.ietf.org/id/draft-holmer-rmcat-transport-wide-cc-extensions-01';
-
-function parseFormatParameters(line: string | undefined): Record<string, string> {
-    const result: Record<string, string> = {};
-    for (const part of (line ?? '').split(';')) {
-        const at = part.indexOf('=');
-        if (at > 0)
-            result[part.slice(0, at).trim().toLowerCase()] = part.slice(at + 1).trim();
-    }
-    return result;
-}
-
-/**
- * Constrained Baseline: profile_idc 0x42 with constraint_set1 (RFC 6184, 8.1). 42e01f, 42c01f and
- * 4240xx are all of it; 42001f is Baseline.
- */
-function isConstrainedBaseline(profileLevelId: string | undefined): boolean {
-    if (!profileLevelId || profileLevelId.length !== 6)
-        return false;
-    const profileIdc = parseInt(profileLevelId.slice(0, 2), 16);
-    const iop = parseInt(profileLevelId.slice(2, 4), 16);
-    return profileIdc === 0x42 && (iop & 0x40) !== 0;
-}
-
-/** High: profile_idc 0x64, any constraints and level. */
-function isHigh(profileLevelId: string | undefined): boolean {
-    return !!profileLevelId && profileLevelId.length === 6 && parseInt(profileLevelId.slice(0, 2), 16) === 0x64;
-}
-
-type H264Fit = 'high' | 'baseline' | undefined;
-
-function h264Fit(offered: OfferedCodec, codec: RtpCodecParameters): H264Fit {
-    const parameters = parseFormatParameters(offered.parameters);
-    if (parameters['packetization-mode'] !== String(codec.parameters?.['packetization-mode'] ?? 0))
-        return undefined;
-    const profileLevelId = parameters['profile-level-id']?.toLowerCase();
-    return isHigh(profileLevelId) ? 'high' : isConstrainedBaseline(profileLevelId) ? 'baseline' : undefined;
-}
-
-function fits(offered: OfferedCodec, codec: RtpCodecParameters): boolean {
-    if (offered.mimeType.toLowerCase() !== codec.mimeType.toLowerCase() || offered.clockRate !== codec.clockRate)
-        return false;
-
-    if (codec.mimeType.toLowerCase() === 'audio/opus')
-        return (offered.channels ?? 0) === (codec.channels ?? 2);
-
-    if (codec.mimeType.toLowerCase() === 'video/h264')
-        return h264Fit(offered, codec) !== undefined;
-
-    return true;
-}
-
-/**
- * The producer parameters of an offered stream: the codec of the profile under the payload type the
- * client offered it with, its RTX where the profile wants one and the client offered it, and the
- * header extensions the SFU reads under the ids of the client.
- * @throws UnsupportedMediaError when no offered codec fits, or the offer is one the SFU cannot take.
- */
-export function getOfferedRtpParameters(profile: MediaProfile, offer: OutboundOffer): RtpParameters {
-    if (offer.rids && offer.rids.length > 0)
-        throw new UnsupportedMediaError('Simulcast layers are not supported');
-    if (!offer.ssrc)
-        throw new UnsupportedMediaError('The offered stream has no SSRC');
-
-    // H.264 in the profile the client encodes: High where it asks for it and offers it, otherwise
-    // Constrained Baseline
-    const isH264 = profile.codec.mimeType.toLowerCase() === 'video/h264';
-    const fitsInOrder: H264Fit[] = isH264 ? (offer.h264High ? ['high', 'baseline'] : ['baseline']) : [undefined];
-    const offered = fitsInOrder
-        .map(fit => offer.codecs.find(candidate => fits(candidate, profile.codec) && (!isH264 || h264Fit(candidate, profile.codec) === fit)))
-        .find(candidate => candidate !== undefined);
-    if (!offered)
-        throw new UnsupportedMediaError(`None of the offered codecs is ${profile.codec.mimeType}`);
-
-    // As plain High (6400): mediasoup reads 640c as Constrained High, another profile
-    const base: RtpCodecParameters = isH264 && h264Fit(offered, profile.codec) === 'high'
-        ? { ...profile.codec, parameters: { ...H264_HIGH.parameters } }
-        : profile.codec;
-
-    const rtxPayloadType = profile.rtx && offer.rtxSsrc && offered.rtxPayloadType ? offered.rtxPayloadType : undefined;
-    const codec: RtpCodecParameters = {
-        ...base,
-        payloadType: offered.payloadType,
-        // Without RTX the client resends nothing, so a NACK of the SFU would go unanswered
-        rtcpFeedback: rtxPayloadType === undefined
-            ? (profile.codec.rtcpFeedback ?? []).filter(feedback => !(feedback.type === 'nack' && !feedback.parameter))
-            : profile.codec.rtcpFeedback ?? []
-    };
-
-    const wanted: string[] = getProducerHeaderExtensions(codec).map(extension => extension.uri);
-    const headerExtensions: RtpHeaderExtensionParameters[] = (offer.headerExtensions ?? [])
-        .filter(extension => wanted.includes(extension.uri))
-        .map(extension => ({ uri: extension.uri as RtpHeaderExtensionParameters['uri'], id: extension.id }));
-
-    return {
-        codecs: rtxPayloadType === undefined
-            ? [codec]
-            : [codec, {
-                mimeType: `${profile.kind}/rtx`, payloadType: rtxPayloadType, clockRate: codec.clockRate,
-                parameters: { apt: codec.payloadType }
-            }],
-        encodings: [rtxPayloadType === undefined ? { ssrc: offer.ssrc } : { ssrc: offer.ssrc, rtx: { ssrc: offer.rtxSsrc! } }],
-        headerExtensions
-    };
-}
-
-export function getTransportCcExtensionId(parameters: RtpParameters): number | undefined {
-    return parameters.headerExtensions?.find(extension => extension.uri === TRANSPORT_CC_URI)?.id;
 }

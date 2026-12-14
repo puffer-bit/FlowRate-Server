@@ -1,4 +1,5 @@
 using Shared.Enums;
+using Shared.Enums.WebRTC;
 
 namespace Server.Core.Models.HybridSession;
 
@@ -20,4 +21,4 @@ public sealed record PeerSnapshot(
     bool IsListening = false,
     VideoStream? ScreenShareStream = null,
     VideoStream? CameraStream = null,
-    IReadOnlyList<Shared.Enums.WebRTC.WebRTCVideoCodecs>? DecodedCodecs = null);
+    IReadOnlyList<WebRTCVideoCodecs>? DecodedCodecs = null);

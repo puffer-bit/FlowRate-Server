@@ -3,7 +3,6 @@ using Microsoft.Extensions.Logging;
 using Shared.Enums;
 using Shared.Models.Media.Transport;
 using Server.Core.Enums;
-using Server.Application.Mappers;
 using Server.Core.Models.HybridSession;
 using Server.Application.Coordinator.Events;
 using Server.Application.Abstractions.Sfu;
@@ -13,7 +12,7 @@ namespace Server.Application.Coordinator.Sessions.Hybrid.Peers;
 
 /// <summary>
 /// Membership of a hybrid session and its SFU gateway. Every state change runs under one lock,
-/// so membership and media routing (see the Media part) never interleave.
+/// so membership and media routing (see the Media, Voice and Video parts) never interleave.
 /// </summary>
 public partial class HybridSessionPeerManager : IHybridSessionPeerManager
 {
@@ -87,21 +86,21 @@ public partial class HybridSessionPeerManager : IHybridSessionPeerManager
     });
 
     public Task<(ErrorCode? result, TransportData? transportData)> AddPeerAsync(int userId,
-        string clientEpoch, string? connectionId = null, bool pastCapacity = false, bool mayApprove = false,
-        bool isBot = false, bool isCameraOnDemand = false,
-        IReadOnlyList<Shared.Enums.WebRTC.WebRTCVideoCodecs>? decodedCodecs = null,
-        Shared.Models.Media.InboundStreamSettings? receiveSettings = null) => LockedAsync<(ErrorCode? result, TransportData? transportData)>(async () =>
+        string clientEpoch, string? connectionId = null, PeerJoinOptions? options = null) =>
+        LockedAsync<(ErrorCode? result, TransportData? transportData)>(async () =>
     {
+        options ??= PeerJoinOptions.Default;
+
         if (Model.CallDevices is { } devices &&
             (!devices.TryGetValue(userId, out var selected) || selected != connectionId))
             return (ErrorCode.NotMember, null);
         var isNew = !_peers.TryGetValue(userId, out var peer);
         if (isNew)
         {
-            if (!pastCapacity && Model.IsFull(_peers.Count))
+            if (!options.PastCapacity && Model.IsFull(_peers.Count))
                 return (ErrorCode.SessionFull, null);
 
-            peer = Peer.Join(userId, Model, connectionId, mayApprove);
+            peer = Peer.Join(userId, Model, connectionId, options.MayApprove);
         }
         else
         {
@@ -126,9 +125,9 @@ public partial class HybridSessionPeerManager : IHybridSessionPeerManager
         }
 
         // A bot receives no voices or cameras until it asks, also after a rejoin
-        peer!.UseMediaByDefault(!isBot, isCameraOnDemand);
-        peer.SetDecodedCodecs(decodedCodecs);
-        peer.SetReceiveSettings(receiveSettings?.ToModel());
+        peer!.UseMediaByDefault(!options.IsBot, options.IsCameraOnDemand);
+        peer.SetDecodedCodecs(options.DecodedCodecs);
+        peer.SetReceiveSettings(options.ReceiveSettings);
 
         if (!IsReady)
         {
@@ -370,7 +369,6 @@ public partial class HybridSessionPeerManager : IHybridSessionPeerManager
             await ReleasePeerMediaAsync(userId, announceTrackStops: false);
             await ClosePeerTransportAsync(userId);
         }
-
 
         if (_peers.IsEmpty)
         {

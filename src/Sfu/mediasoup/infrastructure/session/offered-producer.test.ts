@@ -3,7 +3,8 @@ import test from 'node:test';
 import { createWorker } from 'mediasoup';
 import { MediaSourceType } from '../../core/enums/media-source-type.js';
 import { MediaType } from '../../core/enums/media-type.js';
-import { getClientRtpCapabilities, getMediaProfile, getOfferedRtpParameters, ROUTER_CODECS } from './media-profiles.js';
+import { getClientRtpCapabilities, getMediaProfile, ROUTER_CODECS } from './media-profiles.js';
+import { getOfferedRtpParameters } from './offered-producer.js';
 
 const TRANSPORT_CC = 'http://www.ietf.org/id/draft-holmer-rmcat-transport-wide-cc-extensions-01';
 

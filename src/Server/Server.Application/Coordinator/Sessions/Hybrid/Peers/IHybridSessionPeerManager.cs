@@ -26,16 +26,9 @@ public interface IHybridSessionPeerManager : IDisposable
     /// The connection the user joins from. Joining from another connection than the peer has takes the peer over: the
     /// previous connection is out (<see cref="HybridSessionPeerReplacedEvent"/>).
     /// </param>
-    /// <param name="pastCapacity">The user may join although the session is full.</param>
-    /// <param name="mayApprove">The user may let joiners in, so a session asking for approval admits them at once.</param>
-    /// <param name="isBot">The user is a bot, which receives no voices or cameras until it asks.</param>
-    /// <param name="isCameraOnDemand">The client asks for each camera it wants.</param>
-    /// <param name="decodedCodecs">The video codecs its device decodes; null when it does not tell.</param>
-    /// <param name="receiveSettings">How the streams of the others are sent to it; null for the usual.</param>
+    /// <param name="options">Null for <see cref="PeerJoinOptions.Default"/>.</param>
     Task<(ErrorCode? result, TransportData? transportData)> AddPeerAsync(int userId, string clientEpoch,
-        string? connectionId = null, bool pastCapacity = false, bool mayApprove = false, bool isBot = false,
-        bool isCameraOnDemand = false, IReadOnlyList<Shared.Enums.WebRTC.WebRTCVideoCodecs>? decodedCodecs = null,
-        Shared.Models.Media.InboundStreamSettings? receiveSettings = null);
+        string? connectionId = null, PeerJoinOptions? options = null);
     Task<ErrorCode?> ConnectPeerAsync(int userId, DTLSParameters dtlsParameters);
     Task<ErrorCode?> ApprovePeerAsync(int initiatorId, int userId);
     Task<ErrorCode?> RejectPeerAsync(int initiatorId, int userId, string? reason = null);

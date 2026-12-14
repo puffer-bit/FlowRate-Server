@@ -16,9 +16,7 @@ public interface IHybridSessionManager : IDisposable
     /// <summary>Joins from one device, releasing the user's other channel or call first.</summary>
     Task<(ErrorCode? result, Shared.Models.Media.Transport.TransportData? transportData)> JoinPeerAsync(
         int sessionId, int userId, string clientEpoch, string? connectionId = null,
-        bool pastCapacity = false, bool mayApprove = false, bool isBot = false,
-        bool isCameraOnDemand = false, IReadOnlyList<Shared.Enums.WebRTC.WebRTCVideoCodecs>? decodedCodecs = null,
-        Shared.Models.Media.InboundStreamSettings? receiveSettings = null);
+        PeerJoinOptions? options = null);
     /// <summary>Whether the user takes part in a chat call.</summary>
     bool IsInCall(int userId);
     /// <summary>Sends the running calls of the user's chats to a connection that has just loaded them.</summary>

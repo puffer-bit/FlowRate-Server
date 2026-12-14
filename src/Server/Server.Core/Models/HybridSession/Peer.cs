@@ -25,6 +25,12 @@ public sealed class Peer
     /// <summary>The camera of the user is on; everyone who sees the session is told.</summary>
     public bool IsCameraActive { get; private set; }
 
+    /// <summary>How the screen share is sent, while there is one.</summary>
+    public VideoStream? ScreenShareStream { get; private set; }
+
+    /// <summary>How the camera is sent, while it is on.</summary>
+    public VideoStream? CameraStream { get; private set; }
+
     /// <summary>
     /// What the peer receives without asking: a person the voices and cameras of the others, a bot nothing.
     /// </summary>
@@ -186,9 +192,11 @@ public sealed class Peer
         IsAfk = false;
         AfkReason = null;
         WatchedScreenShares = ImmutableHashSet<int>.Empty;
-        ReceivesVoices = ReceivesMediaByDefault;
-        ReceivesCameras = ReceivesMediaByDefault && !IsCameraOnDemand;
+        ResetMediaSubscription();
     }
+
+    private void ResetMediaSubscription() =>
+        SetMediaSubscription(voices: ReceivesMediaByDefault, cameras: ReceivesMediaByDefault && !IsCameraOnDemand);
 
     /// <summary>
     /// Sets what the peer receives without asking (a bot nothing) and starts it over from that, as on joining.
@@ -198,8 +206,7 @@ public sealed class Peer
     {
         ReceivesMediaByDefault = receives;
         IsCameraOnDemand = isCameraOnDemand;
-        ReceivesVoices = receives;
-        ReceivesCameras = receives && !isCameraOnDemand;
+        ResetMediaSubscription();
     }
 
     /// <summary>Notes what the device the user joins from decodes; codecs this server does not know are left out.</summary>
@@ -287,12 +294,6 @@ public sealed class Peer
         IsCameraActive = isActive;
         CameraStream = isActive ? stream : null;
     }
-
-    /// <summary>How the screen share is sent, while there is one.</summary>
-    public VideoStream? ScreenShareStream { get; private set; }
-
-    /// <summary>How the camera is sent, while it is on.</summary>
-    public VideoStream? CameraStream { get; private set; }
 
     public PeerSnapshot ToSnapshot() =>
         new(UserId, State, IsTransportConnected, IsApproved, IsRejected, IsMicrophoneMuted, IsScreenShareActive, IsSoundMuted,
