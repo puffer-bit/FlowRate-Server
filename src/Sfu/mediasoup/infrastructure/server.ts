@@ -5,7 +5,7 @@ import type { IceCandidate, RtpCodecParameters, WebRtcTransport } from "mediasou
 import type { SfuConfig } from "./config.js";
 import type { Session } from "./session/session.js";
 import { requireAuth } from "./auth.js";
-import { UnsupportedMediaError, type OutboundOffer } from "./session/media-profiles.js";
+import { UnsupportedMediaError, type OutboundOffer } from "./session/offered-producer.js";
 
 class NotFoundError extends Error {}
 
@@ -148,7 +148,8 @@ export class SFUServer {
                 rtxPayloadType: codec.rtx_payload_type
             })),
             headerExtensions: (offer.header_extensions ?? []).map((extension: any) => ({ uri: extension.uri, id: extension.id })),
-            rids: offer.rids ?? []
+            rids: offer.rids ?? [],
+            h264High: offer.h264_high === true
         };
     }
 
@@ -188,7 +189,8 @@ export class SFUServer {
             mime_type: codec?.mimeType ?? '',
             payload_type: codec?.payloadType ?? 0,
             clock_rate: codec?.clockRate ?? 0,
-            channels: codec?.channels ?? 1
+            channels: codec?.channels ?? 1,
+            profile_level_id: String(codec?.parameters?.['profile-level-id'] ?? '')
         };
     }
 

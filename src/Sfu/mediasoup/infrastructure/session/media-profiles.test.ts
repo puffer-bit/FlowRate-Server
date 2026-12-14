@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { MediaSourceType } from '../../core/enums/media-source-type.js';
 import { MediaType } from '../../core/enums/media-type.js';
-import { AV1_DEPENDENCY_DESCRIPTOR, getMediaProfile, getOfferedRtpParameters, getRtxPayloadType, getTransportCcExtensionId, ROUTER_CODECS, UnsupportedMediaError, type OfferedCodec } from './media-profiles.js';
+import { AV1_DEPENDENCY_DESCRIPTOR, getMediaProfile, getRtxPayloadType, ROUTER_CODECS } from './media-profiles.js';
+import { getOfferedRtpParameters, getTransportCcExtensionId, UnsupportedMediaError, type OfferedCodec } from './offered-producer.js';
 
 test('AV1 producers match the router and retain RTX and transport feedback', () => {
     for (const source of [MediaSourceType.Screen, MediaSourceType.Camera]) {
@@ -94,4 +95,38 @@ test('an offer without the codec of the session, without SSRC or with layers is 
     assert.throws(() => getOfferedRtpParameters(getMediaProfile(MediaSourceType.Screen, MediaType.Video), {
         mid: '1', ssrc: 5, codecs: LIBWEBRTC_VIDEO.filter(codec => codec.payloadType !== 109)
     }), UnsupportedMediaError);
+});
+
+const HIGH_AT_31: OfferedCodec = { mimeType: 'video/H264', payloadType: 115, clockRate: 90000,
+    parameters: 'level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=640c1f' };
+
+test('H.264 High is taken where the client asks for it, at the level of the router', () => {
+    const profile = getMediaProfile(MediaSourceType.Screen, MediaType.Video);
+    const parameters = getOfferedRtpParameters(profile, { mid: '3', ssrc: 1111, codecs: [...LIBWEBRTC_VIDEO, HIGH_AT_31], h264High: true });
+    assert.equal(parameters.codecs[0]!.payloadType, 115);
+    assert.equal(parameters.codecs[0]!.parameters?.['profile-level-id'], '640034');
+});
+
+test('an offered High is not taken unless asked for: libwebrtc offers it whatever it encodes', () => {
+    const profile = getMediaProfile(MediaSourceType.Screen, MediaType.Video);
+    const parameters = getOfferedRtpParameters(profile, { mid: '3', ssrc: 1111, codecs: [HIGH_AT_31, ...LIBWEBRTC_VIDEO] });
+    assert.equal(parameters.codecs[0]!.payloadType, 109);
+    assert.equal(parameters.codecs[0]!.parameters?.['profile-level-id'], '42e01f');
+});
+
+test('asked for High without one offered, Constrained Baseline is taken', () => {
+    const profile = getMediaProfile(MediaSourceType.Screen, MediaType.Video);
+    const parameters = getOfferedRtpParameters(profile, { mid: '3', ssrc: 1111, codecs: LIBWEBRTC_VIDEO, h264High: true });
+    assert.equal(parameters.codecs[0]!.payloadType, 109);
+});
+
+test('High in packetization mode 0 is not taken', () => {
+    const profile = getMediaProfile(MediaSourceType.Screen, MediaType.Video);
+    const parameters = getOfferedRtpParameters(profile, {
+        mid: '3', ssrc: 1111, h264High: true, codecs: [
+            { ...HIGH_AT_31, parameters: 'level-asymmetry-allowed=1;packetization-mode=0;profile-level-id=640c1f' },
+            ...LIBWEBRTC_VIDEO
+        ]
+    });
+    assert.equal(parameters.codecs[0]!.payloadType, 109);
 });

@@ -756,7 +756,7 @@ public class HybridSessionPeerManagerTests
         await manager.AddPeerAsync(GuestId, "epoch");
 
         Assert.Equal(ErrorCode.SessionFull, (await manager.AddPeerAsync(OtherGuestId, "epoch")).result);
-        Assert.Null((await manager.AddPeerAsync(OtherGuestId, "epoch", pastCapacity: true)).result);
+        Assert.Null((await manager.AddPeerAsync(OtherGuestId, "epoch", options: new PeerJoinOptions(PastCapacity: true))).result);
 
         Assert.Equal(HybridSessionPeerState.WaitingForApprove, StateOf(manager, OtherGuestId));
     }
@@ -943,8 +943,8 @@ public class HybridSessionPeerManagerTests
         await JoinAndConnect(manager, HostId, GuestId, OtherGuestId);
         await manager.StartScreenShareAsync(HostId, ScreenOffer);
 
-        var (result, inbound, _) = await manager.SetScreenShareWatchAsync(GuestId, HostId, true);
-        var (againResult, again, _) = await manager.SetScreenShareWatchAsync(GuestId, HostId, true);
+        var (result, inbound, _) = await manager.SetVideoWatchAsync(GuestId, HostId, MediaSourceType.Screen, true);
+        var (againResult, again, _) = await manager.SetVideoWatchAsync(GuestId, HostId, MediaSourceType.Screen, true);
 
         Assert.Equal(null, result);
         Assert.NotNull(inbound);
@@ -961,10 +961,10 @@ public class HybridSessionPeerManagerTests
         var manager = await CreateManager();
         await JoinAndConnect(manager, HostId, GuestId);
 
-        var (neverShared, _, _) = await manager.SetScreenShareWatchAsync(GuestId, HostId, true);
+        var (neverShared, _, _) = await manager.SetVideoWatchAsync(GuestId, HostId, MediaSourceType.Screen, true);
         await manager.StartScreenShareAsync(HostId, ScreenOffer);
         await manager.StopScreenShareAsync(HostId, HostId);
-        var (stopped, _, _) = await manager.SetScreenShareWatchAsync(GuestId, HostId, true);
+        var (stopped, _, _) = await manager.SetVideoWatchAsync(GuestId, HostId, MediaSourceType.Screen, true);
 
         Assert.Equal(ErrorCode.MediaNotActive, neverShared);
         Assert.Equal(ErrorCode.MediaNotActive, stopped);
@@ -977,12 +977,12 @@ public class HybridSessionPeerManagerTests
         var manager = await CreateManager();
         await JoinAndConnect(manager, HostId, GuestId);
         await manager.StartScreenShareAsync(HostId, ScreenOffer);
-        var (_, inbound, _) = await manager.SetScreenShareWatchAsync(GuestId, HostId, true);
+        var (_, inbound, _) = await manager.SetVideoWatchAsync(GuestId, HostId, MediaSourceType.Screen, true);
         await manager.ResumeInboundsAsync(GuestId, [inbound!.Id]);
 
-        var (unwatchResult, _, _) = await manager.SetScreenShareWatchAsync(GuestId, HostId, false);
-        await manager.SetScreenShareWatchAsync(GuestId, HostId, false);
-        var (rewatchResult, resumed, _) = await manager.SetScreenShareWatchAsync(GuestId, HostId, true);
+        var (unwatchResult, _, _) = await manager.SetVideoWatchAsync(GuestId, HostId, MediaSourceType.Screen, false);
+        await manager.SetVideoWatchAsync(GuestId, HostId, MediaSourceType.Screen, false);
+        var (rewatchResult, resumed, _) = await manager.SetVideoWatchAsync(GuestId, HostId, MediaSourceType.Screen, true);
 
         Assert.Equal(null, unwatchResult);
         Assert.Equal(null, rewatchResult);
@@ -1034,14 +1034,14 @@ public class HybridSessionPeerManagerTests
         var manager = await CreateManager();
         await JoinAndConnect(manager, HostId, GuestId);
         await manager.StartScreenShareAsync(HostId, ScreenOffer);
-        var (_, inbound, _) = await manager.SetScreenShareWatchAsync(GuestId, HostId, true);
-        await manager.SetScreenShareWatchAsync(GuestId, HostId, false);
+        var (_, inbound, _) = await manager.SetVideoWatchAsync(GuestId, HostId, MediaSourceType.Screen, true);
+        await manager.SetVideoWatchAsync(GuestId, HostId, MediaSourceType.Screen, false);
 
         await manager.ResumeInboundsAsync(GuestId, [inbound!.Id]);
 
         Assert.Equal(0, _gateway.CallCount($"ResumeInbound:{inbound.Id}"));
 
-        await manager.SetScreenShareWatchAsync(GuestId, HostId, true);
+        await manager.SetVideoWatchAsync(GuestId, HostId, MediaSourceType.Screen, true);
 
         Assert.Equal(1, _gateway.CallCount($"ResumeInbound:{inbound.Id}"));
     }
@@ -1052,9 +1052,9 @@ public class HybridSessionPeerManagerTests
         var manager = await CreateManager();
         await JoinAndConnect(manager, HostId, GuestId);
         await manager.StartScreenShareAsync(HostId, ScreenOffer);
-        var (_, inbound, _) = await manager.SetScreenShareWatchAsync(GuestId, HostId, true);
-        await manager.SetScreenShareWatchAsync(GuestId, HostId, false);
-        await manager.SetScreenShareWatchAsync(GuestId, HostId, true);
+        var (_, inbound, _) = await manager.SetVideoWatchAsync(GuestId, HostId, MediaSourceType.Screen, true);
+        await manager.SetVideoWatchAsync(GuestId, HostId, MediaSourceType.Screen, false);
+        await manager.SetVideoWatchAsync(GuestId, HostId, MediaSourceType.Screen, true);
 
         Assert.Equal(0, _gateway.CallCount($"ResumeInbound:{inbound!.Id}"));
 
@@ -1082,7 +1082,7 @@ public class HybridSessionPeerManagerTests
         var manager = await CreateManager();
         await JoinAndConnect(manager, HostId, GuestId, OtherGuestId);
         var (_, screen, silent) = await manager.StartScreenShareAsync(HostId, ScreenOffer);
-        await manager.SetScreenShareWatchAsync(GuestId, HostId, true);
+        await manager.SetVideoWatchAsync(GuestId, HostId, MediaSourceType.Screen, true);
         Assert.Null(silent);
 
         var (result, again, audio) = await manager.StartScreenShareAsync(HostId, ScreenOffer, ScreenAudioOffer);
@@ -1101,7 +1101,7 @@ public class HybridSessionPeerManagerTests
         Assert.True(handed.HasAudio);
 
         // A later watcher gets both, and asking once more changes nothing
-        var (_, _, heard) = await manager.SetScreenShareWatchAsync(OtherGuestId, HostId, true);
+        var (_, _, heard) = await manager.SetVideoWatchAsync(OtherGuestId, HostId, MediaSourceType.Screen, true);
         Assert.NotNull(heard);
         var (_, _, same) = await manager.StartScreenShareAsync(HostId, ScreenOffer, ScreenAudioOffer);
         Assert.Equal(audio, same);
@@ -1168,15 +1168,15 @@ public class HybridSessionPeerManagerTests
         await JoinAndConnect(manager, HostId, GuestId);
         await manager.StartScreenShareAsync(HostId, ScreenOffer);
 
-        await manager.SetScreenShareWatchAsync(GuestId, HostId, true);
-        await manager.SetScreenShareWatchAsync(GuestId, HostId, true);
+        await manager.SetVideoWatchAsync(GuestId, HostId, MediaSourceType.Screen, true);
+        await manager.SetVideoWatchAsync(GuestId, HostId, MediaSourceType.Screen, true);
 
         var started = Assert.Single(_events.Of<HybridSessionPeerStartedWatchingScreenShareEvent>());
         Assert.Equal((GuestId, HostId), (started.UserId, started.SharerUserId));
         Assert.Equal([HostId], manager.GetAllPeerSnapshots()[GuestId].WatchedScreenShares!);
 
-        await manager.SetScreenShareWatchAsync(GuestId, HostId, false);
-        await manager.SetScreenShareWatchAsync(GuestId, HostId, false);
+        await manager.SetVideoWatchAsync(GuestId, HostId, MediaSourceType.Screen, false);
+        await manager.SetVideoWatchAsync(GuestId, HostId, MediaSourceType.Screen, false);
 
         var stopped = Assert.Single(_events.Of<HybridSessionPeerStoppedWatchingScreenShareEvent>());
         Assert.Equal((GuestId, HostId), (stopped.UserId, stopped.SharerUserId));
@@ -1189,7 +1189,7 @@ public class HybridSessionPeerManagerTests
         var manager = await CreateManager();
         await JoinAndConnect(manager, HostId, GuestId, OtherGuestId);
         await manager.StartScreenShareAsync(HostId, ScreenOffer);
-        await manager.SetScreenShareWatchAsync(GuestId, HostId, true);
+        await manager.SetVideoWatchAsync(GuestId, HostId, MediaSourceType.Screen, true);
 
         await manager.StopScreenShareAsync(HostId, HostId);
 
@@ -1198,13 +1198,27 @@ public class HybridSessionPeerManagerTests
         Assert.Empty(manager.GetAllPeerSnapshots()[GuestId].WatchedScreenShares!);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task StopScreenShare_TellsWhetherTheShareStartsAgain(bool isRestarting)
+    {
+        var manager = await CreateManager();
+        await JoinAndConnect(manager, HostId);
+        await manager.StartScreenShareAsync(HostId, ScreenOffer);
+
+        await manager.StopScreenShareAsync(HostId, HostId, isRestarting);
+
+        Assert.Equal(isRestarting, Assert.Single(_events.Of<HybridSessionPeerStoppedScreenShareEvent>()).IsRestarting);
+    }
+
     [Fact]
     public async Task WatcherLeaving_IsNotToldAsStoppedWatching()
     {
         var manager = await CreateManager();
         await JoinAndConnect(manager, HostId, GuestId);
         await manager.StartScreenShareAsync(HostId, ScreenOffer);
-        await manager.SetScreenShareWatchAsync(GuestId, HostId, true);
+        await manager.SetVideoWatchAsync(GuestId, HostId, MediaSourceType.Screen, true);
 
         await manager.RemovePeerAsync(GuestId);
 
@@ -1224,6 +1238,23 @@ public class HybridSessionPeerManagerTests
         Assert.Null(result);
         Assert.NotEqual(first!.Id, second!.Id);
         Assert.Equal(99u, second.SSRC);
+        Assert.Equal(1, _gateway.CallCount($"RemoveOutbound:{first.Id}"));
+        Assert.Equal(0, _gateway.CallCount($"ResumeOutbound:{first.Id}"));
+    }
+
+    [Fact]
+    public async Task StopScreenShare_ThenStartInAnotherProfile_ReplacesThePausedOutbound()
+    {
+        var manager = await CreateManager();
+        await JoinAndConnect(manager, HostId, GuestId);
+        var (_, first, _) = await manager.StartScreenShareAsync(HostId, ScreenOffer with { H264Profile = H264Profile.High });
+        await manager.StopScreenShareAsync(HostId, HostId);
+
+        var (result, second, _) = await manager.StartScreenShareAsync(HostId, ScreenOffer);
+
+        Assert.Null(result);
+        Assert.NotEqual(first!.Id, second!.Id);
+        Assert.Equal(H264Profile.ConstrainedBaseline, second.Profile);
         Assert.Equal(1, _gateway.CallCount($"RemoveOutbound:{first.Id}"));
         Assert.Equal(0, _gateway.CallCount($"ResumeOutbound:{first.Id}"));
     }
@@ -1251,7 +1282,7 @@ public class HybridSessionPeerManagerTests
         var manager = await CreateManager();
         await JoinAndConnect(manager, HostId, GuestId);
         var (_, first, _) = await manager.StartScreenShareAsync(HostId, ScreenOffer);
-        var (_, inbound, _) = await manager.SetScreenShareWatchAsync(GuestId, HostId, true);
+        var (_, inbound, _) = await manager.SetVideoWatchAsync(GuestId, HostId, MediaSourceType.Screen, true);
         await manager.ResumeInboundsAsync(GuestId, [inbound!.Id]);
         await manager.StopScreenShareAsync(HostId, HostId);
 
@@ -1265,7 +1296,7 @@ public class HybridSessionPeerManagerTests
         Assert.Equal(1, _gateway.CallCount($"ResumeInbound:{inbound.Id}"));
         Assert.True(manager.GetAllPeerSnapshots()[HostId].IsScreenShareActive);
 
-        var (_, resumed, _) = await manager.SetScreenShareWatchAsync(GuestId, HostId, true);
+        var (_, resumed, _) = await manager.SetVideoWatchAsync(GuestId, HostId, MediaSourceType.Screen, true);
 
         Assert.Equal(inbound, resumed);
         Assert.Equal(2, _gateway.CallCount($"ResumeInbound:{inbound.Id}"));
@@ -1279,18 +1310,17 @@ public class HybridSessionPeerManagerTests
         var manager = await CreateManager(model: model);
         await JoinAndConnect(manager, HostId, GuestId);
         var (_, firstVideo, firstAudio) = await manager.StartScreenShareAsync(HostId, ScreenOffer, ScreenAudioOffer);
-        var (_, firstInbound, _) = await manager.SetScreenShareWatchAsync(GuestId, HostId, true);
+        var (_, firstInbound, _) = await manager.SetVideoWatchAsync(GuestId, HostId, MediaSourceType.Screen, true);
         await manager.StopScreenShareAsync(HostId, HostId);
 
-        var media = model.Media with
+        var picture = new OutboundStreamSettings
         {
-            ScreenCodec = WebRTCVideoCodecs.AV1, IsVideoNackEnabled = false, IsVideoRtxEnabled = false,
-            IsAudioNackEnabled = true, IsOpusFecEnabled = false, OpusPacketLossPercent = 0,
-            VoiceJitterBufferMs = 40, VideoJitterBufferMs = 80, KeyFrameRequestDelayMs = 500
+            VideoCodec = WebRTCVideoCodecs.AV1, IsRtxEnabled = false, KeyFrameRequestDelayMs = 500
         };
-        model.SetMedia(media);
-        var (result, video, audio) = await manager.StartScreenShareAsync(HostId, ScreenOffer, ScreenAudioOffer);
-        var (watchResult, inbound, _) = await manager.SetScreenShareWatchAsync(GuestId, HostId, true);
+        var sound = new OutboundStreamSettings { IsFecEnabled = false };
+        var (result, video, audio) = await manager.StartScreenShareAsync(HostId,
+            ScreenOffer with { Settings = picture }, ScreenAudioOffer with { Settings = sound });
+        var (watchResult, inbound, _) = await manager.SetVideoWatchAsync(GuestId, HostId, MediaSourceType.Screen, true);
 
         Assert.Null(result);
         Assert.Null(watchResult);
@@ -1303,29 +1333,33 @@ public class HybridSessionPeerManagerTests
         Assert.Equal(2, _gateway.CallCount("CreatePeerTransport"));
         Assert.Equal(0, _gateway.CallCount("ClosePeerTransport"));
         Assert.Equal(HybridSessionPeerState.Connected, StateOf(manager, HostId));
-        Assert.Equal(media.ForOutbound(MediaSourceType.Screen, MediaType.Video), _gateway.OutboundSettings.ToArray()[2]);
-        Assert.Equal(media.ForOutbound(MediaSourceType.Screen, MediaType.Audio), _gateway.OutboundSettings.Last());
-        Assert.Equal(media.ForInbound(MediaType.Video), _gateway.InboundSettings.ToArray()[2]);
-        Assert.Equal(media.ForInbound(MediaType.Audio), _gateway.InboundSettings.Last());
+        Assert.Equal(TrackMediaSettings.ForOutbound(MediaSourceType.Screen, MediaType.Video, picture.ToModel()),
+            _gateway.OutboundSettings.ToArray()[2]);
+        Assert.Equal(TrackMediaSettings.ForOutbound(MediaSourceType.Screen, MediaType.Audio, sound.ToModel()),
+            _gateway.OutboundSettings.Last());
     }
 
     [Fact]
-    public async Task RestartScreenShare_AfterOnlyBufferingChanges_ReplacesPausedConsumers()
+    public async Task ReceiveSettings_AreThoseOfEachListener_AndReplacedByTheNextJoin()
     {
-        var model = HybridSessionModel.Create("coordinator", "room", 10, WebRTCEngine.Mediasoup);
-        var manager = await CreateManager(model: model);
-        await JoinAndConnect(manager, HostId, GuestId);
-        await manager.StartScreenShareAsync(HostId, ScreenOffer);
-        var (_, first, _) = await manager.SetScreenShareWatchAsync(GuestId, HostId, true);
-        await manager.StopScreenShareAsync(HostId, HostId);
+        var manager = await CreateManager();
+        await JoinAndConnect(manager, HostId, OtherGuestId);
+        Assert.Null((await manager.AddPeerAsync(GuestId, "epoch",
+            options: new PeerJoinOptions(ReceiveSettings: new ReceiveSettings(IsVideoNackEnabled: false, IsAudioNackEnabled: true)))).result);
+        Assert.Null(await manager.ConnectPeerAsync(GuestId, FakeSfuGateway.Dtls()));
+        await manager.StartScreenShareAsync(HostId, ScreenOffer, ScreenAudioOffer);
 
-        model.SetMedia(model.Media with { VideoJitterBufferMs = 80 });
-        await manager.StartScreenShareAsync(HostId, ScreenOffer);
-        var (_, replacement, _) = await manager.SetScreenShareWatchAsync(GuestId, HostId, true);
+        await manager.SetVideoWatchAsync(GuestId, HostId, MediaSourceType.Screen, true);
+        Assert.Equal([new InboundMediaSettings(false), new InboundMediaSettings(true)], _gateway.InboundSettings);
 
-        Assert.NotEqual(first!.Id, replacement!.Id);
-        Assert.Equal(80, _gateway.InboundSettings.Last().JitterBufferMs);
-        Assert.Equal(0, _gateway.CallCount("ClosePeerTransport"));
+        await manager.SetVideoWatchAsync(OtherGuestId, HostId, MediaSourceType.Screen, true);
+        Assert.Equal([new InboundMediaSettings(true), new InboundMediaSettings(false)], _gateway.InboundSettings.Skip(2));
+
+        // An older client on another device asks for nothing
+        Assert.Null((await manager.AddPeerAsync(GuestId, "next")).result);
+        Assert.Null(await manager.ConnectPeerAsync(GuestId, FakeSfuGateway.Dtls()));
+        await manager.SetVideoWatchAsync(GuestId, HostId, MediaSourceType.Screen, true);
+        Assert.Equal([new InboundMediaSettings(true), new InboundMediaSettings(false)], _gateway.InboundSettings.Skip(4));
     }
 
     [Fact]
@@ -1351,7 +1385,7 @@ public class HybridSessionPeerManagerTests
         await JoinAndConnect(manager, HostId, GuestId);
 
         var (_, _, audioOutbound) = await manager.StartScreenShareAsync(HostId, ScreenOffer);
-        var (_, _, audioInbound) = await manager.SetScreenShareWatchAsync(GuestId, HostId, true);
+        var (_, _, audioInbound) = await manager.SetVideoWatchAsync(GuestId, HostId, MediaSourceType.Screen, true);
 
         Assert.Null(audioOutbound);
         Assert.Null(audioInbound);
@@ -1367,7 +1401,7 @@ public class HybridSessionPeerManagerTests
         await JoinAndConnect(manager, HostId, GuestId, OtherGuestId);
         var (_, outbound, audioOutbound) = await manager.StartScreenShareAsync(HostId, ScreenOffer, ScreenAudioOffer);
 
-        var (result, inbound, audioInbound) = await manager.SetScreenShareWatchAsync(GuestId, HostId, true);
+        var (result, inbound, audioInbound) = await manager.SetVideoWatchAsync(GuestId, HostId, MediaSourceType.Screen, true);
 
         Assert.Equal(null, result);
         Assert.Equal(outbound!.SSRC, inbound!.SSRC);
@@ -1382,11 +1416,11 @@ public class HybridSessionPeerManagerTests
         var manager = await CreateManager();
         await JoinAndConnect(manager, HostId, GuestId);
         await manager.StartScreenShareAsync(HostId, ScreenOffer, ScreenAudioOffer);
-        var (_, inbound, audioInbound) = await manager.SetScreenShareWatchAsync(GuestId, HostId, true);
+        var (_, inbound, audioInbound) = await manager.SetVideoWatchAsync(GuestId, HostId, MediaSourceType.Screen, true);
         await manager.ResumeInboundsAsync(GuestId, [inbound!.Id, audioInbound!.Id]);
 
-        var (result, watched, heard) = await manager.SetScreenShareWatchAsync(GuestId, HostId, false);
-        await manager.SetScreenShareWatchAsync(GuestId, HostId, true);
+        var (result, watched, heard) = await manager.SetVideoWatchAsync(GuestId, HostId, MediaSourceType.Screen, false);
+        await manager.SetVideoWatchAsync(GuestId, HostId, MediaSourceType.Screen, true);
 
         Assert.Equal(null, result);
         Assert.Equal((inbound, audioInbound), (watched, heard));
@@ -1401,8 +1435,8 @@ public class HybridSessionPeerManagerTests
         var manager = await CreateManager();
         await JoinAndConnect(manager, HostId, GuestId);
         await manager.StartScreenShareAsync(HostId, ScreenOffer, ScreenAudioOffer);
-        var (_, _, audioInbound) = await manager.SetScreenShareWatchAsync(GuestId, HostId, true);
-        await manager.SetScreenShareWatchAsync(GuestId, HostId, false);
+        var (_, _, audioInbound) = await manager.SetVideoWatchAsync(GuestId, HostId, MediaSourceType.Screen, true);
+        await manager.SetVideoWatchAsync(GuestId, HostId, MediaSourceType.Screen, false);
 
         await manager.ResumeInboundsAsync(GuestId, [audioInbound!.Id]);
 
@@ -1415,7 +1449,7 @@ public class HybridSessionPeerManagerTests
         var manager = await CreateManager();
         await JoinAndConnect(manager, HostId, GuestId);
         var (_, outbound, audioOutbound) = await manager.StartScreenShareAsync(HostId, ScreenOffer, ScreenAudioOffer);
-        var (_, _, audioInbound) = await manager.SetScreenShareWatchAsync(GuestId, HostId, true);
+        var (_, _, audioInbound) = await manager.SetVideoWatchAsync(GuestId, HostId, MediaSourceType.Screen, true);
 
         var result = await manager.StopScreenShareAsync(HostId, HostId);
 
@@ -1437,7 +1471,7 @@ public class HybridSessionPeerManagerTests
         var (_, _, resumed) = await manager.StartScreenShareAsync(HostId, ScreenOffer, ScreenAudioOffer);
         await manager.StopScreenShareAsync(HostId, HostId);
         var (_, _, silent) = await manager.StartScreenShareAsync(HostId, ScreenOffer);
-        var (_, _, audioInbound) = await manager.SetScreenShareWatchAsync(GuestId, HostId, true);
+        var (_, _, audioInbound) = await manager.SetVideoWatchAsync(GuestId, HostId, MediaSourceType.Screen, true);
 
         Assert.Equal(first!.Id, resumed!.Id);
         Assert.Null(silent);
@@ -1620,7 +1654,7 @@ public class HybridSessionPeerManagerTests
 
     private static async Task JoinBotAndConnect(HybridSessionPeerManager manager, int userId)
     {
-        Assert.Null((await manager.AddPeerAsync(userId, "epoch", isBot: true)).result);
+        Assert.Null((await manager.AddPeerAsync(userId, "epoch", options: new PeerJoinOptions(IsBot: true))).result);
         Assert.Null(await manager.ConnectPeerAsync(userId, FakeSfuGateway.Dtls()));
     }
 
@@ -1693,12 +1727,12 @@ public class HybridSessionPeerManagerTests
         await JoinBotAndConnect(manager, GuestId);
         await manager.StartScreenShareAsync(HostId, ScreenOffer);
 
-        await manager.SetScreenShareWatchAsync(GuestId, HostId, true);
+        await manager.SetVideoWatchAsync(GuestId, HostId, MediaSourceType.Screen, true);
         Assert.True(IsListening(manager, GuestId));
         // The paused inbound of a screen no longer watched does not count
-        await manager.SetScreenShareWatchAsync(GuestId, HostId, false);
+        await manager.SetVideoWatchAsync(GuestId, HostId, MediaSourceType.Screen, false);
         Assert.False(IsListening(manager, GuestId));
-        await manager.SetScreenShareWatchAsync(GuestId, HostId, true);
+        await manager.SetVideoWatchAsync(GuestId, HostId, MediaSourceType.Screen, true);
         await manager.StopScreenShareAsync(HostId, HostId);
         Assert.False(IsListening(manager, GuestId));
         Assert.Equal([true, false, true, false], ListeningChanges(GuestId));
@@ -1731,6 +1765,154 @@ public class HybridSessionPeerManagerTests
         Assert.True(IsListening(manager, GuestId));
         Assert.False(IsListening(manager, HostId));
         Assert.True(manager.GetAllPeerSnapshots()[GuestId].ToDto().IsListening);
+    }
+
+    private static async Task JoinOnDemandAndConnect(HybridSessionPeerManager manager, int userId)
+    {
+        Assert.Null((await manager.AddPeerAsync(userId, "epoch", options: new PeerJoinOptions(IsCameraOnDemand: true))).result);
+        Assert.Null(await manager.ConnectPeerAsync(userId, FakeSfuGateway.Dtls()));
+    }
+
+    [Fact]
+    public async Task DecodedCodecs_AreToldToTheOthers_AndReplacedByTheNextJoin()
+    {
+        var manager = await CreateManager();
+
+        await manager.AddPeerAsync(GuestId, "epoch",
+            options: new PeerJoinOptions(DecodedCodecs:
+                [WebRTCVideoCodecs.H264, WebRTCVideoCodecs.H264, (WebRTCVideoCodecs)99, WebRTCVideoCodecs.Undefined]));
+        Assert.Equal([WebRTCVideoCodecs.H264], manager.GetAllPeerSnapshots()[GuestId].ToDto().DecodedCodecs!);
+
+        // An older client on another device does not tell
+        await manager.AddPeerAsync(GuestId, "epoch");
+        Assert.Null(manager.GetAllPeerSnapshots()[GuestId].ToDto().DecodedCodecs);
+    }
+
+    [Fact]
+    public async Task CameraOnDemand_GetsVoices_ButACameraOnlyOnceAsked()
+    {
+        var manager = await CreateManager();
+        await JoinAndConnect(manager, HostId, OtherGuestId);
+        await manager.StartVoiceShareAsync(HostId, VoiceOffer);
+        await JoinOnDemandAndConnect(manager, GuestId);
+        await manager.StartVideoShareAsync(HostId, CameraOffer);
+
+        // The voice only; the client that does not ask gets the camera as before
+        Assert.Equal(1, _gateway.CallCount($"AddInbound:{GuestId}"));
+        Assert.Equal(OtherGuestId, Assert.Single(_events.Of<HybridSessionPeerStartedVideoShareEvent>()).ListenerUserId);
+
+        var (result, inbound, audio) = await manager.SetVideoWatchAsync(GuestId, HostId, MediaSourceType.Camera, true);
+
+        Assert.Null(result);
+        Assert.Equal((MediaSourceType.Camera, HostId), (inbound!.SourceType, inbound.UserId));
+        Assert.Null(audio);
+        Assert.Equal(2, _gateway.CallCount($"AddInbound:{GuestId}"));
+        // Only the screen has an audience
+        Assert.Empty(_events.Of<HybridSessionPeerStartedWatchingScreenShareEvent>());
+    }
+
+    [Fact]
+    public async Task CameraOnDemand_NoLongerWatched_IsPaused_AndComesBackInTheSameInbound()
+    {
+        var manager = await CreateManager();
+        await JoinAndConnect(manager, HostId);
+        await JoinOnDemandAndConnect(manager, GuestId);
+        await manager.StartVideoShareAsync(HostId, CameraOffer);
+        var (_, inbound, _) = await manager.SetVideoWatchAsync(GuestId, HostId, MediaSourceType.Camera, true);
+        await manager.ResumeInboundsAsync(GuestId, [inbound!.Id]);
+
+        await manager.SetVideoWatchAsync(GuestId, HostId, MediaSourceType.Camera, false);
+        Assert.Equal(1, _gateway.CallCount($"PauseInbound:{inbound.Id}"));
+        Assert.False(IsListening(manager, GuestId));
+
+        var (_, again, _) = await manager.SetVideoWatchAsync(GuestId, HostId, MediaSourceType.Camera, true);
+        Assert.Equal(inbound, again);
+        Assert.Equal(2, _gateway.CallCount($"ResumeInbound:{inbound.Id}"));
+        Assert.True(IsListening(manager, GuestId));
+    }
+
+    [Fact]
+    public async Task CameraOnDemand_HiddenBeforeItIsReady_StaysPaused()
+    {
+        var manager = await CreateManager();
+        await JoinAndConnect(manager, HostId);
+        await JoinOnDemandAndConnect(manager, GuestId);
+        await manager.StartVideoShareAsync(HostId, CameraOffer);
+        var (_, inbound, _) = await manager.SetVideoWatchAsync(GuestId, HostId, MediaSourceType.Camera, true);
+        await manager.SetVideoWatchAsync(GuestId, HostId, MediaSourceType.Camera, false);
+
+        await manager.ResumeInboundsAsync(GuestId, [inbound!.Id]);
+
+        Assert.Equal(0, _gateway.CallCount($"ResumeInbound:{inbound.Id}"));
+    }
+
+    [Fact]
+    public async Task WatchCamera_ThatIsOff_IsRefused()
+    {
+        var manager = await CreateManager();
+        await JoinAndConnect(manager, HostId);
+        await JoinOnDemandAndConnect(manager, GuestId);
+        // A screen is not the camera
+        await manager.StartScreenShareAsync(HostId, ScreenOffer);
+
+        Assert.Equal(ErrorCode.MediaNotActive,
+            (await manager.SetVideoWatchAsync(GuestId, HostId, MediaSourceType.Camera, true)).result);
+        Assert.Equal(ErrorCode.UnsupportedMedia,
+            (await manager.SetVideoWatchAsync(GuestId, HostId, MediaSourceType.Microphone, true)).result);
+    }
+
+    [Fact]
+    public async Task CameraOnDemand_SubscribingToAll_SendsAPausedCameraAnew()
+    {
+        var manager = await CreateManager();
+        await JoinAndConnect(manager, HostId);
+        await JoinOnDemandAndConnect(manager, GuestId);
+        await manager.StartVideoShareAsync(HostId, CameraOffer);
+        var (_, paused, _) = await manager.SetVideoWatchAsync(GuestId, HostId, MediaSourceType.Camera, true);
+        await manager.SetVideoWatchAsync(GuestId, HostId, MediaSourceType.Camera, false);
+
+        await manager.SetMediaSubscriptionAsync(GuestId, voices: true, cameras: true);
+
+        Assert.Equal(1, _gateway.CallCount($"RemoveInbound:{paused!.Id}"));
+        Assert.Equal(GuestId, Assert.Single(_events.Of<HybridSessionPeerStartedVideoShareEvent>()).ListenerUserId);
+    }
+
+    [Fact]
+    public async Task AStreamIsSentByItsOwnSettings_AndAnnouncedWithThem()
+    {
+        var manager = await CreateManager();
+        await JoinAndConnect(manager, HostId);
+
+        await manager.StartScreenShareAsync(HostId, ScreenOffer with
+        {
+            RtxSSRC = 77,
+            Settings = new OutboundStreamSettings { VideoCodec = WebRTCVideoCodecs.AV1, IsRtxEnabled = true }
+        });
+
+        Assert.Equal(WebRTCVideoCodecs.AV1, _gateway.OutboundSettings.Last().VideoCodec);
+        var expected = new VideoStreamInfo { Codec = WebRTCVideoCodecs.AV1, IsRtxEnabled = true };
+        Assert.Equal(expected, Assert.Single(_events.Of<HybridSessionPeerStartedScreenShareEvent>()).Stream?.ToDto());
+        Assert.Equal(expected, manager.GetAllPeerSnapshots()[HostId].ToDto().ScreenShareStream);
+
+        await manager.StopScreenShareAsync(HostId, HostId);
+        Assert.Null(manager.GetAllPeerSnapshots()[HostId].ToDto().ScreenShareStream);
+    }
+
+    [Fact]
+    public async Task AScreenSharedAgainInAnotherCodec_GetsANewProducer()
+    {
+        var manager = await CreateManager();
+        await JoinAndConnect(manager, HostId);
+        var (_, first, _) = await manager.StartScreenShareAsync(HostId, ScreenOffer);
+        await manager.StopScreenShareAsync(HostId, HostId);
+
+        var (_, second, _) = await manager.StartScreenShareAsync(HostId, ScreenOffer with
+        {
+            Settings = new OutboundStreamSettings { VideoCodec = WebRTCVideoCodecs.AV1 }
+        });
+
+        Assert.NotEqual(first!.Id, second!.Id);
+        Assert.Equal(1, _gateway.CallCount($"RemoveOutbound:{first.Id}"));
     }
 
     private static async Task WaitUntil(Func<bool> condition)

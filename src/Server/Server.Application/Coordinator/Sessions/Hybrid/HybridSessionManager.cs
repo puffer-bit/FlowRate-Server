@@ -139,7 +139,7 @@ public partial class HybridSessionManager : IHybridSessionManager
             }
 
             var model = HybridSessionModel.Create(_coordinatorInstanceId, request.Name, hybridData.Capacity,
-                hybridData.EngineType, media: hybridData.Media?.ToModel());
+                hybridData.EngineType);
             model.Id = await _sessionRepository.AddAsync(model);
 
             try
@@ -202,7 +202,7 @@ public partial class HybridSessionManager : IHybridSessionManager
     }
 
     public async Task<ErrorCode?> ChangeSettingsAsync(int sessionId, string name, int capacity,
-        bool isApprovalRequired, HybridMediaSettings media, int userId)
+        bool isApprovalRequired, int userId)
     {
         await _lifecycleLock.WaitAsync();
         try
@@ -222,13 +222,12 @@ public partial class HybridSessionManager : IHybridSessionManager
             }
 
             var model = session.Model;
-            var (oldName, oldCapacity, oldIsApprovalRequired, oldMedia) =
-                (model.Name, model.Capacity, model.IsApprovalRequired, model.Media);
+            var (oldName, oldCapacity, oldIsApprovalRequired) =
+                (model.Name, model.Capacity, model.IsApprovalRequired);
 
             model.Rename(name);
             model.ChangeCapacity(capacity);
             model.SetApprovalRequired(isApprovalRequired);
-            model.SetMedia(media);
 
             try
             {
@@ -240,7 +239,6 @@ public partial class HybridSessionManager : IHybridSessionManager
                 model.Rename(oldName);
                 model.ChangeCapacity(oldCapacity);
                 model.SetApprovalRequired(oldIsApprovalRequired);
-                model.SetMedia(oldMedia);
                 throw;
             }
 

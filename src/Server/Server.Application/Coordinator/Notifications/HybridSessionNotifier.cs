@@ -167,7 +167,8 @@ public class HybridSessionNotifier :
     public Task HandleAsync(HybridSessionPeerAnnouncedVideoShareEvent evt, CancellationToken ct = default)
     {
         _visibility.Send(evt.SessionId,
-            new HybridSessionPeerMediaChangedNotification(evt.SessionId, evt.UserId, MediaSourceType.Camera, true));
+            new HybridSessionPeerMediaChangedNotification(evt.SessionId, evt.UserId, MediaSourceType.Camera, true,
+                Profile: evt.Stream?.Profile ?? default, Stream: evt.Stream?.ToDto()));
         return Task.CompletedTask;
     }
 
@@ -195,7 +196,7 @@ public class HybridSessionNotifier :
     public Task HandleAsync(HybridSessionPeerStartedScreenShareEvent evt, CancellationToken ct = default)
     {
         var notification = new HybridSessionPeerMediaChangedNotification(evt.SessionId, evt.UserId, MediaSourceType.Screen, true,
-            evt.Inbound, evt.HasAudio);
+            evt.Inbound, evt.HasAudio, Profile: evt.Stream?.Profile ?? default, Stream: evt.Stream?.ToDto());
 
         if (evt.ListenerUserId is { } listenerUserId)
             _messageSender.SendMessageByUserId(listenerUserId, notification);
@@ -208,7 +209,7 @@ public class HybridSessionNotifier :
     public Task HandleAsync(HybridSessionPeerStoppedScreenShareEvent evt, CancellationToken ct = default)
     {
         _visibility.Send(evt.SessionId, new HybridSessionPeerMediaChangedNotification(evt.SessionId, evt.UserId, MediaSourceType.Screen, false,
-            InitiatorUserId: evt.InitiatorUserId));
+            InitiatorUserId: evt.InitiatorUserId, IsRestarting: evt.IsRestarting));
         return Task.CompletedTask;
     }
 

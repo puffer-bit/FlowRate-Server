@@ -109,7 +109,9 @@ internal sealed class FakeSfuGateway : ISFUGateway
             new Outbound
             {
                 Id = $"out-{id}", UserId = userId, SSRC = offer.SSRC, SourceType = sourceType, MediaType = mediaType,
-                MimeType = "audio/opus", PayloadType = 100, ClockRate = 48000, Channels = 2
+                MimeType = mediaType == MediaType.Video ? $"video/{settings.VideoCodec}" : "audio/opus",
+                PayloadType = 100, ClockRate = 48000, Channels = 2, Profile = offer.H264Profile,
+                RtxSSRC = mediaType == MediaType.Video && settings.IsRtxEnabled ? offer.RtxSSRC : 0
             }));
     }
 

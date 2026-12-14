@@ -104,6 +104,8 @@ message OutboundOffer {
   repeated OfferedHeaderExtension header_extensions = 5;
   // Simulcast layers; refused while the SFU takes a single stream
   repeated string rids = 6;
+  // The client encodes H.264 High and asks for it; otherwise Constrained Baseline is taken
+  bool h264_high = 7;
 }
 
 message AddOutboundRequest {

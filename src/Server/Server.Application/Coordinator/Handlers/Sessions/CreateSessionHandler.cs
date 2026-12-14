@@ -47,7 +47,7 @@ public class CreateSessionHandler : IMessageHandler<CreateSessionRequest>
         {
             var details = request.CreateSessionModel.SessionData is Shared.Models.Requests.SessionActions.Generic.Models.SessionData.ChatSessionCreateData chat
                 ? $"Invalid conversation audience: kind={chat.Kind}, membersIncludingCreator={(chat.MemberIds ?? []).Append(request.SenderId).Distinct().Count()}. Direct requires 2 members; group requires 2 to 100."
-                : "Invalid session type, capacity or media settings.";
+                : "Invalid session type or capacity.";
             _messageSender.SendMessageById(connectionId, request.ToError(ErrorCode.InvalidValue, details));
             return HandleMessageResult.NoError;
         }

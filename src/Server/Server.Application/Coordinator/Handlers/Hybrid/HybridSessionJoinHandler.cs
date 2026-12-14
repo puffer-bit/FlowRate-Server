@@ -9,6 +9,7 @@ using Server.Application.Coordinator.Users;
 using Server.Application.Coordinator.Authentication;
 using Server.Application.Coordinator.Messaging;
 using Server.Application.Coordinator.Roles;
+using Server.Application.Mappers;
 
 namespace Server.Application.Coordinator.Handlers.Hybrid;
 
@@ -51,9 +52,15 @@ public class HybridSessionJoinHandler : HybridSessionRequestHandler<HybridSessio
     private async Task<BaseMessage> JoinAsync(HybridSessionJoinRequest request, IHybridSession session,
         string? connectionId)
     {
+        var options = new PeerJoinOptions(
+            PastCapacity: MayJoinPastCapacity(request.SenderId, session),
+            MayApprove: MayApprove(request.SenderId, session),
+            IsBot: IsBot(request.SenderId),
+            IsCameraOnDemand: request.IsCameraOnDemand,
+            DecodedCodecs: request.DecodedCodecs,
+            ReceiveSettings: request.ReceiveSettings?.ToModel());
         var (result, transportData) = await _callSessions.JoinPeerAsync(session.Model.Id, request.SenderId,
-            request.ClientEpoch ?? string.Empty, connectionId, MayJoinPastCapacity(request.SenderId, session),
-            MayApprove(request.SenderId, session), IsBot(request.SenderId));
+            request.ClientEpoch ?? string.Empty, connectionId, options);
         return request.Answer(result, () => request.ToResponse(transportData));
     }
 }
