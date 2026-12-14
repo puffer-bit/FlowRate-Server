@@ -168,7 +168,7 @@ public class HybridSessionNotifier :
     {
         _visibility.Send(evt.SessionId,
             new HybridSessionPeerMediaChangedNotification(evt.SessionId, evt.UserId, MediaSourceType.Camera, true,
-                Profile: evt.Stream?.Profile ?? default, Stream: evt.Stream));
+                Profile: evt.Stream?.Profile ?? default, Stream: evt.Stream?.ToDto()));
         return Task.CompletedTask;
     }
 
@@ -196,7 +196,7 @@ public class HybridSessionNotifier :
     public Task HandleAsync(HybridSessionPeerStartedScreenShareEvent evt, CancellationToken ct = default)
     {
         var notification = new HybridSessionPeerMediaChangedNotification(evt.SessionId, evt.UserId, MediaSourceType.Screen, true,
-            evt.Inbound, evt.HasAudio, Profile: evt.Stream?.Profile ?? default, Stream: evt.Stream);
+            evt.Inbound, evt.HasAudio, Profile: evt.Stream?.Profile ?? default, Stream: evt.Stream?.ToDto());
 
         if (evt.ListenerUserId is { } listenerUserId)
             _messageSender.SendMessageByUserId(listenerUserId, notification);

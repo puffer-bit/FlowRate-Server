@@ -1,3 +1,4 @@
+using Server.Application.Coordinator.Sessions.Hybrid.Peers;
 using Shared.Enums;
 using Shared.Models.Media.Transport;
 
@@ -7,9 +8,7 @@ public partial class HybridSessionManager
 {
     public async Task<(ErrorCode? result, TransportData? transportData)> JoinPeerAsync(
         int sessionId, int userId, string clientEpoch, string? connectionId = null,
-        bool pastCapacity = false, bool mayApprove = false, bool isBot = false,
-        bool isCameraOnDemand = false, IReadOnlyList<Shared.Enums.WebRTC.WebRTCVideoCodecs>? decodedCodecs = null,
-        Shared.Models.Media.InboundStreamSettings? receiveSettings = null)
+        PeerJoinOptions? options = null)
     {
         // Calls, channel joins and moderator moves must not acquire media membership concurrently.
         await _callsLock.WaitAsync();
@@ -25,14 +24,13 @@ public partial class HybridSessionManager
             }
             else
             {
-                if (!session.PeerManager.HasPeer(userId) && !pastCapacity
+                if (!session.PeerManager.HasPeer(userId) && options?.PastCapacity != true
                     && session.Model.IsFull(session.PeerManager.GetAllPeerSnapshots().Count))
                     return (ErrorCode.SessionFull, null);
                 var error = await LeaveOtherMediaAsync(userId, null, sessionId);
                 if (error != null) return (error, null);
             }
-            return await session.PeerManager.AddPeerAsync(userId, clientEpoch, connectionId, pastCapacity, mayApprove,
-                isBot, isCameraOnDemand, decodedCodecs, receiveSettings);
+            return await session.PeerManager.AddPeerAsync(userId, clientEpoch, connectionId, options);
         }
         finally { _callsLock.Release(); }
     }

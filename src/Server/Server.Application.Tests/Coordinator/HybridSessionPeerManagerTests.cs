@@ -756,7 +756,7 @@ public class HybridSessionPeerManagerTests
         await manager.AddPeerAsync(GuestId, "epoch");
 
         Assert.Equal(ErrorCode.SessionFull, (await manager.AddPeerAsync(OtherGuestId, "epoch")).result);
-        Assert.Null((await manager.AddPeerAsync(OtherGuestId, "epoch", pastCapacity: true)).result);
+        Assert.Null((await manager.AddPeerAsync(OtherGuestId, "epoch", options: new PeerJoinOptions(PastCapacity: true))).result);
 
         Assert.Equal(HybridSessionPeerState.WaitingForApprove, StateOf(manager, OtherGuestId));
     }
@@ -1345,7 +1345,7 @@ public class HybridSessionPeerManagerTests
         var manager = await CreateManager();
         await JoinAndConnect(manager, HostId, OtherGuestId);
         Assert.Null((await manager.AddPeerAsync(GuestId, "epoch",
-            receiveSettings: new InboundStreamSettings { IsVideoNackEnabled = false, IsAudioNackEnabled = true })).result);
+            options: new PeerJoinOptions(ReceiveSettings: new ReceiveSettings(IsVideoNackEnabled: false, IsAudioNackEnabled: true)))).result);
         Assert.Null(await manager.ConnectPeerAsync(GuestId, FakeSfuGateway.Dtls()));
         await manager.StartScreenShareAsync(HostId, ScreenOffer, ScreenAudioOffer);
 
@@ -1654,7 +1654,7 @@ public class HybridSessionPeerManagerTests
 
     private static async Task JoinBotAndConnect(HybridSessionPeerManager manager, int userId)
     {
-        Assert.Null((await manager.AddPeerAsync(userId, "epoch", isBot: true)).result);
+        Assert.Null((await manager.AddPeerAsync(userId, "epoch", options: new PeerJoinOptions(IsBot: true))).result);
         Assert.Null(await manager.ConnectPeerAsync(userId, FakeSfuGateway.Dtls()));
     }
 
@@ -1769,7 +1769,7 @@ public class HybridSessionPeerManagerTests
 
     private static async Task JoinOnDemandAndConnect(HybridSessionPeerManager manager, int userId)
     {
-        Assert.Null((await manager.AddPeerAsync(userId, "epoch", isCameraOnDemand: true)).result);
+        Assert.Null((await manager.AddPeerAsync(userId, "epoch", options: new PeerJoinOptions(IsCameraOnDemand: true))).result);
         Assert.Null(await manager.ConnectPeerAsync(userId, FakeSfuGateway.Dtls()));
     }
 
@@ -1779,7 +1779,8 @@ public class HybridSessionPeerManagerTests
         var manager = await CreateManager();
 
         await manager.AddPeerAsync(GuestId, "epoch",
-            decodedCodecs: [WebRTCVideoCodecs.H264, WebRTCVideoCodecs.H264, (WebRTCVideoCodecs)99, WebRTCVideoCodecs.Undefined]);
+            options: new PeerJoinOptions(DecodedCodecs:
+                [WebRTCVideoCodecs.H264, WebRTCVideoCodecs.H264, (WebRTCVideoCodecs)99, WebRTCVideoCodecs.Undefined]));
         Assert.Equal([WebRTCVideoCodecs.H264], manager.GetAllPeerSnapshots()[GuestId].ToDto().DecodedCodecs!);
 
         // An older client on another device does not tell
@@ -1890,7 +1891,7 @@ public class HybridSessionPeerManagerTests
 
         Assert.Equal(WebRTCVideoCodecs.AV1, _gateway.OutboundSettings.Last().VideoCodec);
         var expected = new VideoStreamInfo { Codec = WebRTCVideoCodecs.AV1, IsRtxEnabled = true };
-        Assert.Equal(expected, Assert.Single(_events.Of<HybridSessionPeerStartedScreenShareEvent>()).Stream);
+        Assert.Equal(expected, Assert.Single(_events.Of<HybridSessionPeerStartedScreenShareEvent>()).Stream?.ToDto());
         Assert.Equal(expected, manager.GetAllPeerSnapshots()[HostId].ToDto().ScreenShareStream);
 
         await manager.StopScreenShareAsync(HostId, HostId);

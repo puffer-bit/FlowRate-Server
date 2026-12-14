@@ -9,7 +9,11 @@ using Shared.Enums.WebRTC;
 using Shared.Models.Media;
 using Server.Core.Models.HybridSession;
 using Shared.Models.Media.Transport;
+using Server.Application.Mappers;
 using DTLSParameters = Shared.Models.Media.Transport.DTLSParameters;
+using OutboundOffer = Shared.Models.Media.OutboundOffer;
+using ProtoOutboundOffer = Server.Api.Grpc.OutboundOffer;
+using ProtoOfferedCodec = Server.Api.Grpc.OfferedCodec;
 using Server.Application.Orchestrator.SFUPool.Models;
 using Server.Application.Orchestrator;
 using Server.Core.Models.Orchestrator;
@@ -115,7 +119,7 @@ public partial class MediasoupGateway : ISFUGateway
         MediaSourceType sourceType, 
         MediaType mediaType,
         OutboundMediaSettings settings,
-        Shared.Models.Media.OutboundOffer offer)
+        OutboundOffer offer)
     {
         var request = new AddOutboundRequest
         {
@@ -125,7 +129,7 @@ public partial class MediasoupGateway : ISFUGateway
             MediaType = (ProtoMediaType)mediaType,
             Settings = new OutboundSettings
             {
-                MimeType = ToMimeType(settings.VideoCodec),
+                MimeType = settings.VideoCodec.ToMimeType(),
                 Nack = settings.IsNackEnabled,
                 Rtx = settings.IsRtxEnabled,
                 KeyFrameRequestDelayMs = (uint)Math.Max(0, settings.KeyFrameRequestDelayMs),
@@ -172,19 +176,19 @@ public partial class MediasoupGateway : ISFUGateway
     }
 
     /// <summary>High for a profile-level-id with profile_idc 0x64; anything else is read as Constrained Baseline.</summary>
-    internal static Shared.Models.Media.H264Profile ToH264Profile(string? profileLevelId) =>
+    internal static H264Profile ToH264Profile(string? profileLevelId) =>
         profileLevelId is { Length: 6 } && profileLevelId.StartsWith("64", StringComparison.Ordinal)
-            ? Shared.Models.Media.H264Profile.High
-            : Shared.Models.Media.H264Profile.ConstrainedBaseline;
+            ? H264Profile.High
+            : H264Profile.ConstrainedBaseline;
 
-    private static Server.Api.Grpc.OutboundOffer ToProto(Shared.Models.Media.OutboundOffer offer)
+    private static ProtoOutboundOffer ToProto(OutboundOffer offer)
     {
-        var proto = new Server.Api.Grpc.OutboundOffer
+        var proto = new ProtoOutboundOffer
         {
             Mid = offer.Mid, Ssrc = offer.SSRC, RtxSsrc = offer.RtxSSRC,
-            H264High = offer.H264Profile == Shared.Models.Media.H264Profile.High
+            H264High = offer.H264Profile == H264Profile.High
         };
-        proto.Codecs.AddRange(offer.Codecs.Select(codec => new Server.Api.Grpc.OfferedCodec
+        proto.Codecs.AddRange(offer.Codecs.Select(codec => new ProtoOfferedCodec
         {
             MimeType = codec.MimeType,
             PayloadType = (uint)codec.PayloadType,
@@ -198,16 +202,6 @@ public partial class MediasoupGateway : ISFUGateway
         proto.Rids.AddRange(offer.Rids);
         return proto;
     }
-
-    // Empty leaves the SFU the usual codec of the source, which audio has anyway
-    private static string ToMimeType(WebRTCVideoCodecs codec) => codec switch
-    {
-        WebRTCVideoCodecs.VP8 => "video/VP8",
-        WebRTCVideoCodecs.H264 => "video/H264",
-        WebRTCVideoCodecs.AV1 => "video/AV1",
-        WebRTCVideoCodecs.Undefined => string.Empty,
-        _ => throw new NotSupportedException($"The SFU has no {codec} codec.")
-    };
 
     public async Task<SFUOutboundCreateResult> UpdateOutbound(int sessionId, int userId, Outbound outbound)
     {
