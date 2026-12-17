@@ -43,18 +43,6 @@ public class UserSessionRepository(IDbContextFactory<ServerDbContext> contextFac
         return await context.UserSessions.AnyAsync(x => x.PublicKey == publicKey, cancellationToken);
     }
 
-    public async Task<UserSession?> FindByTokenAsync(string coordinatorInstanceId, byte[] tokenHash, DateTimeOffset now,
-        CancellationToken cancellationToken = default)
-    {
-        await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
-
-        var entity = await context.UserSessions.AsNoTracking()
-            .FirstOrDefaultAsync(x => x.CoordinatorInstanceId == coordinatorInstanceId && x.ExpiresAt > now
-                && x.PublicKey == null && (x.TokenHash == tokenHash || x.PreviousTokenHash == tokenHash),
-                cancellationToken);
-        return entity == null ? null : ToModel(entity);
-    }
-
     public async Task<IReadOnlyList<UserSession>> GetByUserAsync(string coordinatorInstanceId, int userId,
         DateTimeOffset now, CancellationToken cancellationToken = default)
     {
@@ -89,18 +77,6 @@ public class UserSessionRepository(IDbContextFactory<ServerDbContext> contextFac
         return ids;
     }
 
-    public async Task<IReadOnlyList<Guid>> DeleteLegacyAsync(string coordinatorInstanceId, int userId,
-        CancellationToken cancellationToken = default)
-    {
-        await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
-
-        var query = context.UserSessions
-            .Where(x => x.CoordinatorInstanceId == coordinatorInstanceId && x.UserId == userId && x.PublicKey == null);
-        var ids = await query.Select(x => x.Id).ToListAsync(cancellationToken);
-        await query.ExecuteDeleteAsync(cancellationToken);
-        return ids;
-    }
-
     public async Task DeleteExpiredAsync(DateTimeOffset now, CancellationToken cancellationToken = default)
     {
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
@@ -129,8 +105,6 @@ public class UserSessionRepository(IDbContextFactory<ServerDbContext> contextFac
         Id = model.Id,
         CoordinatorInstanceId = model.CoordinatorInstanceId,
         UserId = model.UserId,
-        TokenHash = model.TokenHash,
-        PreviousTokenHash = model.PreviousTokenHash,
         DeviceName = model.DeviceName,
         DevicePlatform = model.DevicePlatform,
         AppVersion = model.AppVersion,
@@ -144,7 +118,7 @@ public class UserSessionRepository(IDbContextFactory<ServerDbContext> contextFac
     };
 
     private static UserSession ToModel(UserSessionEntity entity) => new(entity.Id, entity.CoordinatorInstanceId,
-        entity.UserId, entity.TokenHash, entity.PreviousTokenHash, entity.DeviceName, entity.DevicePlatform,
+        entity.UserId, entity.DeviceName, entity.DevicePlatform,
         entity.AppVersion, entity.CreatedAt, entity.LastUsedAt, entity.ExpiresAt, entity.LastAddress, entity.PublicKey,
         entity.IsTemporary, (DeviceLoginMethod)entity.AddedBy);
 }

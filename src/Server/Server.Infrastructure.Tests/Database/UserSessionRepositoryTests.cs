@@ -56,30 +56,44 @@ public sealed class UserSessionRepositoryTests : IDisposable
         await context.Database.MigrateAsync();
         await context.Database.ExecuteSqlRawAsync("PRAGMA foreign_keys = OFF;");
         await context.Database.ExecuteSqlRawAsync("""
-            INSERT INTO "UserEntities" ("IdentityHash", "Username", "CoordinatorInstanceId", "State", "LastStatus",
+            INSERT INTO "UserEntities" ("Username", "CoordinatorInstanceId", "State", "LastStatus", "Kind",
                 "FirstConnectionTime", "LastConnectionTime")
-            VALUES (X'00', 'alice', {0}, 0, 0, '2026-01-01 00:00:00', '2026-01-01 00:00:00');
+            VALUES ('alice', {0}, 0, 0, 0, '2026-01-01 00:00:00', '2026-01-01 00:00:00');
             """, Coordinator);
         return await context.UserEntities.Select(x => x.Id).SingleAsync();
     }
 
-    private UserSession Session(int userId, string token, DateTimeOffset? expiresAt = null) =>
-        new(Guid.NewGuid(), Coordinator, userId, SecretHash.Of(token), null, "desk", "Linux", "0.8.0", _now, _now,
-            expiresAt ?? _now.AddDays(90), "10.0.0.1");
+    private UserSession Session(int userId, string name, DateTimeOffset? expiresAt = null) =>
+        new(Guid.NewGuid(), Coordinator, userId, name, "Linux", "0.8.0", _now, _now,
+            expiresAt ?? _now.AddDays(90), "10.0.0.1", SecretHash.Of(name));
 
     [Fact]
-    public async Task Migration_KeepsOnlyTheHashOfAnIdentity_AndTheUserStillLogsInWithIt()
+    public async Task Migration_DropsTheIdentityOfProtocol3_AndKeepsTheUser()
     {
         var userId = await MigrateWithLegacyUser("#legacy-identity");
 
-        var users = new UserRepository(_factory);
-        var user = await users.GetByIdentityAsync(Coordinator, "#legacy-identity");
+        Assert.Equal(userId, (await new UserRepository(_factory).GetByUsernameAsync(Coordinator, "alice"))?.Id);
+    }
 
-        Assert.Equal(userId, user?.Id);
-        Assert.Null(await users.GetByIdentityAsync(Coordinator, "#another"));
+    [Fact]
+    public async Task Migration_DeletesTheSessionsOfProtocol3_AndKeepsTheDevices()
+    {
         await using var context = _factory.CreateDbContext();
-        Assert.Equal(SecretHash.Of("#legacy-identity"),
-            await context.UserEntities.Select(x => x.IdentityHash).SingleAsync());
+        var migrator = context.GetService<IMigrator>();
+        await migrator.MigrateAsync("DeviceKeys");
+        await context.Database.ExecuteSqlRawAsync("PRAGMA foreign_keys = OFF;");
+        await context.Database.ExecuteSqlRawAsync("""
+            INSERT INTO "UserSessions" ("Id", "CoordinatorInstanceId", "UserId", "TokenHash", "PublicKey", "IsTemporary",
+                "AddedBy", "DeviceName", "DevicePlatform", "AppVersion", "CreatedAt", "LastUsedAt", "ExpiresAt")
+            VALUES ('00000000-0000-0000-0000-000000000001', {0}, 1, X'01', NULL, 0, 5, 'old', 'Linux', '0.7',
+                    '2026-01-01 00:00:00', '2026-01-01 00:00:00', '2099-01-01 00:00:00'),
+                   ('00000000-0000-0000-0000-000000000002', {0}, 1, NULL, X'07', 0, 1, 'new', 'Linux', '1.0',
+                    '2026-01-01 00:00:00', '2026-01-01 00:00:00', '2099-01-01 00:00:00');
+            """, Coordinator);
+        await migrator.MigrateAsync();
+
+        var left = await context.UserSessions.Select(x => x.Id).SingleAsync();
+        Assert.Equal(Guid.Parse("00000000-0000-0000-0000-000000000002"), left);
     }
 
     [Fact]
@@ -104,19 +118,18 @@ public sealed class UserSessionRepositoryTests : IDisposable
         await using (var context = await pooled.CreateDbContextAsync())
             await context.Database.MigrateAsync();
 
-        Assert.NotNull(await new UserRepository(pooled).GetByIdentityAsync(Coordinator, "#pooled"));
+        Assert.NotNull(await new UserRepository(pooled).GetByUsernameAsync(Coordinator, "alice"));
     }
 
     [Fact]
-    public async Task RecoveryKeys_ReplaceTheIdentity_AndFindTheUser()
+    public async Task RecoveryKeys_FindTheUser()
     {
-        var userId = await MigrateWithLegacyUser("#old");
+        var userId = await MigrateWithUser();
         var users = new UserRepository(_factory);
         var hash = SecretHash.Of("recovery key");
 
         await users.SetRecoveryKeysAsync(userId, new UserRecoveryKeys(hash, [1, 2, 3]));
 
-        Assert.Null(await users.GetByIdentityAsync(Coordinator, "#old"));
         Assert.Equal(userId, (await users.GetByRecoveryKeyHashAsync(Coordinator, hash))?.Id);
         Assert.Null(await users.GetByRecoveryKeyHashAsync("other", hash));
         Assert.True(await users.IsRecoveryKeyTakenAsync(hash, 0));
@@ -145,7 +158,7 @@ public sealed class UserSessionRepositoryTests : IDisposable
     {
         var userId = await MigrateWithUser();
         var repository = new UserSessionRepository(_factory);
-        var device = Session(userId, "unused") with { TokenHash = null, PublicKey = [9, 9, 9], IsTemporary = true,
+        var device = Session(userId, "unused") with { PublicKey = [9, 9, 9], IsTemporary = true,
             AddedBy = DeviceLoginMethod.Recovery };
         await repository.AddAsync(device);
 
@@ -155,38 +168,6 @@ public sealed class UserSessionRepositoryTests : IDisposable
         Assert.True(await repository.IsPublicKeyTakenAsync([9, 9, 9]));
         Assert.False(await repository.IsPublicKeyTakenAsync([1]));
         Assert.Null(await repository.GetAsync(Coordinator, device.Id, _now.AddDays(91)));
-    }
-
-    [Fact]
-    public async Task DeleteLegacy_KeepsTheDevicesWithKeys()
-    {
-        var userId = await MigrateWithUser();
-        var repository = new UserSessionRepository(_factory);
-        var legacy = Session(userId, "legacy");
-        var device = Session(userId, "unused") with { TokenHash = null, PublicKey = [7] };
-        await repository.AddAsync(legacy);
-        await repository.AddAsync(device);
-
-        Assert.Equal(legacy.Id, Assert.Single(await repository.DeleteLegacyAsync(Coordinator, userId)));
-        Assert.Equal(device.Id, Assert.Single(await repository.GetByUserAsync(Coordinator, userId, _now)).Id);
-    }
-
-    [Fact]
-    public async Task Session_IsFoundByItsTokenOrThePreviousOne_UntilItExpires()
-    {
-        var userId = await MigrateWithUser();
-        var repository = new UserSessionRepository(_factory);
-        var session = Session(userId, "first");
-        await repository.AddAsync(session);
-        await repository.UpdateAsync(session with
-        {
-            TokenHash = SecretHash.Of("second"), PreviousTokenHash = SecretHash.Of("first")
-        });
-
-        Assert.Equal(session.Id, (await repository.FindByTokenAsync(Coordinator, SecretHash.Of("first"), _now))?.Id);
-        Assert.Equal(session.Id, (await repository.FindByTokenAsync(Coordinator, SecretHash.Of("second"), _now))?.Id);
-        Assert.Null(await repository.FindByTokenAsync("other", SecretHash.Of("second"), _now));
-        Assert.Null(await repository.FindByTokenAsync(Coordinator, SecretHash.Of("second"), _now.AddDays(91)));
     }
 
     [Fact]

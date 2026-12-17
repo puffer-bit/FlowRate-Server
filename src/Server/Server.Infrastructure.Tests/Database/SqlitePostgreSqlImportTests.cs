@@ -71,7 +71,7 @@ public sealed class SqlitePostgreSqlImportTests : IDisposable
         Assert.Equal(Permission.All, (await target.Roles.SingleAsync()).Permissions);
         Assert.Equal(["192.0.2.1", "::1"], (await target.CoordinatorInstances.SingleAsync()).AllowedIPs);
         Assert.Equal(["passkey"], (await target.Set<UserSecurityDataEntity>().SingleAsync()).UserPasskeyIds);
-        Assert.Equal(SecretHash.Of("login"), (await target.UserEntities.SingleAsync()).IdentityHash);
+        Assert.Equal("alice", (await target.UserEntities.SingleAsync()).Username);
         Assert.Equal("password-hash", (await target.Set<UserSecurityDataEntity>().SingleAsync()).PasswordHash);
         Assert.Equal(uint.MaxValue, (await target.Set<UserPasskeyEntity>().SingleAsync()).SignatureCounter);
         Assert.Equal(SessionId, (await target.UserSessions.SingleAsync()).Id);
@@ -250,14 +250,14 @@ public sealed class SqlitePostgreSqlImportTests : IDisposable
         source.OrchestratorInstance.Add(new OrchestratorInstanceEntity { ServerVersion = "test", Ip = "127.0.0.1", FirstLaunchTime = Now, CurrentLaunchTime = Now });
         source.UserEntities.Add(new UserEntity
         {
-            Id = 101, Username = "alice", IdentityHash = SecretHash.Of("login"), CoordinatorInstanceId = "coordinator",
+            Id = 101, Username = "alice", CoordinatorInstanceId = "coordinator",
             FirstConnectionTime = Now, LastConnectionTime = Now,
             SecurityData = new UserSecurityDataEntity { UserId = 101, PasswordHash = "password-hash", TwoFactorKey = "2fa-secret", UserPasskeyIds = ["passkey"] }
         });
         source.Set<UserPasskeyEntity>().Add(new UserPasskeyEntity { Id = 601, UserId = 101, CredentialId = [0, 128, 255], PublicKey = [1, 2], SignatureCounter = uint.MaxValue, CreatedAt = Now, AaGuid = SessionId });
         source.UserSessions.Add(new UserSessionEntity
         {
-            Id = SessionId, UserId = 101, CoordinatorInstanceId = "coordinator", TokenHash = SecretHash.Of("token"),
+            Id = SessionId, UserId = 101, CoordinatorInstanceId = "coordinator", PublicKey = [1, 2, 3],
             DeviceName = "desktop", DevicePlatform = "Linux", AppVersion = "1", CreatedAt = Now, LastUsedAt = Now, ExpiresAt = Now.AddDays(1)
         });
         source.UserLoginCodes.Add(new UserLoginCodeEntity

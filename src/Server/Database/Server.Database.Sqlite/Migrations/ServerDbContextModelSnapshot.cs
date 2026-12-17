@@ -439,11 +439,11 @@ namespace Server.Database.Sqlite.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("TEXT");
 
-                    b.Property<long?>("LastTwoFactorStep")
-                        .HasColumnType("INTEGER");
-
                     b.Property<DateTime?>("LastLoginAt")
                         .HasColumnType("TEXT");
+
+                    b.Property<long?>("LastTwoFactorStep")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("NormalizedUsername")
                         .IsRequired()
@@ -1146,10 +1146,6 @@ namespace Server.Database.Sqlite.Migrations
                     b.Property<DateTime?>("FrozenUntil")
                         .HasColumnType("TEXT");
 
-                    b.Property<byte[]>("IdentityHash")
-                        .HasMaxLength(32)
-                        .HasColumnType("BLOB");
-
                     b.Property<string>("Ip")
                         .HasMaxLength(45)
                         .HasColumnType("TEXT");
@@ -1191,8 +1187,6 @@ namespace Server.Database.Sqlite.Migrations
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
-
-                    b.HasIndex("CoordinatorInstanceId", "IdentityHash");
 
                     b.HasIndex("CoordinatorInstanceId", "RecoveryKeyHash");
 
@@ -1370,27 +1364,14 @@ namespace Server.Database.Sqlite.Migrations
                     b.Property<DateTime>("LastUsedAt")
                         .HasColumnType("TEXT");
 
-                    b.Property<byte[]>("PreviousTokenHash")
-                        .HasMaxLength(32)
-                        .HasColumnType("BLOB");
-
                     b.Property<byte[]>("PublicKey")
                         .HasMaxLength(128)
-                        .HasColumnType("BLOB");
-
-                    b.Property<byte[]>("TokenHash")
-                        .HasMaxLength(32)
                         .HasColumnType("BLOB");
 
                     b.Property<int>("UserId")
                         .HasColumnType("INTEGER");
 
                     b.HasKey("Id");
-
-                    b.HasIndex("PreviousTokenHash");
-
-                    b.HasIndex("TokenHash")
-                        .IsUnique();
 
                     b.HasIndex("UserId");
 

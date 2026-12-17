@@ -21,13 +21,6 @@ public sealed class InMemoryUserSessionRepository : IUserSessionRepository
         return Task.CompletedTask;
     }
 
-    public Task<UserSession?> FindByTokenAsync(string coordinatorInstanceId, byte[] tokenHash, DateTimeOffset now,
-        CancellationToken cancellationToken = default) =>
-        Task.FromResult(_sessions.Values.FirstOrDefault(x => x.CoordinatorInstanceId == coordinatorInstanceId
-            && x.ExpiresAt > now
-            && x.PublicKey == null
-            && (x.TokenHash?.SequenceEqual(tokenHash) == true || x.PreviousTokenHash?.SequenceEqual(tokenHash) == true)));
-
     public Task<UserSession?> GetAsync(string coordinatorInstanceId, Guid deviceId, DateTimeOffset now,
         CancellationToken cancellationToken = default) =>
         Task.FromResult(_sessions.TryGetValue(deviceId, out var session)
@@ -37,18 +30,6 @@ public sealed class InMemoryUserSessionRepository : IUserSessionRepository
 
     public Task<bool> IsPublicKeyTakenAsync(byte[] publicKey, CancellationToken cancellationToken = default) =>
         Task.FromResult(_sessions.Values.Any(x => x.PublicKey?.SequenceEqual(publicKey) == true));
-
-    public Task<IReadOnlyList<Guid>> DeleteLegacyAsync(string coordinatorInstanceId, int userId,
-        CancellationToken cancellationToken = default)
-    {
-        var ids = _sessions.Values
-            .Where(x => x.CoordinatorInstanceId == coordinatorInstanceId && x.UserId == userId && x.PublicKey == null)
-            .Select(x => x.Id)
-            .ToList();
-        foreach (var id in ids)
-            _sessions.Remove(id);
-        return Task.FromResult<IReadOnlyList<Guid>>(ids);
-    }
 
     public Task<IReadOnlyList<UserSession>> GetByUserAsync(string coordinatorInstanceId, int userId, DateTimeOffset now,
         CancellationToken cancellationToken = default) =>

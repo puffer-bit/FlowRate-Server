@@ -56,7 +56,7 @@ public sealed class PrivateChatRepositoryTests : IDisposable
         context.Database.Migrate();
         context.UserEntities.AddRange(Enumerable.Range(1, 6).Select(id => new UserEntity
         {
-            Id = id, Username = $"User {id}", IdentityHash = [(byte)id], CoordinatorInstanceId = "coordinator"
+            Id = id, Username = $"User {id}", CoordinatorInstanceId = "coordinator"
         }));
         context.SaveChanges();
     }

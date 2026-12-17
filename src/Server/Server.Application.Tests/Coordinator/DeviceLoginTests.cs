@@ -34,6 +34,7 @@ public class DeviceLoginTests
     private const int UserId = 1;
 
     private readonly FakeTimeProvider _time = new(DateTimeOffset.UtcNow);
+    private readonly AccountProofThrottle _throttle;
     private readonly InMemoryUserSessionRepository _devices = new();
     private readonly InMemoryUserLoginCodeRepository _codes = new();
     private readonly Mock<IAuthenticator> _authenticator = new();
@@ -73,11 +74,12 @@ public class DeviceLoginTests
         var replies = new LoginReplies(_sender.Object, _connections.Object);
         _login = new UserLogin(_userManager.Object, new UserSessions(_devices, _connections.Object, Coordinator, _time));
         var pending = new PendingLogins(_time);
+        _throttle = new AccountProofThrottle(_time);
         _challenge = new LoginChallengeHandler(replies, _nonces, Coordinator);
         _handler = new LoginHandler(NullLogger.Instance, replies, _authenticator.Object, _login, _nonces, pending,
             _users.Object, _codes, Coordinator, _time);
         _proof = new LoginProofHandler(_authenticator.Object,
-            new SecondStageAuthentication(NullLogger.Instance, replies, _login, pending, _users.Object));
+            new SecondStageAuthentication(NullLogger.Instance, replies, _login, pending, _throttle));
     }
 
     private Mock<IClientConnection> Connect(string id)
@@ -135,7 +137,6 @@ public class DeviceLoginTests
         Assert.Equal(deviceId, device.Id);
         Assert.Equal(DeviceLoginMethod.Registration, device.AddedBy);
         Assert.NotNull(device.PublicKey);
-        Assert.Null(device.TokenHash);
         _userManager.Verify(u => u.RegisterUser(It.IsAny<UserRecoveryKeys>(), It.IsAny<IClientConnection>()), Times.Once);
     }
 
@@ -254,14 +255,62 @@ public class DeviceLoginTests
     }
 
     [Fact]
-    public async Task Username_OfAnAccountWithoutFactors_IsToldSo()
+    public async Task Username_OfAnAccountWithoutFactors_IsAskedLikeAnyOther_AndNeverLetIn()
     {
         _users.Setup(u => u.GetByUsernameAsync(Coordinator, "alice", It.IsAny<CancellationToken>())).ReturnsAsync(_user);
 
         await LoginAsync(new UsernameLoginDTO(new NewDeviceDTO(PublicKey(NewKey())), "alice"));
+        var second = Last<LoginResponse>();
+        Assert.Equal(AuthResult.SecondStageRequired, second.AuthResult);
+        Assert.Equal([LoginFactor.Password], second.Factors);
 
-        Assert.Equal(ErrorCode.LoginFactorsMissing, Last<ErrorResponse>().Code);
+        await _proof.HandleMessage(new LoginProofRequest("anything", null), ConnectionId);
+
+        Assert.Equal(ErrorCode.AuthFailed, Last<ErrorResponse>().Code);
         Assert.Empty(_devices.All);
+        _authenticator.Verify(a => a.CheckUserLoginData(It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task Username_WithoutAnAccount_IsAnsweredLikeAnAccountWithAPassword()
+    {
+        await LoginAsync(new UsernameLoginDTO(new NewDeviceDTO(PublicKey(NewKey())), "nobody"));
+        var second = Last<LoginResponse>();
+        Assert.Equal(AuthResult.SecondStageRequired, second.AuthResult);
+        Assert.Equal([LoginFactor.Password], second.Factors);
+
+        await _proof.HandleMessage(new LoginProofRequest("secret", null), ConnectionId);
+
+        Assert.Equal(ErrorCode.AuthFailed, Last<ErrorResponse>().Code);
+        Assert.Empty(_devices.All);
+    }
+
+    [Fact]
+    public async Task WrongProofs_FromManyConnections_LockTheAccount_EvenForTheRightPassword()
+    {
+        _users.Setup(u => u.GetByUsernameAsync(Coordinator, "alice", It.IsAny<CancellationToken>())).ReturnsAsync(_user);
+        _authenticator.Setup(a => a.BeginFactorLoginAsync(UserId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new LoginChallenge(UserId, true, null, [LoginFactor.Password]));
+        _authenticator.Setup(a => a.CheckUserLoginData(UserId, "secret", null)).ReturnsAsync(true);
+
+        for (var i = 0; i < AccountProofThrottle.MaxFailures; i++)
+        {
+            var id = "guess" + i;
+            Connect(id);
+            await LoginAsync(new UsernameLoginDTO(new NewDeviceDTO(PublicKey(NewKey())), "alice"), id);
+            await _proof.HandleMessage(new LoginProofRequest("wrong" + i, null), id);
+        }
+
+        await LoginAsync(new UsernameLoginDTO(new NewDeviceDTO(PublicKey(NewKey())), "alice"));
+        await _proof.HandleMessage(new LoginProofRequest("secret", null), ConnectionId);
+        Assert.Equal(ErrorCode.AuthFailed, Last<ErrorResponse>().Code);
+        Assert.Empty(_devices.All);
+
+        _time.Advance(AccountProofThrottle.LockTime);
+        await LoginAsync(new UsernameLoginDTO(new NewDeviceDTO(PublicKey(NewKey())), "alice"));
+        await _proof.HandleMessage(new LoginProofRequest("secret", null), ConnectionId);
+        Assert.Equal(AuthResult.Success, Last<LoginResponse>().AuthResult);
     }
 
     [Fact]
@@ -276,44 +325,6 @@ public class DeviceLoginTests
 
         await LoginAsync(new LoginCodeLoginDTO(new NewDeviceDTO(PublicKey(NewKey())), "ABCD-EFGH-JKMN"));
         Assert.Equal(ErrorCode.AuthFailed, Last<ErrorResponse>().Code);
-    }
-
-    [Fact]
-    public async Task LegacyIdentity_WithItsLiveToken_MovesTheAccountOver()
-    {
-        var now = _time.GetUtcNow();
-        await _devices.AddAsync(new UserSession(Guid.NewGuid(), Coordinator, UserId, SecretHash.Of("token"), null,
-            "old", "Linux", "0.7.0", now, now, now + UserSessions.Lifetime, null));
-        _users.Setup(u => u.GetByIdentityAsync(Coordinator, "#identity", It.IsAny<CancellationToken>())).ReturnsAsync(_user);
-        _authenticator.Setup(a => a.BeginFactorLoginAsync(UserId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new LoginChallenge(UserId, true, null, [LoginFactor.Password]));
-
-        await LoginAsync(new LegacyLoginDTO(new NewDeviceDTO(PublicKey(NewKey())), "#identity", "token", Keys(NewKey())));
-
-        Assert.Equal(AuthResult.Success, Last<LoginResponse>().AuthResult);
-        var device = Assert.Single(_devices.All);
-        Assert.Equal(DeviceLoginMethod.Legacy, device.AddedBy);
-        Assert.NotNull(device.PublicKey);
-        _users.Verify(u => u.SetRecoveryKeysAsync(UserId, It.IsAny<UserRecoveryKeys>(), It.IsAny<CancellationToken>()));
-    }
-
-    [Fact]
-    public async Task LegacyIdentity_WithoutAToken_AsksTheFactorsFirst()
-    {
-        _users.Setup(u => u.GetByIdentityAsync(Coordinator, "#identity", It.IsAny<CancellationToken>())).ReturnsAsync(_user);
-        _authenticator.Setup(a => a.BeginFactorLoginAsync(UserId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new LoginChallenge(UserId, true, null, [LoginFactor.TwoFactor]));
-        _authenticator.Setup(a => a.CheckUserLoginData(UserId, null, "123456")).ReturnsAsync(true);
-
-        await LoginAsync(new LegacyLoginDTO(new NewDeviceDTO(PublicKey(NewKey())), "#identity", null, Keys(NewKey())));
-        Assert.Equal(AuthResult.SecondStageRequired, Last<LoginResponse>().AuthResult);
-        _users.Verify(u => u.SetRecoveryKeysAsync(It.IsAny<int>(), It.IsAny<UserRecoveryKeys>(),
-            It.IsAny<CancellationToken>()), Times.Never);
-
-        await _proof.HandleMessage(new LoginProofRequest(null, "123456"), ConnectionId);
-
-        Assert.Equal(AuthResult.Success, Last<LoginResponse>().AuthResult);
-        _users.Verify(u => u.SetRecoveryKeysAsync(UserId, It.IsAny<UserRecoveryKeys>(), It.IsAny<CancellationToken>()));
     }
 
     [Fact]
