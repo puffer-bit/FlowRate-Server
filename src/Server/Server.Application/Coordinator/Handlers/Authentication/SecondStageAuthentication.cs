@@ -13,15 +13,18 @@ namespace Server.Application.Coordinator.Handlers.Authentication;
 
 /// <summary>
 /// What both second-stage handlers share: find the login the connection started, add the device when the proof holds,
-/// and close the connection after too many wrong answers.
+/// and close the connection after too many wrong answers. Wrong answers count against the account too, from every
+/// connection, so a password or code is not guessed from many addresses.
 /// </summary>
 public sealed class SecondStageAuthentication(
     ILogger logger,
     LoginReplies replies,
     UserLogin userLogin,
     PendingLogins pendingLogins,
-    IUserRepository users)
+    AccountProofThrottle? throttle = null)
 {
+    private readonly AccountProofThrottle _throttle = throttle ?? new AccountProofThrottle();
+
     /// <param name="respond">The response to the request once the user is in, with the device to log in with.</param>
     public async Task<HandleMessageResult> HandleAsync(Request request, string connectionId,
         Func<PendingLogin, Task<bool>> proves,
@@ -34,10 +37,14 @@ public sealed class SecondStageAuthentication(
         if (login == null)
             return replies.Reject(request, connection);
 
+        var userId = login.Challenge.UserId;
+        // A login of an account that does not exist is never proven, and is not counted: it would lock no one
+        var isDecoy = userId == PendingLogin.NoUser;
         bool proven;
         try
         {
-            proven = await proves(login);
+            // A locked account is answered as a wrong proof, so the lock tells nothing either
+            proven = !isDecoy && !_throttle.IsLocked(userId) && await proves(login);
         }
         catch (Exception ex)
         {
@@ -48,6 +55,8 @@ public sealed class SecondStageAuthentication(
 
         if (!proven)
         {
+            if (!isDecoy)
+                _throttle.Fail(userId);
             logger.LogInformation("Wrong second login stage for user {UserId} from {Ip}.", login.Challenge.UserId,
                 connection.IpEndpoint);
             if (pendingLogins.RegisterFailure(connectionId))
@@ -58,10 +67,8 @@ public sealed class SecondStageAuthentication(
         }
 
         pendingLogins.Complete(connectionId);
-        var userId = login.Challenge.UserId;
-        var outcome = login is { Method: DeviceLoginMethod.Legacy, LegacyKeys: { } keys }
-            ? await LegacyAccounts.MoveOverAsync(userLogin, users, userId, keys, login.Device, login.Info, connection)
-            : await userLogin.AddDeviceAsync(userId, login.Device, login.Info, login.Method, connection);
+        _throttle.Reset(userId);
+        var outcome = await userLogin.AddDeviceAsync(userId, login.Device, login.Info, login.Method, connection);
         return replies.Respond(request, connection, outcome, respond);
     }
 }

@@ -38,10 +38,6 @@ public sealed class UserSessions(
     public async Task<UserSession?> GetAsync(Guid deviceId) =>
         await repository.GetAsync(coordinatorInstanceId, deviceId, Now) is { PublicKey: not null } device ? device : null;
 
-    /// <summary>The session of the earlier protocol 3 the token belongs to, unless it has expired.</summary>
-    public Task<UserSession?> FindLegacyAsync(string token) =>
-        repository.FindByTokenAsync(coordinatorInstanceId, SecretHash.Of(token), Now);
-
     public Task<bool> IsPublicKeyTakenAsync(byte[] publicKey) => repository.IsPublicKeyTakenAsync(publicKey);
 
     /// <summary>
@@ -51,7 +47,7 @@ public sealed class UserSessions(
         DeviceLoginMethod method, IClientConnection connection)
     {
         var now = Now;
-        var session = new UserSession(Guid.NewGuid(), coordinatorInstanceId, userId, null, null,
+        var session = new UserSession(Guid.NewGuid(), coordinatorInstanceId, userId,
             info?.Name ?? UnknownDevice, info?.Platform ?? string.Empty, info?.AppVersion ?? string.Empty,
             now, now, now + LifetimeOf(device.IsTemporary), connection.IpEndpoint, device.PublicKey,
             device.IsTemporary, method);
@@ -113,9 +109,6 @@ public sealed class UserSessions(
         var ended = await repository.DeleteAllButAsync(coordinatorInstanceId, userId, keep);
         Disconnect(userId, ended.ToHashSet(), reason);
     }
-
-    /// <summary>Removes the sessions of the earlier protocol 3 of a user whose account moved over to devices.</summary>
-    public Task EndLegacyAsync(int userId) => repository.DeleteLegacyAsync(coordinatorInstanceId, userId);
 
     /// <summary>Starts giving the devices online another lifetime every <see cref="KeepAliveInterval"/>.</summary>
     public void Start() => _keepAliveTask ??= KeepAliveLoopAsync();

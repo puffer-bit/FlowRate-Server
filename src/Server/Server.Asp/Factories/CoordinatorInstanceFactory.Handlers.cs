@@ -77,7 +77,11 @@ public partial class CoordinatorInstanceFactory
         UserSessions Devices,
         IPushSender PushSender,
         IRoleService Roles,
-        IUserSecurityService UserSecurity);
+        IUserSecurityService UserSecurity)
+    {
+        /// <summary>One per coordinator: logins and security changes count wrong proofs of an account together.</summary>
+        public AccountProofThrottle ProofThrottle { get; } = new(Time);
+    }
 
     private IEnumerable<IMessageHandler> CreateMessageHandlers(Parts p) =>
         LoginHandlers(p).Concat(SecurityHandlers(p)).Concat(SessionHandlers(p)).Concat(VoiceHandlers(p))
@@ -92,7 +96,7 @@ public partial class CoordinatorInstanceFactory
         var pendingLogins = new PendingLogins(p.Time);
         var deviceLinks = new DeviceLinks(p.Time);
         var loginReplies = new LoginReplies(p.Sender, p.Connections);
-        var secondStage = new SecondStageAuthentication(p.Logger, loginReplies, userLogin, pendingLogins, users);
+        var secondStage = new SecondStageAuthentication(p.Logger, loginReplies, userLogin, pendingLogins, p.ProofThrottle);
         yield return new LoginChallengeHandler(loginReplies, loginNonces, p.Id);
         yield return new LoginHandler(p.Logger, loginReplies, p.Authenticator, userLogin, loginNonces, pendingLogins, users,
             Get<IUserLoginCodeRepository>(), p.Id, p.Time);
@@ -110,7 +114,7 @@ public partial class CoordinatorInstanceFactory
     private IEnumerable<IMessageHandler> SecurityHandlers(Parts p)
     {
         var users = Get<IUserRepository>();
-        var securityReplies = new UserSecurityReplies(p.UserSecurity);
+        var securityReplies = new UserSecurityReplies(p.UserSecurity, p.ProofThrottle);
         yield return new UserSecurityInfoHandler(p.Sender, securityReplies);
         yield return new UserSetPasswordHandler(p.Sender, securityReplies);
         yield return new UserTwoFactorSetupHandler(p.Sender, securityReplies);

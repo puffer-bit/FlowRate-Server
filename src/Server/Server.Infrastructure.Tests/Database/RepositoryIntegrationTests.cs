@@ -50,14 +50,12 @@ public sealed class RepositoryIntegrationTests : IDisposable
         Assert.Equal(userId, (await users.GetByUsernameAsync(Coordinator, "ALICE"))!.Id);
 
         var sessions = new UserSessionRepository(_database);
-        var session = new UserSession(Guid.NewGuid(), Coordinator, userId, SecretHash.Of("first"), null,
-            "desk", "Linux", "1.0", Now, Now, Now.AddDays(1), "127.0.0.1");
+        var session = new UserSession(Guid.NewGuid(), Coordinator, userId,
+            "desk", "Linux", "1.0", Now, Now, Now.AddDays(1), "127.0.0.1", [1, 2, 3]);
         await sessions.AddAsync(session);
-        await sessions.UpdateAsync(session with { TokenHash = SecretHash.Of("second"), PreviousTokenHash = session.TokenHash });
-        Assert.Equal(session.Id, (await sessions.FindByTokenAsync(Coordinator, SecretHash.Of("first"), Now))!.Id);
-        Assert.Equal(session.Id, (await sessions.FindByTokenAsync(Coordinator, SecretHash.Of("second"), Now))!.Id);
-        Assert.Null(await sessions.FindByTokenAsync("other", SecretHash.Of("second"), Now));
-        Assert.Null(await sessions.FindByTokenAsync(Coordinator, SecretHash.Of("second"), Now.AddDays(2)));
+        Assert.Equal(session.Id, (await sessions.GetAsync(Coordinator, session.Id, Now))!.Id);
+        Assert.Null(await sessions.GetAsync("other", session.Id, Now));
+        Assert.Null(await sessions.GetAsync(Coordinator, session.Id, Now.AddDays(2)));
         await sessions.DeleteExpiredAsync(Now.AddDays(2));
         Assert.Empty(await sessions.GetByUserAsync(Coordinator, userId, Now));
     }

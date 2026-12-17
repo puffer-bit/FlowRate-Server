@@ -45,7 +45,6 @@ public class ModerationServiceTests
                 else _models[id].Reinstate();
                 return (ErrorCode?)null;
             });
-        _repository.Setup(x => x.GetByIdentityAsync(Coordinator, "alice", default)).ReturnsAsync(() => _models[1]);
         _connections.Setup(x => x.GetAllConnections()).Returns(() => _devices.Select(d => d.Object).ToList());
         _permissions.Setup(x => x.Has(10, Permission.BanMembers)).Returns(true);
         _permissions.Setup(x => x.HighestPositionOfAsync(It.IsAny<int>())).ReturnsAsync((int id) => id == 10 ? 5 : 0);
