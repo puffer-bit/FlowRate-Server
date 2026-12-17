@@ -11,11 +11,7 @@ public class UserSessionEntity
 
     public int UserId { get; set; }
 
-    /// <summary>The session token of the earlier protocol 3; null for devices with a key.</summary>
-    [MaxLength(32)]
-    public byte[]? TokenHash { get; set; }
-
-    /// <summary>The P-256 public key of the device (SubjectPublicKeyInfo); null for sessions of the earlier protocol 3.</summary>
+    /// <summary>The P-256 public key of the device (SubjectPublicKeyInfo).</summary>
     [MaxLength(128)]
     public byte[]? PublicKey { get; set; }
 
@@ -24,9 +20,6 @@ public class UserSessionEntity
 
     /// <summary>How the device was added, a <c>DeviceLoginMethod</c>.</summary>
     public int AddedBy { get; set; }
-
-    [MaxLength(32)]
-    public byte[]? PreviousTokenHash { get; set; }
 
     [MaxLength(64)]
     public required string DeviceName { get; set; }

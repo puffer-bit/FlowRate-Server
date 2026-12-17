@@ -8,7 +8,7 @@ public interface IAuthenticator
     bool CheckLoginData(string? rawServerPassword = null);
 
     /// <summary>
-    /// What a user logging in by username or with an identity of the earlier protocol 3 has to prove. Null when the
+    /// What a user logging in by username has to prove. Null when the
     /// user has no password, one-time codes or passkeys.
     /// </summary>
     Task<LoginChallenge?> BeginFactorLoginAsync(int userId, CancellationToken ct = default);

@@ -62,18 +62,24 @@ public sealed class PendingLogins(TimeProvider timeProvider)
     public int Count => _logins.Count;
 }
 
-/// <param name="Method">
-/// <see cref="DeviceLoginMethod.Factors"/> for a login by username, <see cref="DeviceLoginMethod.Legacy"/> for an
-/// identity of the earlier protocol 3, whose account gets <paramref name="LegacyKeys"/>.
-/// </param>
+/// <param name="Method">How the device is added once the login is proven.</param>
 public sealed class PendingLogin(LoginChallenge challenge, NewDevice device, DeviceInfoDTO? info,
-    DeviceLoginMethod method, UserRecoveryKeys? legacyKeys = null)
+    DeviceLoginMethod method)
 {
+    /// <summary>The user of a login by a name that has no account, or no way to prove it: it never succeeds.</summary>
+    public const int NoUser = 0;
+
+    /// <summary>
+    /// A login that asks for a password like any other and never succeeds, for a name without an account or without
+    /// factors, so the answer does not tell which names exist.
+    /// </summary>
+    public static PendingLogin Decoy(NewDevice device, DeviceInfoDTO? info) =>
+        new(new LoginChallenge(NoUser, true, null, [LoginFactor.Password]), device, info, DeviceLoginMethod.Factors);
+
     public LoginChallenge Challenge { get; } = challenge;
     public NewDevice Device { get; } = device;
     public DeviceInfoDTO? Info { get; } = info;
     public DeviceLoginMethod Method { get; } = method;
-    public UserRecoveryKeys? LegacyKeys { get; } = legacyKeys;
     public DateTimeOffset StartedAt { get; internal set; }
     internal int Failures;
 }

@@ -30,7 +30,7 @@ public class DeviceKeepAliveTests
     private async Task<UserSession> AddDevice(DateTimeOffset expiresAt, bool isTemporary = false, bool online = false)
     {
         var lastLogin = Now.AddDays(-80);
-        var device = new UserSession(Guid.NewGuid(), Coordinator, 1, null, null, "bot", "Linux", "0.7.1", lastLogin,
+        var device = new UserSession(Guid.NewGuid(), Coordinator, 1, "bot", "Linux", "0.7.1", lastLogin,
             lastLogin, expiresAt, null, [1, 2, 3], isTemporary);
         await _devices.AddAsync(device);
 

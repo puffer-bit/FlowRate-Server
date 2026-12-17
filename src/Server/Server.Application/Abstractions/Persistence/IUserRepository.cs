@@ -7,9 +7,6 @@ namespace Server.Application.Abstractions.Persistence;
 public interface IUserRepository
 {
     Task<UserModel?> GetByIdAsync(int userId, CancellationToken cancellationToken = default);
-    /// <summary>The user with the identity of the earlier protocol 3, until the account moved over to devices.</summary>
-    Task<UserModel?> GetByIdentityAsync(string coordinatorInstanceId, string id,
-        CancellationToken cancellationToken = default);
 
     /// <summary>The user whose recovery key has this hash.</summary>
     Task<UserModel?> GetByRecoveryKeyHashAsync(string coordinatorInstanceId, byte[] recoveryKeyHash,
@@ -53,8 +50,7 @@ public interface IUserRepository
     Task RemoveAsync(int userId, CancellationToken cancellationToken = default);
     
     /// <summary>
-    /// Gives the user new recovery keys; the old phrase no longer finds the user. Drops the identity of the earlier
-    /// protocol 3 too, which the keys replace.
+    /// Gives the user new recovery keys; the old phrase no longer finds the user.
     /// </summary>
     Task SetRecoveryKeysAsync(int userId, UserRecoveryKeys recoveryKeys, CancellationToken cancellationToken = default);
 

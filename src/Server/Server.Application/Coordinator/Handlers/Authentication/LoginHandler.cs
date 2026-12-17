@@ -14,8 +14,8 @@ namespace Server.Application.Coordinator.Handlers.Authentication;
 
 /// <summary>
 /// Logs a connection in with one of the methods of <see cref="LoginMethodDTO"/>. The server password is asked of every
-/// login. A login by username, or with an identity of the earlier protocol 3 whose user has factors, goes on in
-/// <see cref="SecondStageAuthentication"/>; every other method answers at once. A failed login closes the connection.
+/// login. A login by username goes on in <see cref="SecondStageAuthentication"/>, also for a name without an account,
+/// so the answer does not tell which names exist; every other method answers at once. A failed login closes the connection.
 /// </summary>
 public class LoginHandler(
     ILogger logger,
@@ -48,7 +48,6 @@ public class LoginHandler(
                 RecoveryLoginDTO recovery => await LoginWithRecoveryKeyAsync(request, recovery, connection),
                 UsernameLoginDTO username => await LoginWithUsernameAsync(request, username, connection),
                 LoginCodeLoginDTO code => await LoginWithCodeAsync(request, code, connection),
-                LegacyLoginDTO legacy => await LoginWithLegacyIdentityAsync(request, legacy, connection),
                 _ => replies.Reject(request, connection, ErrorCode.InvalidRequest)
             };
         }
@@ -119,14 +118,10 @@ public class LoginHandler(
             return replies.Reject(request, connection, ErrorCode.InvalidValue);
 
         var user = await users.GetByUsernameAsync(coordinatorInstanceId, method.Username);
-        if (user == null || user.IsSystem)
-            return replies.Reject(request, connection);
-
-        if (await authenticator.BeginFactorLoginAsync(user.Id) is not { } challenge)
-            return replies.Reject(request, connection, ErrorCode.LoginFactorsMissing);
-
-        return AskSecondStage(request, connection,
-            new PendingLogin(challenge, device, request.Device, DeviceLoginMethod.Factors));
+        var challenge = user is { IsSystem: false } ? await authenticator.BeginFactorLoginAsync(user.Id) : null;
+        return AskSecondStage(request, connection, challenge == null
+            ? PendingLogin.Decoy(device, request.Device)
+            : new PendingLogin(challenge, device, request.Device, DeviceLoginMethod.Factors));
     }
 
     private async Task<HandleMessageResult> LoginWithCodeAsync(LoginRequest request, LoginCodeLoginDTO method,
@@ -145,27 +140,6 @@ public class LoginHandler(
 
         return Respond(request, connection, await userLogin.AddDeviceAsync(userId.Value, device, request.Device,
             DeviceLoginMethod.LoginCode, connection));
-    }
-
-    private async Task<HandleMessageResult> LoginWithLegacyIdentityAsync(LoginRequest request, LegacyLoginDTO method,
-        IClientConnection connection)
-    {
-        if (await NewDeviceOf(method.NewDevice) is not { } device || RecoveryKeys.From(method.Keys) is not { } keys)
-            return replies.Reject(request, connection, ErrorCode.InvalidValue);
-
-        var user = await users.GetByIdentityAsync(coordinatorInstanceId, method.UserIdentity);
-        if (user == null || user.IsSystem || await users.IsRecoveryKeyTakenAsync(keys.RecoveryKeyHash, user.Id))
-            return replies.Reject(request, connection);
-
-        // A session the device still had stands for the second stage it passed then
-        var session = method.SessionToken is { } token ? await userLogin.Devices.FindLegacyAsync(token) : null;
-        if (session?.UserId != user.Id
-            && await authenticator.BeginFactorLoginAsync(user.Id) is { } challenge)
-            return AskSecondStage(request, connection,
-                new PendingLogin(challenge, device, request.Device, DeviceLoginMethod.Legacy, keys));
-
-        return Respond(request, connection, await LegacyAccounts.MoveOverAsync(userLogin, users, user.Id, keys, device,
-            request.Device, connection));
     }
 
     private HandleMessageResult AskSecondStage(LoginRequest request, IClientConnection connection, PendingLogin login)

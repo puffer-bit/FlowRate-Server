@@ -31,22 +31,6 @@ public class UserRepository : IUserRepository
         return userEntity.ToModel();
     }
     
-    public async Task<UserModel?> GetByIdentityAsync(
-        string coordinatorInstanceId,
-        string identity, 
-        CancellationToken cancellationToken = default)
-    {
-        await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken);
-
-        var identityHash = SecretHash.Of(identity);
-        var userEntity = await context.UserEntities
-            .Include(x => x.Roles)
-            .FirstOrDefaultAsync(x => x.IdentityHash == identityHash && x.CoordinatorInstanceId == coordinatorInstanceId,
-                cancellationToken);
-        
-        return userEntity.ToModel();
-    }
-
     public async Task<UserModel?> GetByRecoveryKeyHashAsync(string coordinatorInstanceId, byte[] recoveryKeyHash,
         CancellationToken cancellationToken = default)
     {
@@ -167,7 +151,7 @@ public class UserRepository : IUserRepository
     {
         await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken);
 
-        var userEntity = model.ToEntity(null);
+        var userEntity = model.ToEntity();
         userEntity.RecoveryKeyHash = recoveryKeys?.RecoveryKeyHash;
         userEntity.AccountPublicKey = recoveryKeys?.AccountPublicKey;
         userEntity.SecurityData = new UserSecurityDataEntity();
@@ -196,7 +180,7 @@ public class UserRepository : IUserRepository
             return;
         
         // What the model does not hold stays as it is
-        var values = model.ToEntity(entity.IdentityHash);
+        var values = model.ToEntity();
         values.RecoveryKeyHash = entity.RecoveryKeyHash;
         values.AccountPublicKey = entity.AccountPublicKey;
         context.Entry(entity).CurrentValues.SetValues(values);
@@ -227,8 +211,7 @@ public class UserRepository : IUserRepository
             .Where(x => x.Id == userId)
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(x => x.RecoveryKeyHash, recoveryKeys.RecoveryKeyHash)
-                .SetProperty(x => x.AccountPublicKey, recoveryKeys.AccountPublicKey)
-                .SetProperty(x => x.IdentityHash, (byte[]?)null), cancellationToken);
+                .SetProperty(x => x.AccountPublicKey, recoveryKeys.AccountPublicKey), cancellationToken);
     }
 
     public async Task<bool> IsRecoveryKeyTakenAsync(byte[] recoveryKeyHash, int exceptUserId,

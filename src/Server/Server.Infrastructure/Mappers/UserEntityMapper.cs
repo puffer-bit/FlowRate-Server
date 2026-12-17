@@ -14,13 +14,12 @@ public static class UserEntityMapper
             entity.Roles.Select(role => role.RoleId), entity.Kind, entity.OwnerUserId, entity.FrozenUntil);
     }
 
-    public static UserEntity ToEntity(this UserModel? model, byte[]? identityHash)
+    public static UserEntity ToEntity(this UserModel? model)
     {
         if (model == null) return null!;
         return new UserEntity
         {
             Id = model.Id,
-            IdentityHash = identityHash,
             Username = model.Username,
             Kind = model.Kind,
             OwnerUserId = model.OwnerUserId,
@@ -48,18 +47,6 @@ public static class UserEntityMapper
         return source.ToDictionary(
             pair => pair.Key,
             pair => pair.Value.ToModel()
-        );
-    }
-    
-    public static IDictionary<string, UserEntity> ToEntityDictionary(
-        this IDictionary<string, (UserModel model, byte[] identityHash)> source)
-    {
-        if (source == null)
-            throw new ArgumentNullException(nameof(source));
-
-        return source.ToDictionary(
-            pair => pair.Key,
-            pair => pair.Value.model.ToEntity(pair.Value.identityHash)
         );
     }
 }

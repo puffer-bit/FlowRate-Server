@@ -377,7 +377,7 @@ public class BotHandlerTests
     public async Task NewCode_EndsTheDevicesOfTheBotOnlyOnRequest(bool endDevices, int left)
     {
         var now = _time.GetUtcNow();
-        await _devices.AddAsync(new UserSession(Guid.NewGuid(), Coordinator, BotId, null, null, "bot", "Linux", "1",
+        await _devices.AddAsync(new UserSession(Guid.NewGuid(), Coordinator, BotId, "bot", "Linux", "1",
             now, now, now.AddDays(90), null, [1]));
         var handler = new BotLoginCodeHandler(NullLogger.Instance, _sender.Object, _userManager.Object,
             new UserSessions(_devices, _connections.Object, Coordinator, _time), Codes);

@@ -447,11 +447,11 @@ namespace Server.Database.PostgreSql.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<long?>("LastTwoFactorStep")
-                        .HasColumnType("bigint");
-
                     b.Property<DateTime?>("LastLoginAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<long?>("LastTwoFactorStep")
+                        .HasColumnType("bigint");
 
                     b.Property<string>("NormalizedUsername")
                         .IsRequired()
@@ -1176,10 +1176,6 @@ namespace Server.Database.PostgreSql.Migrations
                     b.Property<DateTime?>("FrozenUntil")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<byte[]>("IdentityHash")
-                        .HasMaxLength(32)
-                        .HasColumnType("bytea");
-
                     b.Property<string>("Ip")
                         .HasMaxLength(45)
                         .HasColumnType("character varying(45)");
@@ -1221,8 +1217,6 @@ namespace Server.Database.PostgreSql.Migrations
                         .HasColumnType("character varying(32)");
 
                     b.HasKey("Id");
-
-                    b.HasIndex("CoordinatorInstanceId", "IdentityHash");
 
                     b.HasIndex("CoordinatorInstanceId", "RecoveryKeyHash");
 
@@ -1402,27 +1396,14 @@ namespace Server.Database.PostgreSql.Migrations
                     b.Property<DateTime>("LastUsedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<byte[]>("PreviousTokenHash")
-                        .HasMaxLength(32)
-                        .HasColumnType("bytea");
-
                     b.Property<byte[]>("PublicKey")
                         .HasMaxLength(128)
-                        .HasColumnType("bytea");
-
-                    b.Property<byte[]>("TokenHash")
-                        .HasMaxLength(32)
                         .HasColumnType("bytea");
 
                     b.Property<int>("UserId")
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
-
-                    b.HasIndex("PreviousTokenHash");
-
-                    b.HasIndex("TokenHash")
-                        .IsUnique();
 
                     b.HasIndex("UserId");
 

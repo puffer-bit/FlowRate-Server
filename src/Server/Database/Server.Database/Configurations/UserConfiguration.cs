@@ -12,9 +12,7 @@ public class UserEntityConfiguration : IEntityTypeConfiguration<UserEntity>
             .WithOne()
             .HasForeignKey<UserSecurityDataEntity>(x => x.UserId)
             .OnDelete(DeleteBehavior.Cascade);
-        // Logins of the earlier protocol 3 look the user up by the hash of the identity, logins with the recovery
-        // phrase by the hash of its key
-        builder.HasIndex(x => new { x.CoordinatorInstanceId, x.IdentityHash });
+        // Logins with the recovery phrase look the user up by the hash of its key
         builder.HasIndex(x => new { x.CoordinatorInstanceId, x.RecoveryKeyHash });
     }
 }
@@ -65,9 +63,6 @@ public class UserSessionConfiguration : IEntityTypeConfiguration<UserSessionEnti
     {
         builder.ToTable("UserSessions");
         builder.HasKey(x => x.Id);
-        // Logins look a session up by the token, or the one before it
-        builder.HasIndex(x => x.TokenHash).IsUnique();
-        builder.HasIndex(x => x.PreviousTokenHash);
         builder.HasIndex(x => new { x.CoordinatorInstanceId, x.UserId });
         builder.HasOne<UserEntity>()
             .WithMany()

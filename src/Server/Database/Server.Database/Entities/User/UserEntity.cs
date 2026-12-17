@@ -9,13 +9,6 @@ namespace Server.Database.Entities
         public required int Id { get; set; }
         
         /// <summary>
-        /// SHA-256 of the identity of the earlier protocol 3; null for accounts made with devices, and once the account
-        /// moved over to devices.
-        /// </summary>
-        [MaxLength(32)]
-        public byte[]? IdentityHash { get; set; }
-
-        /// <summary>
         /// SHA-256 of the public key the recovery phrase derives (SubjectPublicKeyInfo); finds the account of a login
         /// with the phrase. The phrase itself never reaches the server.
         /// </summary>
