@@ -22,5 +22,6 @@ Layout:
 - `src/Web/admin-panel` — the control panel (React, TypeScript, Vite).
 - `src/Shared` — the protocol shared with the client, a git submodule
   ([FlowRate-Shared](https://github.com/puffer-bit/FlowRate-Shared)).
-- `docs` — [authentication](docs/authentication.md) and [roles](docs/roles.md).
+- `docs` — [authentication](docs/authentication.md), [roles](docs/roles.md), [moderation](docs/moderation.md),
+  [personal chats](docs/private-chats.md), [link previews](docs/link-previews.md) and [PostgreSQL](docs/postgresql.md).
 
