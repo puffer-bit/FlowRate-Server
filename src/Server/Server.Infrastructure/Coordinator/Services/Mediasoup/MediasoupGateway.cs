@@ -203,13 +203,6 @@ public partial class MediasoupGateway : ISFUGateway
         return proto;
     }
 
-    public async Task<SFUOutboundCreateResult> UpdateOutbound(int sessionId, int userId, Outbound outbound)
-    {
-        CheckSFUServer();
-        
-        throw new NotImplementedException();
-    }
-
     public async Task<SFUOutboundCreateResult> PauseOutbound(int sessionId, string outboundId)
     {
         return await SetOutboundPaused(sessionId, outboundId, true);
@@ -368,13 +361,6 @@ public partial class MediasoupGateway : ISFUGateway
         {
             throw new Exception($"Failed to load SFU session: {response.ErrorMessage}");
         }
-    }
-
-    public async Task RestartSession(int sessionId)
-    {
-        CheckSFUServer();
-        
-        throw new NotImplementedException();
     }
 
     public async Task UnloadSession(int sessionId)

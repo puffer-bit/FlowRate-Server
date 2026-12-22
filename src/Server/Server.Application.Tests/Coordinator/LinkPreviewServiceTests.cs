@@ -79,11 +79,13 @@ public sealed class LinkPreviewServiceTests : IDisposable
     private readonly MemoryPreviews _repository = new();
     private readonly MemoryImages _images = new();
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 11, 18, 12, 0, 0, TimeSpan.Zero));
+    private readonly Mock<IChatSessionManager> _chats = new();
     private readonly LinkPreviewService _service;
 
     public LinkPreviewServiceTests()
     {
-        _service = new LinkPreviewService(NullLogger.Instance, _repository, _fetcher, _images, Coordinator, _time);
+        _service = new LinkPreviewService(NullLogger.Instance, _repository, _fetcher, _images, _chats.Object,
+            Coordinator, _time);
     }
 
     public void Dispose() => _service.Dispose();
@@ -157,12 +159,10 @@ public sealed class LinkPreviewServiceTests : IDisposable
     [Fact]
     public async Task ANewMessage_GetsThePreviewOfItsLink()
     {
-        var chats = new Mock<IChatSessionManager>();
         var delivered = new TaskCompletionSource<ChatLinkPreviewModel>();
-        chats.Setup(x => x.SetLinkPreviewAsync(7, 5, It.IsAny<ChatLinkPreviewModel>()))
+        _chats.Setup(x => x.SetLinkPreviewAsync(7, 5, It.IsAny<ChatLinkPreviewModel>()))
             .Callback<int, int, ChatLinkPreviewModel>((_, _, preview) => delivered.TrySetResult(preview))
             .Returns(Task.CompletedTask);
-        _service.Watch(chats.Object);
 
         var message = ChatMessageModel.Create(7, 1, DateTimeOffset.UtcNow, new ChatTextContentModel { Text = "see https://example.com/a" });
         message.Id = 5;
@@ -175,8 +175,6 @@ public sealed class LinkPreviewServiceTests : IDisposable
     [Fact]
     public async Task AMessageWithoutALinkOrWithThePreviewOff_IsLeftAlone()
     {
-        var chats = new Mock<IChatSessionManager>();
-        _service.Watch(chats.Object);
 
         await _service.HandleAsync(new ChatSessionMessageAddedEvent(7,
             ChatMessageModel.Create(7, 1, DateTimeOffset.UtcNow, new ChatTextContentModel { Text = "no link" })));

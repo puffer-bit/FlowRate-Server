@@ -58,7 +58,7 @@ public sealed class PrivateChatPermissionsTests
             .ReturnsAsync(new ChatFileDownloadModel(11, 5, false, "private.txt", "file"));
         var storage = new Mock<IMediaStorage>(MockBehavior.Strict);
         var service = new MediaService(NullLogger.Instance, uploads.Object, storage.Object, chats.Object,
-            CoordinatorUploadSettings.Default, CoordinatorMediaSettings.Default, "server");
+            Mock.Of<IUserManager>(), Mock.Of<ICoordinatorPermissions>(), CoordinatorUploadSettings.Default, CoordinatorMediaSettings.Default, "server");
         Assert.Null(await service.OpenImageAsync(10, false, requestingUserId: userId));
         Assert.Null(await service.OpenFileAsync(11, requestingUserId: userId));
         storage.VerifyNoOtherCalls();

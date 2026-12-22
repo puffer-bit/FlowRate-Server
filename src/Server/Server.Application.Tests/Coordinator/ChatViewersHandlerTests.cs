@@ -49,7 +49,10 @@ public sealed class ChatViewersHandlerTests : IDisposable
             Task.FromResult<IReadOnlyDictionary<int, UserModel>>(_all));
         _sender.Setup(s => s.SendMessageById("device", It.IsAny<BaseMessage>()))
             .Callback<string, BaseMessage>((_, message) => _sent.Add(message));
-        _visibility = new SessionVisibility(_sender.Object);
+        _users.Setup(u => u.GetAllConnectedUsers()).Returns(new Dictionary<int, UserModel>());
+        var sessions = new Mock<ISessionManager>();
+        sessions.Setup(s => s.GetAllSessionModels()).Returns([]);
+        _visibility = new SessionVisibility(_sender.Object, _permissions.Object, sessions.Object, _users.Object);
         _handler = new ChatViewersHandler(_chats.Object, _users.Object, _permissions.Object,
             _sender.Object, _connections.Object, _visibility, NullLogger.Instance);
     }

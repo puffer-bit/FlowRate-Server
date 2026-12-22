@@ -1,3 +1,5 @@
+using Server.Application.Coordinator.Sessions.Hybrid;
+using Server.Application.Coordinator.Roles;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Sockets;
@@ -73,13 +75,16 @@ public sealed class PushEndpointsTests : IDisposable
             .ReturnsAsync((int _, int _, int messageId, DateTimeOffset? _, CancellationToken _) => new ChatReadMove(messageId, true));
         _reads.Setup(r => r.GetUnreadAsync(ChatId, UserId, It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync([]);
-        var reads = new ChatReadService(NullLogger.Instance, _reads.Object, new Mock<IMessageSender>().Object);
         _chats.Setup(c => c.GetAllSessions()).Returns([chat]);
-        reads.Watch(_chats.Object);
-        _chats.Verify(c => c.GetAllSessions()); // Watch reads the chats; later checks are about the reply.
+        var reads = new ChatReadService(NullLogger.Instance, _reads.Object, new Mock<IMessageSender>().Object,
+            _chats.Object, Mock.Of<IChatReadAudience>());
+        var permissions = new Mock<ICoordinatorPermissions>();
+        permissions.Setup(p => p.PermissionsInAsync(UserId, It.IsAny<Server.Core.Models.SessionModel>()))
+            .ReturnsAsync(Permission.All);
+        _chats.Verify(c => c.GetAllSessions()); // The read service reads the chats; later checks are about the reply.
 
         var replies = new PushReplyService(NullLogger.Instance, devices.Object, users.Object, _chats.Object, reads,
-            RequestRateLimits.Default, Coordinator);
+            permissions.Object, Mock.Of<IHybridSessionManager>(), RequestRateLimits.Default, Coordinator);
 
         var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();

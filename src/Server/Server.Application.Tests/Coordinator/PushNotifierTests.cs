@@ -79,11 +79,11 @@ public class PushNotifierTests
 
     private async Task Publish(ChatMessageModel message, IPushSender? sender = null)
     {
-        var notifier = new PushNotifier(NullLogger.Instance, CoordinatorId, sender ?? _sender, _devices.Object);
         var permissions = new Mock<ICoordinatorPermissions>();
         permissions.Setup(p => p.PermissionsInAsync(It.IsAny<int>(), It.IsAny<Core.Models.SessionModel>()))
             .ReturnsAsync(Permission.All);
-        notifier.Watch(_users.Object, _chats.Object, permissions.Object);
+        var notifier = new PushNotifier(NullLogger.Instance, CoordinatorId, sender ?? _sender, _devices.Object,
+            _users.Object, _chats.Object, permissions.Object);
 
         await notifier.HandleAsync(new ChatSessionMessageAddedEvent(ChatId, message));
         await notifier.DrainAsync();
@@ -94,8 +94,8 @@ public class PushNotifierTests
     [InlineData(OnlineUserId)]
     public async Task CallPush_GoesToRecipientIncludingConnectedPhones_WithExpiryAndShortTtl(int recipient)
     {
-        using var notifier = new PushNotifier(NullLogger.Instance, CoordinatorId, _sender, _devices.Object);
-        notifier.Watch(_users.Object, _chats.Object, Mock.Of<ICoordinatorPermissions>());
+        using var notifier = new PushNotifier(NullLogger.Instance, CoordinatorId, _sender, _devices.Object,
+            _users.Object, _chats.Object, Mock.Of<ICoordinatorPermissions>());
         var now = DateTimeOffset.UtcNow;
         var id = Guid.NewGuid();
         var call = new Shared.Models.DataTransferObjects.ChatCallDTO(id, ChatId, AuthorId,

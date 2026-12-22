@@ -1,3 +1,5 @@
+using Server.Application.Coordinator.Sessions.Hybrid;
+using Server.Application.Coordinator.Roles;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Server.Application.Abstractions.Persistence;
@@ -52,13 +54,16 @@ public class PushReplyServiceTests
     private static UserModel User(UserState state) =>
         new(UserId, CoordinatorId, "alice", state, UserStatus.Online, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow);
 
-    private PushReplyService Create(CoordinatorRateLimitSettings? options = null)
+    private PushReplyService Create(CoordinatorRateLimitSettings? options = null, IHybridSessionManager? calls = null,
+        Permission permissions = Permission.All)
     {
-        var reads = new ChatReadService(NullLogger.Instance, _reads.Object, _sender.Object);
-        reads.Watch(_chats.Object);
-        _chats.Verify(c => c.GetAllSessions()); // Watch reads the chats; later checks are about the reply.
+        var reads = new ChatReadService(NullLogger.Instance, _reads.Object, _sender.Object, _chats.Object,
+            Mock.Of<IChatReadAudience>());
+        var roles = new Mock<ICoordinatorPermissions>();
+        roles.Setup(p => p.PermissionsInAsync(UserId, It.IsAny<Core.Models.SessionModel>())).ReturnsAsync(permissions);
+        _chats.Verify(c => c.GetAllSessions()); // The read service reads the chats; later checks are about the reply.
         return new(NullLogger.Instance, _devices.Object, _users.Object, _chats.Object, reads,
-            new RequestRateLimits(options ?? CoordinatorRateLimitSettings.Default), CoordinatorId);
+            roles.Object, calls ?? Mock.Of<IHybridSessionManager>(), new RequestRateLimits(options ?? CoordinatorRateLimitSettings.Default), CoordinatorId);
     }
 
     [Fact]
@@ -72,14 +77,25 @@ public class PushReplyServiceTests
             UserId), Times.Once);
     }
 
+    [Theory]
+    [InlineData(Permission.ViewSessions)]
+    [InlineData(Permission.SendMessages)]
+    public async Task Reply_WithoutTheRightToWriteInTheChat_IsForbidden(Permission permissions)
+    {
+        var result = await Create(permissions: permissions).ReplyAsync(Token, new PushReplyRequest(ChatId, "hi"));
+
+        Assert.Equal(PushReplyResult.Forbidden, result);
+        _chats.Verify(c => c.AddMessageAsync(It.IsAny<int>(), It.IsAny<NewChatMessageModel>(), It.IsAny<int>()),
+            Times.Never);
+    }
+
     [Fact]
     public async Task DeclineCall_DeclinesAsTheUserOfTheDevice()
     {
-        var calls = new Mock<Server.Application.Coordinator.Sessions.Hybrid.IHybridSessionManager>();
+        var calls = new Mock<IHybridSessionManager>();
         var callId = Guid.NewGuid();
         calls.Setup(c => c.DeclineCallFromPushAsync(callId, UserId)).ReturnsAsync((ErrorCode?)null);
-        var service = Create();
-        service.WatchCalls(calls.Object);
+        var service = Create(calls: calls.Object);
 
         Assert.Equal(PushReplyResult.Sent, await service.DeclineCallAsync(Token, new PushDeclineCallRequest(callId)));
         Assert.Equal(PushReplyResult.Unauthorized, await service.DeclineCallAsync("other", new PushDeclineCallRequest(callId)));

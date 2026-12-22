@@ -136,8 +136,7 @@ public sealed class ServerChannelAccessTests
             .ReturnsAsync(new ChatFileDownloadModel(21, 10, false, "file.txt", "file"));
         var storage = new Mock<IMediaStorage>(MockBehavior.Strict);
         var media = new MediaService(NullLogger.Instance, uploads.Object, storage.Object, chats.Object,
-            CoordinatorUploadSettings.Default, CoordinatorMediaSettings.Default, Coordinator);
-        media.Watch(permissions);
+            _users.Object, permissions, CoordinatorUploadSettings.Default, CoordinatorMediaSettings.Default, Coordinator);
 
         Assert.Null(await media.OpenImageAsync(20, false, requestingUserId: 7));
         Assert.Null(await media.OpenFileAsync(21, requestingUserId: 7));
@@ -149,10 +148,9 @@ public sealed class ServerChannelAccessTests
     {
         _roles = Roles(Permission.ViewSessions);
         using var permissions = CreatePermissions();
-        using var visibility = new SessionVisibility(_sender.Object);
         var sessions = new Mock<ISessionManager>();
         sessions.Setup(s => s.GetAllSessionModels()).Returns([]);
-        visibility.Watch(permissions, sessions.Object, _users.Object);
+        using var visibility = new SessionVisibility(_sender.Object, permissions, sessions.Object, _users.Object);
 
         Assert.Empty(visibility.ShowAll(7));
         Assert.True(permissions.Has(7, Permission.ViewSessions));
@@ -191,8 +189,7 @@ public sealed class ServerChannelAccessTests
         chat.SetAudience(ChatKind.Group, [7, 8]);
         var sessions = new Mock<ISessionManager>();
         sessions.Setup(s => s.GetAllSessionModels()).Returns([channel, chat]);
-        using var visibility = new SessionVisibility(_sender.Object);
-        visibility.Watch(permissions, sessions.Object, _users.Object);
+        using var visibility = new SessionVisibility(_sender.Object, permissions, sessions.Object, _users.Object);
         Assert.Equal(2, visibility.ShowAll(7).Count);
 
         _roles = Roles(Permission.None);

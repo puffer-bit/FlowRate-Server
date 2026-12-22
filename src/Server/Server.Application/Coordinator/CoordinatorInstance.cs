@@ -43,6 +43,7 @@ public partial class CoordinatorInstance : ICoordinatorInstance
     private readonly Authentication.UserSessions? _devices;
     private readonly Authentication.IUserSecurityService? _userSecurity;
     private readonly Authentication.LoginCodeIssuer? _loginCodes;
+    private readonly HybridSessionAccess? _hybridSessionAccess;
 
     public CoordinatorInstance(
         ICoordinatorInstanceContext coordinatorInstanceContext,
@@ -63,8 +64,10 @@ public partial class CoordinatorInstance : ICoordinatorInstance
         LinkPreviews.LinkPreviewService? linkPreviews = null,
         Authentication.UserSessions? devices = null,
         Authentication.IUserSecurityService? userSecurity = null,
-        Authentication.LoginCodeIssuer? loginCodes = null)
+        Authentication.LoginCodeIssuer? loginCodes = null,
+        HybridSessionAccess? hybridSessionAccess = null)
     {
+        _hybridSessionAccess = hybridSessionAccess;
         _devices = devices;
         _userSecurity = userSecurity;
         _loginCodes = loginCodes;
@@ -216,6 +219,7 @@ public partial class CoordinatorInstance : ICoordinatorInstance
         _moderation?.Dispose();
         _devices?.Dispose();
         _chatViewers?.Dispose();
+        _hybridSessionAccess?.Dispose();
         UnsubscribeFromEvents();
 
         RunCloseStep("disposing the gateway", _gatewayService.Dispose);

@@ -121,9 +121,6 @@ internal sealed class FakeSfuGateway : ISFUGateway
     public Task<SFUOutboundCreateResult> ResumeOutbound(int sessionId, string outboundId) =>
         Result($"ResumeOutbound:{outboundId}", SFUOutboundCreateResult.NoError);
 
-    public Task<SFUOutboundCreateResult> UpdateOutbound(int sessionId, int userId, Outbound outbound) =>
-        throw new NotSupportedException();
-
     public Task<SFUOutboundCreateResult> RemoveOutbound(int sessionId, int userId, string outboundId) =>
         RemoveMediaAsync($"RemoveOutbound:{outboundId}", SFUOutboundCreateResult.NoError);
 
@@ -188,8 +185,6 @@ internal sealed class FakeSfuGateway : ISFUGateway
         Record("LoadSession");
         return Task.CompletedTask;
     }
-
-    public Task RestartSession(int sessionId) => throw new NotSupportedException();
 
     public Task UnloadSession(int sessionId)
     {

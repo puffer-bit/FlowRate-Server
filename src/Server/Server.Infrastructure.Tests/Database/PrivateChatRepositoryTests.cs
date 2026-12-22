@@ -118,7 +118,7 @@ public sealed class PrivateChatRepositoryTests : IDisposable
         var events = Mock.Of<ICoordinatorEventBus>();
         var messages = Mock.Of<IMessagesRepository>();
         ChatSessionManager Chats() => new(NullLogger.Instance, events, _repository, messages,
-            Mock.Of<IMediaUploadRepository>(), Mock.Of<IMediaStorage>(), "coordinator");
+            Mock.Of<IMediaUploadRepository>(), Mock.Of<IMediaStorage>(), Mock.Of<IUserManager>(), "coordinator");
         var chats = Chats();
         var layout = new Mock<ISessionLayoutService>(MockBehavior.Strict);
         using var sessions = new SessionManager(chats, Mock.Of<IHybridSessionManager>(), layout.Object,

@@ -39,11 +39,12 @@ public sealed class PushReplyService
     private readonly string _coordinatorInstanceId;
     private readonly ConcurrentDictionary<int, TokenBucket> _buckets = new();
     private int _bucketsVersion;
-    private ICoordinatorPermissions? _permissions;
-    private IHybridSessionManager? _calls;
+    private readonly ICoordinatorPermissions _permissions;
+    private readonly IHybridSessionManager _calls;
 
     public PushReplyService(ILogger logger, IPushDeviceRepository devices, IUserManager users,
-        IChatSessionManager chats, ChatReadService reads, RequestRateLimits limits, string coordinatorInstanceId,
+        IChatSessionManager chats, ChatReadService reads, ICoordinatorPermissions permissions,
+        IHybridSessionManager calls, RequestRateLimits limits, string coordinatorInstanceId,
         TimeProvider? time = null)
     {
         _logger = logger;
@@ -51,17 +52,13 @@ public sealed class PushReplyService
         _users = users;
         _chats = chats;
         _reads = reads;
+        _permissions = permissions;
+        _calls = calls;
         _limits = limits;
         _bucketsVersion = limits.Version;
         _time = time ?? TimeProvider.System;
         _coordinatorInstanceId = coordinatorInstanceId;
     }
-
-    /// <summary>Starts checking replies against the permissions of the user in the chat.</summary>
-    public void Watch(ICoordinatorPermissions permissions) => _permissions = permissions;
-
-    /// <summary>Starts answering the "Decline" button of incoming calls.</summary>
-    public void WatchCalls(IHybridSessionManager calls) => _calls = calls;
 
     public async Task<PushReplyResult> DeclineCallAsync(string replyToken, PushDeclineCallRequest request,
         CancellationToken cancellationToken = default)
@@ -75,10 +72,7 @@ public sealed class PushReplyService
             if (authorization != PushReplyResult.Sent)
                 return authorization;
 
-            if (_calls is not { } calls)
-                return PushReplyResult.InternalError;
-
-            return await calls.DeclineCallFromPushAsync(request.CallId, device!.UserId) switch
+            return await _calls.DeclineCallFromPushAsync(request.CallId, device!.UserId) switch
             {
                 null => PushReplyResult.Sent,
                 ErrorCode.CallNotFound => PushReplyResult.ChatNotExists,
@@ -106,8 +100,8 @@ public sealed class PushReplyService
                 return authorization;
 
             const Permission write = Permission.ViewSessions | Permission.SendMessages;
-            if (_permissions is { } permissions && _chats.TryGetSession(request.ChatId, out var chat)
-                && (await permissions.PermissionsInAsync(device!.UserId, chat) & write) != write)
+            if (_chats.TryGetSession(request.ChatId, out var chat)
+                && (await _permissions.PermissionsInAsync(device!.UserId, chat) & write) != write)
                 return PushReplyResult.Forbidden;
 
             var message = new NewChatMessageModel

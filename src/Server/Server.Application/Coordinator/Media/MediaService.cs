@@ -26,9 +26,8 @@ public sealed class MediaService : IMediaService
     private readonly string _coordinatorInstanceId;
     private readonly TimeProvider _timeProvider;
     private readonly CancellationTokenSource _stopping = new();
-    // Without it the state of the users is not checked
-    private readonly IUserManager? _users;
-    private ICoordinatorPermissions? _permissions;
+    private readonly IUserManager _users;
+    private readonly ICoordinatorPermissions _permissions;
 
     private Task? _cleanUpLoop;
 
@@ -37,13 +36,15 @@ public sealed class MediaService : IMediaService
         IMediaUploadRepository uploads,
         IMediaStorage storage,
         IChatSessionManager chats,
+        IUserManager users,
+        ICoordinatorPermissions permissions,
         CoordinatorUploadSettings uploadSettings,
         CoordinatorMediaSettings limits,
         string coordinatorInstanceId,
-        TimeProvider? timeProvider = null,
-        IUserManager? users = null)
+        TimeProvider? timeProvider = null)
     {
         _users = users;
+        _permissions = permissions;
         _logger = logger;
         _uploads = uploads;
         _storage = storage;
@@ -58,9 +59,6 @@ public sealed class MediaService : IMediaService
     public long MaxFileSizeBytes => _limits.MaxFileSizeBytes;
 
     public TimeSpan UnattachedLifetime => TimeSpan.FromHours(_uploadSettings.UnattachedLifetimeHours);
-
-    /// <summary>Starts checking uploads to chats against the permissions of the uploader there.</summary>
-    public void Watch(ICoordinatorPermissions permissions) => _permissions = permissions;
 
     public void SetLimits(CoordinatorMediaSettings limits) => _limits = limits;
 
@@ -79,9 +77,6 @@ public sealed class MediaService : IMediaService
 
     public async Task<bool> IsAllowedAsync(int userId, bool isUpload, CancellationToken cancellationToken = default)
     {
-        if (_users == null)
-            return true;
-
         var user = await _users.GetUserAsync(userId);
         return user != null && (isUpload ? user.State == UserState.Normal : user.State != UserState.Banned);
     }
@@ -109,7 +104,7 @@ public sealed class MediaService : IMediaService
                 return MediaUploadRejection.AttachmentsNotAllowed;
 
             const Permission attach = Permission.ViewSessions | Permission.SendMessages | Permission.AttachFiles;
-            if (_permissions is { } permissions && (await permissions.PermissionsInAsync(userId, chat) & attach) != attach)
+            if ((await _permissions.PermissionsInAsync(userId, chat) & attach) != attach)
                 return MediaUploadRejection.AttachmentsNotAllowed;
         }
 
@@ -185,7 +180,7 @@ public sealed class MediaService : IMediaService
             return null;
 
         if (chat.IsPrivate && (requestingUserId is not { } member || !chat.MemberIds.Contains(member))) return null;
-        if (requestingUserId is { } reader && _permissions != null
+        if (requestingUserId is { } reader
             && (await _permissions.PermissionsInAsync(reader, chat) & Permission.ViewSessions) == 0) return null;
 
         var upload = await GetOwnAsync(preview ? image.PreviewUploadId : image.UploadId, cancellationToken);
@@ -233,7 +228,7 @@ public sealed class MediaService : IMediaService
             return null;
 
         if (chat.IsPrivate && (requestingUserId is not { } member || !chat.MemberIds.Contains(member))) return null;
-        if (requestingUserId is { } reader && _permissions != null
+        if (requestingUserId is { } reader
             && (await _permissions.PermissionsInAsync(reader, chat) & Permission.ViewSessions) == 0) return null;
         return file;
     }

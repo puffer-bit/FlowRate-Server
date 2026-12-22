@@ -42,7 +42,6 @@ namespace Server.Application.Orchestrator {
         // DB actions
         void CreateContext();
         void RecreateContext();
-        void LoadContext(OrchestratorInstanceModel orchestratorInstanceEntity);
         void UpdateContext(OrchestratorInstanceModel orchestratorInstanceEntity);
         OrchestratorInstanceModel AsModel();
     }

@@ -1,3 +1,4 @@
+using Server.Application.Coordinator.Users;
 using Shared.Models.DataTransferObjects.ChatSession.Messages;
 using Shared.Models.DataTransferObjects.ChatSession.Messages.Commands;
 using Shared.Models.DataTransferObjects.ChatSession.Messages.Content;
@@ -27,6 +28,7 @@ public class ChatSessionManagerTests
     private readonly Mock<IMessagesRepository> _messages = new();
     private readonly RecordingEventBus _events = new();
     private readonly Dictionary<int, ChatMessageModel> _storedMessages = new();
+    private readonly Mock<IUserManager> _users = new();
     private readonly ChatSessionManager _manager;
     private int _nextChatId = 100;
 
@@ -49,8 +51,11 @@ public class ChatSessionManagerTests
         _messages.Setup(r => r.GetByIdAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((int id, CancellationToken _) => _storedMessages.GetValueOrDefault(id));
 
+        _users.Setup(u => u.GetUserAsync(It.IsAny<int>()))
+            .ReturnsAsync((int id) => UserModel.Create("coordinator", $"user{id}", null, DateTimeOffset.UtcNow));
+
         _manager = new ChatSessionManager(NullLogger.Instance, _events, _chats.Object, _messages.Object,
-            new Mock<IMediaUploadRepository>().Object, new Mock<IMediaStorage>().Object, "coordinator");
+            new Mock<IMediaUploadRepository>().Object, new Mock<IMediaStorage>().Object, _users.Object, "coordinator");
     }
 
     [Fact]
@@ -117,9 +122,7 @@ public class ChatSessionManagerTests
     [Fact]
     public async Task DirectChat_WithADeletedMember_TakesNoMessages()
     {
-        var users = new Mock<Server.Application.Coordinator.Users.IUserManager>();
-        users.Setup(u => u.GetUserAsync(2)).ReturnsAsync((UserModel?)null);
-        _manager.WatchUsers(users.Object);
+        _users.Setup(u => u.GetUserAsync(2)).ReturnsAsync((UserModel?)null);
         var (_, chat) = await _manager.CreateAsync(new CreateSessionModel("Direct",
             new ChatSessionCreateData(Kind: ChatKind.Direct, MemberIds: [2])), 1);
         var (error, message) = await _manager.AddMessageWithResultAsync(chat!.Id, new NewChatMessageModel
@@ -552,6 +555,59 @@ public class ChatSessionManagerTests
         _messages.Verify(r => r.UpdateAsync(It.IsAny<ChatMessageModel>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    public static TheoryData<string> Changes => ["pin", "react", "edit"];
+
+    private Task<ErrorCode?> ChangeAsync(string change, int chatId, int userId) => change switch
+    {
+        "pin" => _manager.SetPinnedAsync(chatId, 5, true, userId),
+        "react" => _manager.SetReactionAsync(chatId, 5, "👍", true, userId),
+        _ => _manager.EditMessageAsync(chatId, 5, "changed", userId)
+    };
+
+    [Theory]
+    [MemberData(nameof(Changes))]
+    public async Task EveryChangeOfAMessage_IsRefusedInAChatThatTakesNoMessages(string change)
+    {
+        var archived = await CreateChat("archived");
+        var readOnly = await CreateChat("read-only");
+        Assert.True(_manager.TryGetSession(archived, out var chat));
+        chat.Archive();
+        Assert.True(_manager.TryGetSession(readOnly, out chat));
+        chat.Configure(new Core.Models.TextChat.ChatSessionOptions(IsReadOnly: true));
+
+        StoreMessage(5, archived);
+        Assert.Equal(ErrorCode.ChatReadOnly, await ChangeAsync(change, archived, AuthorId));
+        StoreMessage(5, readOnly);
+        Assert.Equal(ErrorCode.ChatReadOnly, await ChangeAsync(change, readOnly, AuthorId));
+        _messages.Verify(r => r.UpdateAsync(It.IsAny<ChatMessageModel>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Theory]
+    [MemberData(nameof(Changes))]
+    public async Task EveryChangeOfAMessage_IsRefusedToThoseOutsideAPrivateChat(string change)
+    {
+        var (_, group) = await _manager.CreateAsync(new CreateSessionModel("Friends",
+            new ChatSessionCreateData(Kind: ChatKind.Group, MemberIds: [2, 3])), 2);
+        // The author has left the group since
+        StoreMessage(5, group!.Id);
+
+        Assert.Equal(ErrorCode.InsufficientPermissions, await ChangeAsync(change, group.Id, AuthorId));
+        _messages.Verify(r => r.UpdateAsync(It.IsAny<ChatMessageModel>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Theory]
+    [MemberData(nameof(Changes))]
+    public async Task EveryChangeOfADeletedMessage_FindsNoMessage(string change)
+    {
+        var chatId = await CreateChat("general");
+        _storedMessages[5] = new ChatMessageModel
+        {
+            Id = 5, ChatId = chatId, SenderUserId = AuthorId, SentTime = DateTimeOffset.UtcNow, IsDeleted = true
+        };
+
+        Assert.Equal(ErrorCode.MessageNotFound, await ChangeAsync(change, chatId, AuthorId));
+    }
+
     [Fact]
     public async Task Create_RegistersTheChatAndAnnouncesIt()
     {
@@ -613,17 +669,6 @@ public class ChatSessionManagerTests
 
         Assert.Equal(ErrorCode.MessageNotFound, result);
         Assert.Null(message);
-    }
-
-    [Fact]
-    public async Task FetchMessages_OfAChatOfAnotherCoordinator_IsRefusedWithoutReadingThem()
-    {
-        var (result, messages) = await _manager.FetchMessagesAsync(42, 10, null);
-
-        Assert.Equal(ErrorCode.ChatNotFound, result);
-        Assert.Null(messages);
-        _messages.Verify(r => r.GetByTakeSkipAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>(),
-            It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]

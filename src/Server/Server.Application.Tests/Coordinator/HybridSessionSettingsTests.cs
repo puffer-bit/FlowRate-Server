@@ -1,3 +1,6 @@
+using Server.Application.Coordinator.Sessions.Chat;
+using Server.Application.Coordinator.Connections;
+using Server.Application.Coordinator.Users;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Server.Application.Abstractions.Factories;
@@ -48,9 +51,20 @@ public class HybridSessionSettingsTests
             });
 
         var manager = new HybridSessionManager(NullLogger.Instance, _events, factory.Object,
-            Mock.Of<ISFUNodeSelector>(), _repository.Object, "coordinator");
+            Mock.Of<ISFUNodeSelector>(), _repository.Object, Mock.Of<IChatSessionManager>(), Mock.Of<IUserManager>(),
+            Mock.Of<IMessageSender>(), Mock.Of<IConnectionsContext>(), TimeProvider.System, _ => Task.CompletedTask,
+            "coordinator");
         await manager.LoadAsync();
         return manager;
+    }
+
+    private static SessionVisibility CreateVisibility(ICoordinatorPermissions permissions)
+    {
+        var users = new Mock<IUserManager>();
+        users.Setup(u => u.GetAllConnectedUsers()).Returns(new Dictionary<int, UserModel>());
+        var sessions = new Mock<ISessionManager>();
+        sessions.Setup(s => s.GetAllSessionModels()).Returns([]);
+        return new SessionVisibility(Mock.Of<IMessageSender>(), permissions, sessions.Object, users.Object);
     }
 
     private void AddPeers(int sessionId, int count)
@@ -67,8 +81,8 @@ public class HybridSessionSettingsTests
         var permissions = new Mock<ICoordinatorPermissions>();
         permissions.Setup(p => p.HasIn(It.IsAny<int>(), _room, Permission.ViewSessions)).Returns(true);
         permissions.Setup(p => p.HasIn(2, _room, Permission.ViewSessions | Permission.Speak)).Returns(true);
-        using var visibility = new SessionVisibility(Mock.Of<IMessageSender>());
-        manager.WatchPermissions(permissions.Object, visibility);
+        using var visibility = CreateVisibility(permissions.Object);
+        using var access = new HybridSessionAccess(NullLogger.Instance, manager, permissions.Object, visibility);
 
         permissions.Raise(p => p.PermissionsChanged += null, new[] { 1, 2 });
 
@@ -84,8 +98,8 @@ public class HybridSessionSettingsTests
         AddPeers(7, 1);
         var permissions = new Mock<ICoordinatorPermissions>();
         permissions.Setup(p => p.HasIn(1, _room, Permission.ViewSessions)).Returns(true);
-        using var visibility = new SessionVisibility(Mock.Of<IMessageSender>());
-        manager.WatchPermissions(permissions.Object, visibility);
+        using var visibility = CreateVisibility(permissions.Object);
+        using var access = new HybridSessionAccess(NullLogger.Instance, manager, permissions.Object, visibility);
 
         visibility.Reconfigured(_room);
 
@@ -104,8 +118,8 @@ public class HybridSessionSettingsTests
         _peers[7][1] = new PeerSnapshot(1, HybridSessionPeerState.Connected, microphoneMuted, true, false, false);
         _peers[7][2] = new PeerSnapshot(2, HybridSessionPeerState.Connected, true, true, false, false);
         var permissions = new Mock<ICoordinatorPermissions>();
-        using var visibility = new SessionVisibility(Mock.Of<IMessageSender>());
-        manager.WatchPermissions(permissions.Object, visibility);
+        using var visibility = CreateVisibility(permissions.Object);
+        using var access = new HybridSessionAccess(NullLogger.Instance, manager, permissions.Object, visibility);
 
         permissions.Raise(p => p.PermissionsChanged += null, new[] { 1 });
 
@@ -117,13 +131,13 @@ public class HybridSessionSettingsTests
     [Fact]
     public async Task Dispose_StopsWatchingVoicePermissions()
     {
-        var manager = await CreateManager();
+        using var manager = await CreateManager();
         AddPeers(7, 1);
         var permissions = new Mock<ICoordinatorPermissions>();
-        using var visibility = new SessionVisibility(Mock.Of<IMessageSender>());
-        manager.WatchPermissions(permissions.Object, visibility);
+        using var visibility = CreateVisibility(permissions.Object);
+        var access = new HybridSessionAccess(NullLogger.Instance, manager, permissions.Object, visibility);
 
-        manager.Dispose();
+        access.Dispose();
         permissions.Raise(p => p.PermissionsChanged += null, new[] { 1 });
         visibility.Reconfigured(_room);
 

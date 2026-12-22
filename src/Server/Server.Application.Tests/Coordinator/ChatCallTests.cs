@@ -88,12 +88,12 @@ public sealed class ChatCallTests : IDisposable
                 if (message is ChatCallChangedNotification changed) _sent.Enqueue((device, changed.Call));
             });
         _manager = new HybridSessionManager(NullLogger.Instance, Mock.Of<ICoordinatorEventBus>(), _factory.Object,
-            Mock.Of<ISFUNodeSelector>(), _repository.Object, "server");
-        _manager.ConfigureCalls(_chats.Object, _users.Object, _sender.Object, connections.Object, _time, push =>
-        {
-            lock (_pushes) _pushes.Add(push);
-            return Task.CompletedTask;
-        });
+            Mock.Of<ISFUNodeSelector>(), _repository.Object, _chats.Object, _users.Object, _sender.Object,
+            connections.Object, _time, push =>
+            {
+                lock (_pushes) _pushes.Add(push);
+                return Task.CompletedTask;
+            }, "server");
     }
 
     private Task<(ErrorCode? Error, ChatCallDTO? Call)> Act(Guid id, ChatCallAction action,

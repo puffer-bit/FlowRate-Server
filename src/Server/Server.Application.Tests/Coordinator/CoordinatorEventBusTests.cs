@@ -24,12 +24,31 @@ public class CoordinatorEventBusTests
         public Task HandleAsync(Ping evt, CancellationToken ct = default) => throw new InvalidOperationException();
     }
 
+    private static CoordinatorEventBus CreateBus(params object[] handlers)
+    {
+        var bus = new CoordinatorEventBus(NullLogger.Instance);
+        bus.Connect(handlers);
+        return bus;
+    }
+
+    [Fact]
+    public async Task Publish_BeforeTheHandlersAreConnected_Throws()
+    {
+        var bus = new CoordinatorEventBus(NullLogger.Instance);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => bus.PublishAsync(new Ping(1)));
+    }
+
+    [Fact]
+    public void Connect_Twice_Throws() =>
+        Assert.Throws<InvalidOperationException>(() => CreateBus(new Recorder()).Connect([]));
+
     [Fact]
     public async Task Publish_ReachesEveryHandlerOfTheEvent()
     {
         var first = new Recorder();
         var second = new Recorder();
-        var bus = new CoordinatorEventBus(NullLogger.Instance, [first, second]);
+        var bus = CreateBus(first, second);
 
         await bus.PublishAsync(new Ping(1));
 
@@ -41,7 +60,7 @@ public class CoordinatorEventBusTests
     public async Task Publish_FailingHandler_DoesNotStopTheOthers()
     {
         var recorder = new Recorder();
-        var bus = new CoordinatorEventBus(NullLogger.Instance, [new Failing(), recorder]);
+        var bus = CreateBus(new Failing(), recorder);
 
         await bus.PublishAsync(new Ping(1));
 
@@ -52,7 +71,7 @@ public class CoordinatorEventBusTests
     public async Task Publish_EventWithoutHandlers_IsIgnored()
     {
         var recorder = new Recorder();
-        var bus = new CoordinatorEventBus(NullLogger.Instance, [recorder]);
+        var bus = CreateBus(recorder);
 
         await bus.PublishAsync(new Pong());
 

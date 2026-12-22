@@ -42,23 +42,18 @@ public sealed class ChatReadService :
     private readonly IMessageSender _messageSender;
     private readonly TimeProvider _time;
 
-    private IChatSessionManager? _chats;
-    private IChatReadAudience? _audience;
+    private readonly IChatSessionManager _chats;
+    private readonly IChatReadAudience _audience;
     // The members of each direct chat and group as last seen, to find the new ones
     private readonly ConcurrentDictionary<int, int[]> _members = new();
 
     public ChatReadService(ILogger logger, IChatReadStateRepository repository, IMessageSender messageSender,
-        TimeProvider? time = null)
+        IChatSessionManager chats, IChatReadAudience audience, TimeProvider? time = null)
     {
         _logger = logger;
         _repository = repository;
         _messageSender = messageSender;
         _time = time ?? TimeProvider.System;
-    }
-
-    /// <param name="audience">Without it every chat counts as seen by the user and nobody gets live counts.</param>
-    public void Watch(IChatSessionManager chats, IChatReadAudience? audience = null)
-    {
         _chats = chats;
         _audience = audience;
         foreach (var chat in chats.GetAllSessions())
@@ -67,11 +62,8 @@ public sealed class ChatReadService :
 
     public async Task<List<ChatReadState>> GetStatesAsync(int userId, CancellationToken ct = default)
     {
-        if (_chats == null)
-            return [];
-
         var chats = _chats.GetAllSessions()
-            .Where(chat => _audience?.CanView(userId, chat.Id) ?? true)
+            .Where(chat => _audience.CanView(userId, chat.Id))
             .ToList();
         var positions = await StartUserAsync(userId, chats, ct);
         var receiptChats = chats.Where(chat => HasReceipts(chat, userId)).Select(chat => chat.Id).ToList();
@@ -92,7 +84,7 @@ public sealed class ChatReadService :
     public async Task<(ErrorCode? result, ChatReadState? state)> MarkReadAsync(int userId, int chatId,
         int messageId, CancellationToken ct = default)
     {
-        if (_chats == null || !_chats.TryGetSession(chatId, out var chat))
+        if (!_chats.TryGetSession(chatId, out var chat))
             return (ErrorCode.ChatNotFound, null);
 
         var lastMessageId = await _repository.GetLastMessageIdAsync(chatId, ct);
@@ -111,7 +103,7 @@ public sealed class ChatReadService :
     public async Task<(ErrorCode? result, IReadOnlyList<ChatMessageReader>? readers)> GetReadersAsync(int userId,
         int chatId, int messageId, CancellationToken ct = default)
     {
-        if (_chats == null || !_chats.TryGetSession(chatId, out var chat))
+        if (!_chats.TryGetSession(chatId, out var chat))
             return (ErrorCode.ChatNotFound, null);
         if (chat.Kind == ChatKind.ServerChannel)
             return (ErrorCode.WrongSessionType, null);
@@ -127,7 +119,7 @@ public sealed class ChatReadService :
 
     public async Task HandleAsync(ChatSessionMessageAddedEvent evt, CancellationToken ct = default)
     {
-        if (evt.Message.IsSystem || _chats == null || !_chats.TryGetSession(evt.ChatId, out var chat))
+        if (evt.Message.IsSystem || !_chats.TryGetSession(evt.ChatId, out var chat))
             return;
 
         try
@@ -148,14 +140,14 @@ public sealed class ChatReadService :
     public async Task HandleAsync(ChatSessionMessageEditedEvent evt, CancellationToken ct = default)
     {
         // An edit can add or take away a mention
-        if (evt.Message.IsSystem || _chats == null || !_chats.TryGetSession(evt.ChatId, out var chat))
+        if (evt.Message.IsSystem || !_chats.TryGetSession(evt.ChatId, out var chat))
             return;
         await RecountAsync(chat, evt.Message.Id, evt.Message.SenderUserId, null, ct);
     }
 
     public async Task HandleAsync(ChatSessionMessageDeletedEvent evt, CancellationToken ct = default)
     {
-        if (_chats == null || !_chats.TryGetSession(evt.ChatId, out var chat))
+        if (!_chats.TryGetSession(evt.ChatId, out var chat))
             return;
         await RecountAsync(chat, evt.MessageId, null, null, ct);
     }
@@ -221,8 +213,6 @@ public sealed class ChatReadService :
     private async Task RecountAsync(ChatSessionModel chat, int messageId, int? exceptUserId, int? start,
         CancellationToken ct)
     {
-        if (_audience == null)
-            return;
         var users = _audience.ConnectedViewers(chat.Id).Where(id => id != exceptUserId).Distinct().ToList();
         if (users.Count == 0)
             return;

@@ -1,3 +1,4 @@
+using Server.Application.Coordinator.Users;
 using Server.Core.Models.TextChat.Messages.Content;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
@@ -52,7 +53,7 @@ public class ChatSessionManagerAttachmentTests
             });
 
         _manager = new ChatSessionManager(NullLogger.Instance, _events, _chats.Object, _messages.Object,
-            _uploads.Object, _storage.Object, Coordinator, () => _media);
+            _uploads.Object, _storage.Object, Mock.Of<IUserManager>(), Coordinator, () => _media);
     }
 
     private async Task<int> CreateChat(bool attachmentsAllowed = true)
