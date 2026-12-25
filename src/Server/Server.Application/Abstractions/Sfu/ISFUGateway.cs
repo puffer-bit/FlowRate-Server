@@ -50,7 +50,6 @@ public interface ISFUGateway
         MediaSourceType sourceType, MediaType mediaType, OutboundMediaSettings settings, OutboundOffer offer);
     Task<SFUOutboundCreateResult> PauseOutbound(int sessionId, string outboundId);
     Task<SFUOutboundCreateResult> ResumeOutbound(int sessionId, string outboundId);
-    Task<SFUOutboundCreateResult> UpdateOutbound(int sessionId, int userId, Outbound outbound);
     Task<SFUOutboundCreateResult> RemoveOutbound(int sessionId, int userId, string outboundId);
     Task<SFUOutboundDowngradeResult> DowngradeOutbound(int sessionId, int userId, MediaSourceType sourceType,
         MediaType? type = null);
@@ -66,6 +65,5 @@ public interface ISFUGateway
     Task<List<Inbound>> GetAllInbounds(int sessionId, int? userId);
 
     Task LoadSession(int sessionId);
-    Task RestartSession(int sessionId);
     Task UnloadSession(int sessionId);
 }

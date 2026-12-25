@@ -39,6 +39,7 @@ public sealed class LinkPreviewService : IEventHandler<ChatSessionMessageAddedEv
     private readonly ILinkPreviewRepository _repository;
     private readonly ILinkPreviewFetcher _fetcher;
     private readonly ILinkPreviewImageStore _images;
+    private readonly IChatSessionManager _chats;
     private readonly TimeProvider _time;
     private readonly string _coordinatorInstanceId;
     private readonly Func<bool> _isEnabled;
@@ -51,24 +52,22 @@ public sealed class LinkPreviewService : IEventHandler<ChatSessionMessageAddedEv
     private readonly ConcurrentDictionary<(int MessageId, string Url), byte> _pending = new();
     private readonly CancellationTokenSource _stopping = new();
 
-    private IChatSessionManager? _chats;
     private Task? _cleanUpLoop;
 
     public LinkPreviewService(ILogger logger, ILinkPreviewRepository repository, ILinkPreviewFetcher fetcher,
-        ILinkPreviewImageStore images, string coordinatorInstanceId, TimeProvider? time = null,
+        ILinkPreviewImageStore images, IChatSessionManager chats, string coordinatorInstanceId,
+        TimeProvider? time = null,
         Func<bool>? isEnabled = null)
     {
         _logger = logger;
         _repository = repository;
         _fetcher = fetcher;
         _images = images;
+        _chats = chats;
         _coordinatorInstanceId = coordinatorInstanceId;
         _time = time ?? TimeProvider.System;
         _isEnabled = isEnabled ?? (() => true);
     }
-
-    /// <summary>Starts putting previews into the messages of these chats.</summary>
-    public void Watch(IChatSessionManager chats) => _chats = chats;
 
     public void Start() => _cleanUpLoop ??= Task.Run(CleanUpLoopAsync);
 
@@ -144,7 +143,7 @@ public sealed class LinkPreviewService : IEventHandler<ChatSessionMessageAddedEv
     // Events come while the chat is locked for writing, so the fetch goes on its own
     private void Schedule(int chatId, ChatMessageModel message)
     {
-        if (_chats == null || !_isEnabled() || !message.NeedsLinkPreview || message.LinkPreviewTarget is not { } target)
+        if (!_isEnabled() || !message.NeedsLinkPreview || message.LinkPreviewTarget is not { } target)
             return;
         if (!_pending.TryAdd((message.Id, target), 0))
             return;

@@ -27,15 +27,19 @@ public sealed class PushNotifier : IEventHandler<ChatSessionMessageAddedEvent>, 
     private readonly Channel<ChatMessageModel> _queue;
     private readonly CancellationTokenSource _stopping = new();
 
-    private IUserManager? _userManager;
-    private IChatSessionManager? _chatSessionManager;
-    private ICoordinatorPermissions? _permissions;
+    private readonly IUserManager _userManager;
+    private readonly IChatSessionManager _chatSessionManager;
+    private readonly ICoordinatorPermissions _permissions;
 
     private Task Completion { get; }
 
     public PushNotifier(ILogger logger, string coordinatorInstanceId, IPushSender sender,
-        IPushDeviceRepository devices)
+        IPushDeviceRepository devices, IUserManager userManager, IChatSessionManager chatSessionManager,
+        ICoordinatorPermissions permissions)
     {
+        _userManager = userManager;
+        _chatSessionManager = chatSessionManager;
+        _permissions = permissions;
         _logger = logger;
         _coordinatorInstanceId = coordinatorInstanceId;
         _sender = sender;
@@ -47,14 +51,6 @@ public sealed class PushNotifier : IEventHandler<ChatSessionMessageAddedEvent>, 
         });
 
         Completion = sender.IsEnabled ? Task.Run(ProcessAsync) : Task.CompletedTask;
-    }
-
-    public void Watch(IUserManager userManager, IChatSessionManager chatSessionManager,
-        ICoordinatorPermissions permissions)
-    {
-        _userManager = userManager;
-        _chatSessionManager = chatSessionManager;
-        _permissions = permissions;
     }
 
     public Task HandleAsync(ChatSessionMessageAddedEvent evt, CancellationToken ct = default)
@@ -89,38 +85,34 @@ public sealed class PushNotifier : IEventHandler<ChatSessionMessageAddedEvent>, 
 
     private async Task NotifyAsync(ChatMessageModel message, CancellationToken cancellationToken)
     {
-        if (_userManager is not { } userManager || _chatSessionManager is not { } chatSessionManager
-            || _permissions is not { } permissions)
-            return;
-
-        if (!chatSessionManager.TryGetSession(message.ChatId, out var chat))
+        if (!_chatSessionManager.TryGetSession(message.ChatId, out var chat))
             return;
 
         var devices = await _devices.GetAllAsync(_coordinatorInstanceId, cancellationToken);
         var recipients = new List<PushDeviceModel>();
         var doNotDisturb = new Dictionary<int, bool>();
         foreach (var device in devices.Where(device => device.UserId != message.SenderUserId
-                                                       && !userManager.TryGetConnectedUser(device.UserId, out _)))
+                                                       && !_userManager.TryGetConnectedUser(device.UserId, out _)))
         {
             // Do not disturb silences everything, mentions too
             if (!doNotDisturb.TryGetValue(device.UserId, out var isSilenced))
-                doNotDisturb[device.UserId] = isSilenced = await IsDoNotDisturbAsync(userManager, device.UserId);
+                doNotDisturb[device.UserId] = isSilenced = await IsDoNotDisturbAsync(_userManager, device.UserId);
             if (isSilenced)
                 continue;
 
             // Nothing of a chat reaches a user who may not see it
-            if ((await permissions.PermissionsInAsync(device.UserId, chat)).HasFlag(Permission.ViewSessions))
+            if ((await _permissions.PermissionsInAsync(device.UserId, chat)).HasFlag(Permission.ViewSessions))
                 recipients.Add(device);
         }
 
         if (recipients.Count == 0)
             return;
 
-        var sender = await userManager.GetUserAsync(message.SenderUserId);
+        var sender = await _userManager.GetUserAsync(message.SenderUserId);
         var mentions = ChatMentions.Find(message.TextContent?.Text);
         var mentionedUserIds = ChatMentions.UserIdsOf(mentions);
         var mentionsEveryone = mentions.Any(mention => mention.Kind == ChatMentionKind.Everyone);
-        var text = await RenderMentionsAsync(userManager, message.TextContent?.Text, mentions);
+        var text = await RenderMentionsAsync(_userManager, message.TextContent?.Text, mentions);
         var payload = PushPayload.Create(_coordinatorInstanceId, chat.Name, sender?.Username ?? "",
             sender?.AvatarUrl, message, text, isMention: false);
         var mentionPayload = mentions.Count == 0
@@ -176,7 +168,7 @@ public sealed class PushNotifier : IEventHandler<ChatSessionMessageAddedEvent>, 
     /// <summary>Rings the phones of the members whose ring started, and takes it away where it stopped.</summary>
     public async Task NotifyCallAsync(Push.CallPush push)
     {
-        if (!_sender.IsEnabled || _userManager == null || push.Recipients.Count == 0)
+        if (!_sender.IsEnabled || push.Recipients.Count == 0)
             return;
         var caller = await _userManager.GetUserAsync(push.Call.CallerId);
         var callerName = caller?.Username ?? "";

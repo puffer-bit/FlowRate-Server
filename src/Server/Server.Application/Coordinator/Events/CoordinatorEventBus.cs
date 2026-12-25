@@ -9,17 +9,29 @@ public class CoordinatorEventBus : ICoordinatorEventBus
     private readonly ILogger _logger;
 
     // Each object implements IEventHandler<T> for one or more event types
-    private readonly IReadOnlyList<object> _handlers;
+    private IReadOnlyList<object>? _handlers;
 
-    public CoordinatorEventBus(ILogger logger, IEnumerable<object> handlers)
+    public CoordinatorEventBus(ILogger logger)
     {
         _logger = logger;
+    }
+
+    /// <summary>
+    /// Sets who gets the events, once. The handlers use the services that publish here, so they are made after
+    /// the bus; publishing before this throws, as the event would be lost.
+    /// </summary>
+    public void Connect(IEnumerable<object> handlers)
+    {
+        if (_handlers != null)
+            throw new InvalidOperationException("The handlers of the event bus are already connected.");
         _handlers = handlers.ToList();
     }
 
     public async Task PublishAsync<TEvent>(TEvent evt, CancellationToken ct = default)
     {
-        foreach (var handler in _handlers.OfType<IEventHandler<TEvent>>())
+        var handlers = _handlers
+                       ?? throw new InvalidOperationException("The event bus has no handlers connected yet.");
+        foreach (var handler in handlers.OfType<IEventHandler<TEvent>>())
         {
             try
             {

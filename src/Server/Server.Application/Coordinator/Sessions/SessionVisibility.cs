@@ -26,18 +26,14 @@ public sealed class SessionVisibility : IChatReadAudience, IDisposable
     // What decides who sees each session, as it was when it last changed: a new message changes nothing of it
     private readonly Dictionary<int, string> _audiences = new();
 
-    private ICoordinatorPermissions? _permissions;
-    private ISessionManager? _sessions;
-    private IUserManager? _users;
+    private readonly ICoordinatorPermissions _permissions;
+    private readonly ISessionManager _sessions;
+    private readonly IUserManager _users;
 
-    public SessionVisibility(IMessageSender messageSender)
+    public SessionVisibility(IMessageSender messageSender, ICoordinatorPermissions permissions,
+        ISessionManager sessions, IUserManager users)
     {
         _messageSender = messageSender;
-    }
-
-    /// <summary>Starts deciding by the roles; until then nothing is shown to anyone.</summary>
-    public void Watch(ICoordinatorPermissions permissions, ISessionManager sessions, IUserManager users)
-    {
         _permissions = permissions;
         _sessions = sessions;
         _users = users;
@@ -45,21 +41,21 @@ public sealed class SessionVisibility : IChatReadAudience, IDisposable
     }
 
     public bool CanView(int userId, SessionModel session) =>
-        _permissions?.HasIn(userId, session, Permission.ViewSessions) ?? false;
+        _permissions.HasIn(userId, session, Permission.ViewSessions);
 
     public bool CanView(int userId, int sessionId) =>
-        _sessions != null && _sessions.TryGetSessionModel(sessionId, out var session) && CanView(userId, session);
+        _sessions.TryGetSessionModel(sessionId, out var session) && CanView(userId, session);
 
     /// <summary>The connected users who may see the session.</summary>
     public IReadOnlyList<int> ConnectedViewers(int sessionId) =>
-        _sessions != null && _sessions.TryGetSessionModel(sessionId, out var session)
+        _sessions.TryGetSessionModel(sessionId, out var session)
             ? ConnectedUsers().Where(userId => CanView(userId, session)).ToList()
             : [];
 
     /// <summary>The sessions the user may see, in their order. They become what the user was told about.</summary>
     public IReadOnlyList<SessionModel> ShowAll(int userId)
     {
-        var visible = (_sessions?.GetAllSessionModels() ?? [])
+        var visible = _sessions.GetAllSessionModels()
             .Where(session => CanView(userId, session))
             .ToList();
         lock (_lock)
@@ -70,8 +66,7 @@ public sealed class SessionVisibility : IChatReadAudience, IDisposable
     /// <summary>The session, when the user may see it. It becomes one the user was told about.</summary>
     public SessionModel? Show(int userId, int sessionId)
     {
-        if (_sessions == null || !_sessions.TryGetSessionModel(sessionId, out var session)
-                              || !CanView(userId, session))
+        if (!_sessions.TryGetSessionModel(sessionId, out var session) || !CanView(userId, session))
             return null;
 
         lock (_lock)
@@ -84,7 +79,7 @@ public sealed class SessionVisibility : IChatReadAudience, IDisposable
     /// <param name="alsoTo">A user it concerns, who is told even when they may no longer see the session.</param>
     public void Send(int sessionId, BaseMessage message, int? alsoTo = null)
     {
-        if (_sessions != null && _sessions.TryGetSessionModel(sessionId, out var session))
+        if (_sessions.TryGetSessionModel(sessionId, out var session))
             _messageSender.BroadcastMessage(ConnectedUsers()
                 .Where(userId => userId == alsoTo || CanView(userId, session)).ToList(), message);
     }
@@ -130,7 +125,7 @@ public sealed class SessionVisibility : IChatReadAudience, IDisposable
     /// <summary>Brings the session lists of the users in step with what they may see now.</summary>
     public void Refresh(IReadOnlyCollection<int> userIds)
     {
-        var sessions = _sessions?.GetAllSessionModels() ?? [];
+        var sessions = _sessions.GetAllSessionModels();
         foreach (var userId in userIds)
             foreach (var session in sessions)
                 Update(userId, session, null);
@@ -196,7 +191,7 @@ public sealed class SessionVisibility : IChatReadAudience, IDisposable
     }
 
     private IEnumerable<int> ConnectedUsers() =>
-        _users?.GetAllConnectedUsers().Keys.ToList() ?? [];
+        _users.GetAllConnectedUsers().Keys.ToList();
 
     private static BaseMessage CreatedNotification(SessionModel session) => session switch
     {
@@ -219,9 +214,5 @@ public sealed class SessionVisibility : IChatReadAudience, IDisposable
         _ => throw new ArgumentOutOfRangeException(nameof(session), session.SessionType, null)
     };
 
-    public void Dispose()
-    {
-        if (_permissions != null)
-            _permissions.PermissionsChanged -= Refresh;
-    }
+    public void Dispose() => _permissions.PermissionsChanged -= Refresh;
 }

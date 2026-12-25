@@ -1,3 +1,4 @@
+using Server.Application.Coordinator.Users;
 using Shared.Permissions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
@@ -33,7 +34,7 @@ public class SessionManagerTests
         _chatSessions = new ChatSessionManager(NullLogger.Instance, new RecordingEventBus(), chats.Object,
             new Mock<IMessagesRepository>().Object,
             new Mock<IMediaUploadRepository>().Object, new Mock<Server.Application.Abstractions.Media.IMediaStorage>().Object,
-            "coordinator");
+            Mock.Of<IUserManager>(), "coordinator");
         var layoutRepository = new Mock<ISessionLayoutRepository>();
         layoutRepository.Setup(r => r.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new SessionLayoutModel());

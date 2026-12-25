@@ -40,8 +40,7 @@ public sealed class ChatTypingHandlerTests
         sessions.Setup(s => s.TryGetSessionModel(7, out model)).Returns(true);
         _permissions.Setup(p => p.HasIn(It.IsAny<int>(), chat, Permission.ViewSessions))
             .Returns((int id, SessionModel _, Permission _) => id != 11);
-        var visibility = new SessionVisibility(_sender.Object);
-        visibility.Watch(_permissions.Object, sessions.Object, _users.Object);
+        var visibility = new SessionVisibility(_sender.Object, _permissions.Object, sessions.Object, _users.Object);
         _handler = new ChatTypingHandler(_chats.Object, _users.Object, visibility, _sender.Object);
     }
 

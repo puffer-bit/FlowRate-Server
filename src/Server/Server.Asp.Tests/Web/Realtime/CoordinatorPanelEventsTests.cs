@@ -15,13 +15,14 @@ public class CoordinatorPanelEventsTests
     private const string CoordinatorId = "coordinator";
 
     private readonly Mock<IPanelNotifier> _notifier = new();
-    private readonly CoordinatorPanelEvents _events;
+    private readonly Mock<IUserManager> _users = new();
+    private readonly Mock<IRoleService> _roles = new();
     private readonly CoordinatorEventBus _bus;
 
     public CoordinatorPanelEventsTests()
     {
-        _events = new CoordinatorPanelEvents(CoordinatorId, _notifier.Object);
-        _bus = new CoordinatorEventBus(NullLogger.Instance, [_events]);
+        _bus = new CoordinatorEventBus(NullLogger.Instance);
+        _bus.Connect([new CoordinatorPanelEvents(CoordinatorId, _notifier.Object, _users.Object, _roles.Object)]);
     }
 
     [Fact]
@@ -53,13 +54,10 @@ public class CoordinatorPanelEventsTests
     [Fact]
     public void WatchedUserManager_ConnectUpdateAndDisconnect_NotifyThePanel()
     {
-        var users = new Mock<IUserManager>();
-        _events.Watch(users.Object);
-
         var alice = UserModel.Create(CoordinatorId, "alice", null, DateTimeOffset.UtcNow);
-        users.Raise(u => u.UserConnected += null, alice);
-        users.Raise(u => u.UserUpdated += null, alice);
-        users.Raise(u => u.UserDisconnected += null, alice, "bye");
+        _users.Raise(u => u.UserConnected += null, alice);
+        _users.Raise(u => u.UserUpdated += null, alice);
+        _users.Raise(u => u.UserDisconnected += null, alice, "bye");
 
         _notifier.Verify(n => n.NotifyCoordinatorChanged(CoordinatorId), Times.Exactly(3));
     }
@@ -67,10 +65,7 @@ public class CoordinatorPanelEventsTests
     [Fact]
     public void WatchedRoles_Change_NotifiesThePanelOfThisCoordinator()
     {
-        var roles = new Mock<IRoleService>();
-        _events.Watch(roles.Object);
-
-        roles.Raise(r => r.RolesChanged += null, new RolesChange(
+        _roles.Raise(r => r.RolesChanged += null, new RolesChange(
             new Server.Core.Models.Roles.RoleSet([
                 new Server.Core.Models.Roles.RoleModel(1, CoordinatorId, "@everyone", null, 0, Permission.None, true, 0)]),
             true, new Dictionary<int, IReadOnlyList<int>>()));

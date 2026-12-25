@@ -21,6 +21,7 @@ public class ChatReadServiceTests
     private readonly Mock<IChatReadStateRepository> _repository = new();
     private readonly Mock<IChatSessionManager> _chats = new();
     private readonly Mock<IMessageSender> _sender = new();
+    private readonly Mock<IChatReadAudience> _audience = new();
     private readonly ChatReadService _service;
 
     public ChatReadServiceTests()
@@ -39,9 +40,14 @@ public class ChatReadServiceTests
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Dictionary<int, int>());
 
-        _service = new ChatReadService(NullLogger.Instance, _repository.Object, _sender.Object);
-        _service.Watch(_chats.Object);
+        _audience.Setup(a => a.CanView(It.IsAny<int>(), It.IsAny<int>())).Returns(true);
+        _audience.Setup(a => a.ConnectedViewers(It.IsAny<int>())).Returns([]);
+
+        _service = CreateService();
     }
+
+    private ChatReadService CreateService(TimeProvider? time = null) =>
+        new(NullLogger.Instance, _repository.Object, _sender.Object, _chats.Object, _audience.Object, time);
 
     private void Unread(params ChatUnreadMessage[] messages) =>
         _repository.Setup(r => r.GetUnreadAsync(ChatId, UserId, It.IsAny<int>(), It.IsAny<int>(),
@@ -79,9 +85,7 @@ public class ChatReadServiceTests
     [Fact]
     public async Task States_LeaveOutChatsTheUserMayNotSee()
     {
-        var audience = new Mock<IChatReadAudience>();
-        audience.Setup(a => a.CanView(UserId, ChatId)).Returns(false);
-        _service.Watch(_chats.Object, audience.Object);
+        _audience.Setup(a => a.CanView(UserId, ChatId)).Returns(false);
         _repository.Setup(r => r.GetPositionsAsync(UserId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Dictionary<int, int>());
 
@@ -92,11 +96,8 @@ public class ChatReadServiceTests
 
     private Mock<IChatReadAudience> WithViewers(params int[] viewers)
     {
-        var audience = new Mock<IChatReadAudience>();
-        audience.Setup(a => a.CanView(It.IsAny<int>(), It.IsAny<int>())).Returns(true);
-        audience.Setup(a => a.ConnectedViewers(It.IsAny<int>())).Returns(viewers);
-        _service.Watch(_chats.Object, audience.Object);
-        return audience;
+        _audience.Setup(a => a.ConnectedViewers(It.IsAny<int>())).Returns(viewers);
+        return _audience;
     }
 
     [Fact]
@@ -212,9 +213,7 @@ public class ChatReadServiceTests
             .ReturnsAsync((int _, IReadOnlyCollection<int> ids, CancellationToken _) =>
                 ids.Contains(GroupId) ? new Dictionary<int, int> { [GroupId] = peerPosition } : new Dictionary<int, int>());
 
-        var service = new ChatReadService(NullLogger.Instance, _repository.Object, _sender.Object,
-            new FixedTime(Now));
-        service.Watch(_chats.Object);
+        var service = CreateService(new FixedTime(Now));
         return (service, group);
     }
 
@@ -324,10 +323,10 @@ public class ChatReadServiceTests
     [Fact]
     public async Task NewGroupMember_StartsAtTheLastMessage()
     {
-        var (service, group) = WithGroup();
+        var (_, group) = WithGroup();
         const int newcomer = 12;
         _chats.Setup(c => c.GetAllSessions()).Returns([group]);
-        service.Watch(_chats.Object);
+        var service = CreateService();
         group.SetAudience(ChatKind.Group, [UserId, FriendId, StrangerId, newcomer]);
 
         await service.HandleAsync(new ChatSessionReconfiguredEvent(group, UserId));
@@ -340,9 +339,9 @@ public class ChatReadServiceTests
     [Fact]
     public async Task Reconfiguring_WithTheSameMembers_StartsNobody()
     {
-        var (service, group) = WithGroup();
+        var (_, group) = WithGroup();
         _chats.Setup(c => c.GetAllSessions()).Returns([group]);
-        service.Watch(_chats.Object);
+        var service = CreateService();
 
         await service.HandleAsync(new ChatSessionReconfiguredEvent(group, UserId));
 

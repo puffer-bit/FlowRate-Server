@@ -51,26 +51,6 @@ public class MessagesRepository : IMessagesRepository
         return messageEntity.ToModel(message.ReplyContent);
     }
 
-    public async Task<List<ChatMessageModel>> GetByTakeSkipAsync(int chatId,
-        int skip,
-        int take,
-        CancellationToken cancellationToken = default)
-    {
-        await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken);
-
-        var entities = await WithContent(context.ChatMessagesEntities)
-            .Where(x => x.ChatId == chatId)
-            .OrderByDescending(x => x.SentTime)
-            .ThenByDescending(x => x.Id)
-            .Skip(skip)
-            .Take(take)
-            .ToListAsync(cancellationToken);
-        
-        return (await ToModelsAsync(context, entities, cancellationToken))
-            .OrderBy(x => x.SentTime)
-            .ToList();
-    }
-
     public async Task<List<ChatMessageModel>> GetBeforeAsync(int chatId,
         int? beforeMessageId,
         int take,
@@ -238,11 +218,6 @@ public class MessagesRepository : IMessagesRepository
         await transaction.CommitAsync(cancellationToken);
 
         return entity.Revision;
-    }
-
-    public Task PurgeAsync(string chatId, CancellationToken cancellationToken = default)
-    {
-        throw new NotImplementedException();
     }
 
     public async Task<long> UpdateAsync(ChatMessageModel message, CancellationToken cancellationToken = default)

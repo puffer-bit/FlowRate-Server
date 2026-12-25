@@ -1,3 +1,5 @@
+using Shared.Enums;
+using Server.Application.Coordinator.Roles;
 using Server.Core.Models.Media;
 using System.Net;
 using System.Net.Http.Headers;
@@ -101,9 +103,12 @@ public sealed class MediaEndpointsTests : IDisposable
                 : UserModel.Create(Coordinator, $"user{id}", null, DateTimeOffset.UtcNow));
 
         var storage = new TusDiskMediaStorage(Path.Combine(_root, "files"));
-        _media = new MediaService(NullLogger.Instance, _uploads, storage, chats.Object,
-            new CoordinatorUploadSettings(4, 24, 10), new CoordinatorMediaSettings(100_000, 250_000),
-            Coordinator, users: users.Object);
+        var permissions = new Mock<ICoordinatorPermissions>();
+        permissions.Setup(p => p.PermissionsInAsync(It.IsAny<int>(), It.IsAny<Server.Core.Models.SessionModel>()))
+            .ReturnsAsync(Permission.All);
+        _media = new MediaService(NullLogger.Instance, _uploads, storage, chats.Object, users.Object,
+            permissions.Object, new CoordinatorUploadSettings(4, 24, 10), new CoordinatorMediaSettings(100_000, 250_000),
+            Coordinator);
 
         var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();

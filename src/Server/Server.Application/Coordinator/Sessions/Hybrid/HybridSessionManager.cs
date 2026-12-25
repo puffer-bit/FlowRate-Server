@@ -11,7 +11,10 @@ using Server.Application.Mappers;
 using Server.Application.Abstractions.Factories;
 using Server.Application.Coordinator.Sessions.Hybrid.Peers;
 using Server.Application.Coordinator.Users;
-using Server.Application.Coordinator.Roles;
+using Server.Application.Coordinator.Connections;
+using Server.Application.Coordinator.Messaging;
+using Server.Application.Coordinator.Push;
+using Server.Application.Coordinator.Sessions.Chat;
 using Server.Core.Models.User;
 using Server.Application.Orchestrator;
 using Server.Application.Orchestrator.SFUPool;
@@ -28,75 +31,31 @@ public partial class HybridSessionManager : IHybridSessionManager
     private readonly string _coordinatorInstanceId;
 
     private readonly ConcurrentDictionary<int, IHybridSession> _sessions = new();
-    private ICoordinatorPermissions? _permissions;
-    private SessionVisibility? _visibility;
-
-    public void WatchPermissions(ICoordinatorPermissions permissions, SessionVisibility visibility)
-    {
-        _permissions = permissions;
-        _visibility = visibility;
-        permissions.PermissionsChanged += OnPermissionsChanged;
-        visibility.AudienceChanged += OnSessionPermissionsChanged;
-    }
-
-    private void OnPermissionsChanged(IReadOnlyCollection<int> userIds) =>
-        _ = ApplyVoicePermissionsAsync(userIds);
-
-    private void OnSessionPermissionsChanged() => _ = ApplyVoicePermissionsAsync(null);
-
-    private async Task ApplyVoicePermissionsAsync(IReadOnlyCollection<int>? userIds)
-    {
-        if (_permissions == null)
-            return;
-
-        foreach (var session in _sessions.Values)
-        {
-            foreach (var peer in session.PeerManager.GetAllPeerSnapshots().Values)
-            {
-                try
-                {
-                    if (userIds != null && !userIds.Contains(peer.UserId))
-                        continue;
-                    if (!_permissions.HasIn(peer.UserId, session.Model, Permission.ViewSessions))
-                    {
-                        // Stop receiving media as well as sending it after channel access is revoked.
-                        var leaveResult = await session.PeerManager.RemovePeerAsync(peer.UserId);
-                        if (leaveResult != null)
-                            _logger.LogError("Removing user {UserId} from hidden session {SessionId} failed: {Error}",
-                                peer.UserId, session.Model.Id, leaveResult);
-                        continue;
-                    }
-                    if (peer.IsMicrophoneMuted || _permissions.HasIn(peer.UserId, session.Model,
-                            Permission.ViewSessions | Permission.Speak))
-                        continue;
-
-                    // Pause the producer on the SFU even if the client keeps sending audio.
-                    var result = await session.PeerManager.SetMicrophoneMutedAsync(UserModel.SystemUserId,
-                        peer.UserId, true);
-                    if (result is not (null or ErrorCode.MediaNotActive))
-                        _logger.LogError("Applying voice permissions for user {UserId} in session {SessionId} failed: {Error}",
-                            peer.UserId, session.Model.Id, result);
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "Applying voice permissions for user {UserId} in session {SessionId} failed.",
-                        peer.UserId, session.Model.Id);
-                }
-            }
-        }
-    }
 
     // Serializes creation, deletion and changes, so that two sessions cannot take the same name
     private readonly SemaphoreSlim _lifecycleLock = new(1, 1);
 
+    /// <param name="callPush">Rings the phones of the members a call rings, and takes the ring away.</param>
     public HybridSessionManager(
         ILogger logger,
         ICoordinatorEventBus coordinatorEventBus,
         IVideoSessionFactory sessionFactory,
         ISFUNodeSelector sfuNodeSelector,
         IVideoSessionRepository sessionRepository,
+        IChatSessionManager chats,
+        IUserManager users,
+        IMessageSender messageSender,
+        IConnectionsContext connections,
+        TimeProvider time,
+        Func<CallPush, Task> callPush,
         string coordinatorInstanceId)
     {
+        _callChats = chats;
+        _callUsers = users;
+        _callSender = messageSender;
+        _callConnections = connections;
+        _time = time;
+        _callPush = callPush;
         _logger = logger;
         _coordinatorEventBus = coordinatorEventBus;
         _sessionFactory = sessionFactory;
@@ -362,11 +321,6 @@ public partial class HybridSessionManager : IHybridSessionManager
     {
         _lifetime.Cancel();
         _lifetime.Dispose();
-        if (_permissions != null)
-            _permissions.PermissionsChanged -= OnPermissionsChanged;
-        if (_visibility != null)
-            _visibility.AudienceChanged -= OnSessionPermissionsChanged;
-
         _sfuNodeSelector.NodesChanged -= HandleSfuNodesChangedAsync;
 
         foreach (var session in _sessions.Values)

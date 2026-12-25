@@ -8,11 +8,6 @@ public interface IMessagesRepository
     /// <returns>The message as it was stored: with its id, its revision and the ids of its attachments.</returns>
     Task<ChatMessageModel> AddAsync(ChatMessageModel message, CancellationToken cancellationToken = default);
 
-    Task<List<ChatMessageModel>> GetByTakeSkipAsync(int chatId,
-        int skip,
-        int take,
-        CancellationToken cancellationToken = default);
-
     Task<List<ChatMessageModel>> GetBeforeAsync(int chatId,
         int? beforeMessageId,
         int take,
@@ -49,10 +44,6 @@ public interface IMessagesRepository
         CancellationToken cancellationToken = default);
 
     Task<long?> DeleteAsync(int messageId,
-        CancellationToken cancellationToken = default);
-    
-    Task PurgeAsync(
-        string chatId,
         CancellationToken cancellationToken = default);
 
     Task<long> UpdateAsync(

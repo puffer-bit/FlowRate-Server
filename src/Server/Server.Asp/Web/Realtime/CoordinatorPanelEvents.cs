@@ -5,29 +5,34 @@ using Server.Application.Coordinator.Users;
 namespace Server.Asp.Web.Realtime;
 
 /// <summary>Turns everything that changes what the panel shows for one coordinator into a change signal.</summary>
-public sealed class CoordinatorPanelEvents(string coordinatorId, IPanelNotifier notifier) :
+public sealed class CoordinatorPanelEvents :
     IEventHandler<HybridSessionUpdatedEvent>,
     IEventHandler<SessionsUpdatedEvent>
 {
-    public Task HandleAsync(HybridSessionUpdatedEvent evt, CancellationToken ct = default) => Notify();
+    private readonly string _coordinatorId;
+    private readonly IPanelNotifier _notifier;
 
-    public Task HandleAsync(SessionsUpdatedEvent evt, CancellationToken ct = default) => Notify();
-
-    public void Watch(IUserManager userManager)
+    public CoordinatorPanelEvents(string coordinatorId, IPanelNotifier notifier, IUserManager userManager,
+        IRoleService roles)
     {
+        _coordinatorId = coordinatorId;
+        _notifier = notifier;
+
         userManager.UserConnected += _ => Notify();
         userManager.UserUpdated += _ => Notify();
         userManager.UserDisconnected += (_, _) => Notify();
         userManager.UserDeleted += _ => Notify();
+        // Every saved change of the roles, from the panel or from a client
+        roles.RolesChanged += _ => _notifier.NotifyCoordinatorRolesChanged(_coordinatorId);
     }
 
-    /// <summary>Every saved change of the roles, from the panel or from a client.</summary>
-    public void Watch(IRoleService roles) =>
-        roles.RolesChanged += _ => notifier.NotifyCoordinatorRolesChanged(coordinatorId);
+    public Task HandleAsync(HybridSessionUpdatedEvent evt, CancellationToken ct = default) => Notify();
+
+    public Task HandleAsync(SessionsUpdatedEvent evt, CancellationToken ct = default) => Notify();
 
     private Task Notify()
     {
-        notifier.NotifyCoordinatorChanged(coordinatorId);
+        _notifier.NotifyCoordinatorChanged(_coordinatorId);
         return Task.CompletedTask;
     }
 }

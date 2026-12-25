@@ -73,11 +73,6 @@ namespace Server.Application.Orchestrator
             return string.IsNullOrEmpty(version) ? "Unknown" : version.Split('+')[0];
         }
 
-        public void LoadContext(OrchestratorInstanceModel orchestratorInstanceEntity)
-        {
-            throw new NotImplementedException();
-        }
-
         public void UpdateContext(OrchestratorInstanceModel orchestratorInstanceEntity)
         {
             RecreateContext();

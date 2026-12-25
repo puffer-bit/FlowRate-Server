@@ -56,23 +56,12 @@ public partial class HybridSessionManager
     private readonly SemaphoreSlim _callsLock = new(1, 1);
     private readonly ConcurrentDictionary<Guid, Call> _calls = new();
     private readonly CancellationTokenSource _lifetime = new();
-    private Func<CallPush, Task>? _callPush;
-    private TimeProvider _time = TimeProvider.System;
-    private IChatSessionManager? _callChats;
-    private IUserManager? _callUsers;
-    private IMessageSender? _callSender;
-    private IConnectionsContext? _callConnections;
-
-    public void ConfigureCalls(IChatSessionManager chats, IUserManager users, IMessageSender sender,
-        IConnectionsContext connections, TimeProvider? timeProvider = null, Func<CallPush, Task>? push = null)
-    {
-        _time = timeProvider ?? TimeProvider.System;
-        _callPush = push;
-        _callChats = chats;
-        _callUsers = users;
-        _callSender = sender;
-        _callConnections = connections;
-    }
+    private readonly Func<CallPush, Task> _callPush;
+    private readonly TimeProvider _time;
+    private readonly IChatSessionManager _callChats;
+    private readonly IUserManager _callUsers;
+    private readonly IMessageSender _callSender;
+    private readonly IConnectionsContext _callConnections;
 
     public bool IsInCall(int userId) => _calls.Values.Any(c => c.State == ChatCallState.Active && c.IsJoined(userId));
 
@@ -85,12 +74,11 @@ public partial class HybridSessionManager
         await _callsLock.WaitAsync();
         try
         {
-            if (_callChats == null || _callUsers == null) return (ErrorCode.FeatureDisabled, null);
             if (!_callChats.TryGetSession(request.ChatId, out var chat)) return (ErrorCode.ChatNotFound, null);
             if (chat.Kind is not (ChatKind.Direct or ChatKind.Group)) return (ErrorCode.WrongSessionType, null);
             if (!chat.MemberIds.Contains(request.SenderId)) return (ErrorCode.NotMember, null);
             if (request.CallId == Guid.Empty || !Enum.IsDefined(request.Action)) return (ErrorCode.InvalidValue, null);
-            if (!_callConnections!.UserConnections.TryGetValue(request.SenderId, out var devices)
+            if (!_callConnections.UserConnections.TryGetValue(request.SenderId, out var devices)
                 || !devices.Contains(connectionId)) return (ErrorCode.NotConnected, null);
 
             // Deleted members stay in the chat, but nobody is there to ring
@@ -159,7 +147,7 @@ public partial class HybridSessionManager
             return (leaveError, null);
         }
         // Record the start before announcing it; a failed write leaves no call behind.
-        var error = await _callChats!.AddCallSystemMessageAsync(chat.Id, new ChatSystemContent
+        var error = await _callChats.AddCallSystemMessageAsync(chat.Id, new ChatSystemContent
         { Kind = ChatSystemEventKind.CallStarted, ActorUserId = caller, CallId = callId });
         if (error != null)
         {
@@ -295,7 +283,6 @@ public partial class HybridSessionManager
         await _callsLock.WaitAsync();
         try
         {
-            if (_callChats == null) return ErrorCode.FeatureDisabled;
             if (!_calls.TryGetValue(callId, out var call)) return ErrorCode.CallNotFound;
             if (!call.Participants.ContainsKey(userId)) return ErrorCode.NotMember;
             return call.State == ChatCallState.Ended ? null : Decline(call, userId);
@@ -338,7 +325,7 @@ public partial class HybridSessionManager
         try
         {
             if (ActiveCallOf(chatId) is not { } call) return;
-            if (!_callChats!.TryGetSession(chatId, out var chat))
+            if (!_callChats.TryGetSession(chatId, out var chat))
             {
                 await FinishCallAsync(call, null);
                 return;
@@ -389,12 +376,11 @@ public partial class HybridSessionManager
         await _callsLock.WaitAsync();
         try
         {
-            if (_callConnections == null || _callChats == null
-                || !_callConnections.UserConnections.TryGetValue(userId, out var devices)
+            if (!_callConnections.UserConnections.TryGetValue(userId, out var devices)
                 || !devices.Contains(connectionId)) return;
             foreach (var call in _calls.Values.Where(c => c.State == ChatCallState.Active))
                 if (_callChats.TryGetSession(call.ChatId, out var chat) && chat.MemberIds.Contains(userId))
-                    _callSender!.SendMessageById(connectionId, new ChatCallChangedNotification(CallDto(call, connectionId)));
+                    _callSender.SendMessageById(connectionId, new ChatCallChangedNotification(CallDto(call, connectionId)));
         }
         finally { _callsLock.Release(); }
     }
@@ -404,7 +390,7 @@ public partial class HybridSessionManager
         try
         {
             await previous;
-            if (_callPush != null) await _callPush(push);
+            await _callPush(push);
         }
         catch (Exception ex) { _logger.LogError(ex, "Sending push for call {CallId} failed", push.Call.CallId); }
     }
@@ -413,9 +399,9 @@ public partial class HybridSessionManager
     private void PublishCall(Call call, IReadOnlyCollection<Participant> rings)
     {
         ChatSessionModel? chat = null;
-        _callChats?.TryGetSession(call.ChatId, out chat);
+        _callChats.TryGetSession(call.ChatId, out chat);
         // Preserve transition order without making signaling wait on an external push service.
-        if (_callPush != null && rings.Count > 0)
+        if (rings.Count > 0)
         {
             var previous = call.PushTask;
             var push = new CallPush(CallDto(call, ""), chat?.Kind == ChatKind.Group ? chat.Name : null,
@@ -427,9 +413,9 @@ public partial class HybridSessionManager
 
         var audience = chat?.MemberIds.Union(call.Participants.Keys) ?? call.Participants.Keys;
         foreach (var userId in audience.ToList())
-            if (_callConnections!.UserConnections.TryGetValue(userId, out var devices))
+            if (_callConnections.UserConnections.TryGetValue(userId, out var devices))
                 foreach (var device in devices)
-                    _callSender!.SendMessageById(device, new ChatCallChangedNotification(CallDto(call, device)));
+                    _callSender.SendMessageById(device, new ChatCallChangedNotification(CallDto(call, device)));
     }
 
     /// <param name="reason">Disconnected when the server ends the call; otherwise worked out from the members.</param>
@@ -457,7 +443,7 @@ public partial class HybridSessionManager
                 catch (Exception ex) { _logger.LogError(ex, "Closing media for call {CallId} failed", call.Id); }
                 finally { session.Dispose(); }
             }
-            var error = await _callChats!.AddCallSystemMessageAsync(call.ChatId, new ChatSystemContent
+            var error = await _callChats.AddCallSystemMessageAsync(call.ChatId, new ChatSystemContent
             {
                 Kind = ChatSystemEventKind.CallEnded, ActorUserId = actor, CallId = call.Id,
                 CallEndReason = call.Reason,
