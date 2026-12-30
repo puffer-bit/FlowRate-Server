@@ -38,6 +38,23 @@ public interface IHybridSessionPeerManager : IDisposable
     Task<ErrorCode?> RemoveReplacedPeerAsync(int userId);
     /// <summary>Removes the peer only while it takes part from this connection.</summary>
     Task<ErrorCode?> RemovePeerOfConnectionAsync(int userId, string connectionId);
+    /// <summary>
+    /// The connection was lost: keeps the place of its peer for <paramref name="keepFor"/> when the client can return
+    /// to it, and removes the peer otherwise.
+    /// </summary>
+    /// <returns>Whether the place is kept.</returns>
+    Task<bool> HoldPeerOfConnectionAsync(int userId, string connectionId, string? address, TimeSpan keepFor);
+    /// <summary>
+    /// Gives the place back to the client it was kept for, on its new connection. <see cref="ErrorCode.Conflict"/> when
+    /// there is no such place, or it is of another client or device.
+    /// </summary>
+    /// <param name="answer">Given the session before any later change of it is told.</param>
+    Task<ErrorCode?> ResumePeerAsync(int userId, string clientEpoch, Guid? deviceId, string connectionId,
+        Action<ResumedPeer> answer);
+    /// <summary>Removes the peers whose place is only kept, as when their user is banned meanwhile.</summary>
+    Task ReleaseHeldPeersAsync(Func<HeldPeer, bool> matches);
+    /// <summary>The connection of the user is lost and the place is kept for them.</summary>
+    bool IsHeld(int userId);
     Task KickAllPeersAsync(string? reason = null);
 
     /// <summary>

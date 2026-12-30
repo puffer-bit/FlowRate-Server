@@ -34,6 +34,8 @@ public class LeaveSessionHandler : HybridSessionRequestHandler<LeaveSessionReque
 
     protected override bool DrivesOwnPeer => true;
 
+    protected override bool EndsHeldPeer => true;
+
     protected override async Task<BaseMessage> HandleAsync(LeaveSessionRequest request, IHybridSession session) =>
         request.Answer(await session.PeerManager.RemovePeerAsync(request.SenderId), request.ToResponse);
 }

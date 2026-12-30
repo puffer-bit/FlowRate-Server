@@ -30,6 +30,9 @@ public partial class HybridSessionManager
         // Only a user who takes part in the session can be moved, never one who is in no session
         if (!source.PeerManager.TryGetPeerConnection(userId, out var connectionId))
             return ErrorCode.PeerNotFound;
+        // Their client is not there to join the target
+        if (source.PeerManager.IsHeld(userId))
+            return ErrorCode.Conflict;
 
         // The place in the target comes first, so that the peer is never left out of both sessions.
         // The two sessions are never locked together.

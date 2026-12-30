@@ -30,6 +30,8 @@ public interface IClientConnection : IDisposable
     bool IsAvailable { get; }
     /// <summary>The server closed the connection, or is closing it; nothing is attached to it any more.</summary>
     bool IsClosed { get; }
+    /// <summary>The network ended the connection: neither the client nor the server chose to.</summary>
+    bool IsLost { get; }
     CancellationTokenSource TokenSource { get; set; }
     long LastHeartbeat { get; set; }
     ConnectionRequestGuard RequestGuard { get; }

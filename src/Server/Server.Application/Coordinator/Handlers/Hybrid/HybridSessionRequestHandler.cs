@@ -38,7 +38,8 @@ public abstract class HybridSessionRequestHandler<TRequest> : IMessageHandler<TR
             (!devices.TryGetValue(request.SenderId, out var selected) || selected != connectionId)
             && !MayReadCall(request, session))
             response = request.ToError(ErrorCode.NotMember);
-        else if (DrivesOwnPeer && !session.PeerManager.IsPeerOf(request.SenderId, connectionId))
+        else if (DrivesOwnPeer && !session.PeerManager.IsPeerOf(request.SenderId, connectionId)
+                 && !(EndsHeldPeer && session.PeerManager.IsHeld(request.SenderId)))
             response = request.ToError(ErrorCode.NotMember);
         else
             response = await HandleAsync(request, session, connectionId);
@@ -57,6 +58,12 @@ public abstract class HybridSessionRequestHandler<TRequest> : IMessageHandler<TR
 
     /// <summary>The request drives the peer of the sender, so only the connection the peer is on may send it.</summary>
     protected virtual bool DrivesOwnPeer => false;
+
+    /// <summary>
+    /// The request may also come from another connection of the user while the one of the peer is lost: leaving, which
+    /// the user chose before being back.
+    /// </summary>
+    protected virtual bool EndsHeldPeer => false;
 
     protected virtual Task<BaseMessage> HandleAsync(TRequest request, IHybridSession session, string connectionId) =>
         HandleAsync(request, session);

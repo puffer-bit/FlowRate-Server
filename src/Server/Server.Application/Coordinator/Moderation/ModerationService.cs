@@ -151,6 +151,10 @@ public sealed class ModerationService(
             Volatile.Write(ref _snapshot, bans.Append(entry).ToArray());
             if (request.Kind == BanKind.Account) await userManager.SetState(user.Id, UserState.Banned);
             Disconnect(entry);
+            // Their voice goes on without a connection to close
+            await hybridSessions.ReleaseHeldPeersAsync(held => entry.Kind == BanKind.Account
+                ? held.UserId == entry.UserId
+                : Ban.NormalizeAddress(held.Address) == entry.Address);
             logger.LogInformation("Ban {BanId} ({Kind}) created by {ActorId} for user {UserId}.",
                 entry.Id, entry.Kind, actorId, user.Id);
             return (null, entry);

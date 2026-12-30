@@ -104,6 +104,27 @@ public sealed class GatewayServiceTests : IDisposable
         Assert.Equal("127.0.0.1", gateway.IpAddress);
     }
 
+    /// <summary>Only a loss keeps the place in voice, so a leave or a ban must never look like one.</summary>
+    [Theory]
+    [InlineData("aborted", true)]
+    [InlineData("closed by the client", false)]
+    [InlineData("closed by the server", false)]
+    public async Task Connection_IsLost_OnlyWhenNobodyClosedIt(string how, bool expected)
+    {
+        var (client, gateway) = await ConnectAsync();
+        Assert.False(gateway.IsLost);
+
+        if (how == "closed by the server")
+            gateway.Close();
+        else if (how == "closed by the client")
+            await client.Socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
+        client.Socket.Abort();
+
+        await _router.FirstDisconnect.Task.WaitAsync(Timeout);
+        Assert.Equal(expected, gateway.IsLost);
+        await client.DisposeAsync();
+    }
+
     [Fact]
     public async Task FragmentedRequest_FollowedByCompleteRequest_PreservesBoundaries()
     {

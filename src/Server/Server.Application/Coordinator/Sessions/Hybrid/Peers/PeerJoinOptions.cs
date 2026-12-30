@@ -16,7 +16,9 @@ public sealed record PeerJoinOptions(
     bool IsBot = false,
     bool IsCameraOnDemand = false,
     IReadOnlyList<WebRTCVideoCodecs>? DecodedCodecs = null,
-    ReceiveSettings? ReceiveSettings = null)
+    ReceiveSettings? ReceiveSettings = null,
+    bool IsResumable = false,
+    Guid? DeviceId = null)
 {
     public static PeerJoinOptions Default { get; } = new();
 }

@@ -18,7 +18,8 @@ public record HybridSessionSFUNodeConnectedEvent(int SessionId) : HybridSessionU
 
 public record HybridSessionPeerJoinedEvent(int SessionId, PeerSnapshot Peer) : HybridSessionUpdatedEvent(SessionId);
 
-public record HybridSessionPeerStateChangedEvent(int SessionId, int UserId, HybridSessionPeerState State)
+public record HybridSessionPeerStateChangedEvent(int SessionId, int UserId, HybridSessionPeerState State,
+    bool IsReconnecting = false)
     : HybridSessionUpdatedEvent(SessionId);
 
 public record HybridSessionPeerLeftEvent(int SessionId, int UserId) : HybridSessionUpdatedEvent(SessionId);

@@ -7,6 +7,7 @@ using Server.Application.Coordinator.Connections;
 using Server.Application.Coordinator.Moderation;
 using Server.Application.Coordinator.Roles;
 using Server.Application.Coordinator.Sessions.Hybrid;
+using Server.Application.Coordinator.Sessions.Hybrid.Peers;
 using Server.Application.Coordinator.Users;
 using Server.Core.Models.Moderation;
 using Server.Core.Models.User;
@@ -27,6 +28,7 @@ public class ModerationServiceTests
     private readonly Mock<IUserRepository> _repository = new();
     private readonly Mock<IConnectionManager> _connections = new();
     private readonly Mock<ICoordinatorPermissions> _permissions = new();
+    private readonly Mock<IHybridSessionManager> _voice = new();
     private readonly Dictionary<int, UserModel> _models = new();
     private readonly List<Mock<IClientConnection>> _devices = [];
     private readonly ModerationService _service;
@@ -49,7 +51,7 @@ public class ModerationServiceTests
         _permissions.Setup(x => x.Has(10, Permission.BanMembers)).Returns(true);
         _permissions.Setup(x => x.HighestPositionOfAsync(It.IsAny<int>())).ReturnsAsync((int id) => id == 10 ? 5 : 0);
         _service = new ModerationService(Coordinator, _bans, _repository.Object, _users.Object, _connections.Object,
-            Mock.Of<IHybridSessionManager>(), _permissions.Object, _time, NullLogger.Instance);
+            _voice.Object, _permissions.Object, _time, NullLogger.Instance);
     }
 
     private void AddUser(int id, string ip)
@@ -73,6 +75,23 @@ public class ModerationServiceTests
 
     private async Task<ErrorCode?> BanAsync(int actor, CoordinatorBanRequest request) =>
         (await _service.BanAsync(actor, request)).Error;
+
+    /// <summary>The voice of a user whose connection was lost goes on, so a ban has no connection to close.</summary>
+    [Fact]
+    public async Task Ban_GivesUpThePlaceKeptInVoice_OfTheAccountOrOfTheAddress()
+    {
+        var matches = new List<Func<HeldPeer, bool>>();
+        _voice.Setup(v => v.ReleaseHeldPeersAsync(It.IsAny<Func<HeldPeer, bool>>()))
+            .Callback((Func<HeldPeer, bool> match) => matches.Add(match)).Returns(Task.CompletedTask);
+
+        Assert.Null(await BanAsync(10, Ban()));
+        Assert.True(matches[0](new HeldPeer(1, null, "198.51.100.1")));
+        Assert.False(matches[0](new HeldPeer(2, null, "192.0.2.1")));
+
+        Assert.Null(await BanAsync(10, Ban(BanKind.Ip)));
+        Assert.True(matches[1](new HeldPeer(2, null, "::ffff:192.0.2.1")));
+        Assert.False(matches[1](new HeldPeer(1, null, "198.51.100.1")));
+    }
 
     private Task<LoginOutcome> Admit(IClientConnection connection, int? id = 1) =>
         _service.AdmitAsync(id, connection, () => Task.FromResult(

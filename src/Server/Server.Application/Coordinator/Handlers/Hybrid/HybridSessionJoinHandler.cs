@@ -58,7 +58,8 @@ public class HybridSessionJoinHandler : HybridSessionRequestHandler<HybridSessio
             IsBot: IsBot(request.SenderId),
             IsCameraOnDemand: request.IsCameraOnDemand,
             DecodedCodecs: request.DecodedCodecs,
-            ReceiveSettings: request.ReceiveSettings?.ToModel());
+            ReceiveSettings: request.ReceiveSettings?.ToModel(),
+            IsResumable: request.IsResumable);
         var (result, transportData) = await _callSessions.JoinPeerAsync(session.Model.Id, request.SenderId,
             request.ClientEpoch ?? string.Empty, connectionId, options);
         return request.Answer(result, () => request.ToResponse(transportData));

@@ -107,7 +107,7 @@ public sealed class RequestRateLimits
         // One for each camera of the session, right after joining it
         HybridSessionSetScreenShareWatchRequest { Source: MediaSourceType.Camera } => RequestRateGroup.InboundResume,
         LeaveSessionRequest
-            or HybridSessionJoinRequest or HybridSessionConnectTransportRequest
+            or HybridSessionJoinRequest or HybridSessionResumeRequest or HybridSessionConnectTransportRequest
             or HybridSessionStartVoiceRequest or HybridSessionStopVoiceRequest
             or HybridSessionStartVideoRequest or HybridSessionStopVideoRequest
             or HybridSessionStartScreenShareRequest or HybridSessionStopScreenShareRequest

@@ -1,4 +1,6 @@
 using Microsoft.Extensions.Logging;
+using Server.Application.Coordinator.Connections;
+using Server.Application.Coordinator.Sessions.Hybrid.Peers;
 using Server.Application.Mappers;
 using Server.Core.Models.User;
 using Shared.Enums.User;
@@ -21,6 +23,8 @@ public partial class CoordinatorInstance
         _userManager.UserUpdated += OnUserUpdated;
         _userManager.UserDisconnected += OnUserDisconnected;
         _userManager.UserDeleted += OnUserDeleted;
+        if (_devices != null)
+            _devices.DevicesEnded += OnDevicesEnded;
     }
 
     private void UnsubscribeFromEvents()
@@ -33,15 +37,23 @@ public partial class CoordinatorInstance
         _userManager.UserUpdated -= OnUserUpdated;
         _userManager.UserDisconnected -= OnUserDisconnected;
         _userManager.UserDeleted -= OnUserDeleted;
+        if (_devices != null)
+            _devices.DevicesEnded -= OnDevicesEnded;
     }
 
-    private void OnHeartbeatTimeout(string connectionId) => DetachConnectionUser(connectionId, "Connection is timed out");
+    private void OnHeartbeatTimeout(string connectionId) => DetachConnectionUser(connectionId, "Connection is timed out", connection => !connection.IsClosed);
 
-    private void OnConnectionClosed(string connectionId) => DetachConnectionUser(connectionId, "Connection is closed");
+    private void OnConnectionClosed(string connectionId) => DetachConnectionUser(connectionId, "Connection is closed", connection => connection.IsLost);
 
-    private void DetachConnectionUser(string connectionId, string reason)
+    /// <param name="isLost">Whether the network ended the connection, asked before the server closes it.</param>
+    private void DetachConnectionUser(string connectionId, string reason, Func<IClientConnection, bool> isLost)
     {
-        if (!_connectionManager.TryRemoveConnectionById(connectionId, out var connection))
+        if (!_connectionManager.TryGetConnectionById(connectionId, out var connection))
+            return;
+
+        // Only a loss keeps the place in voice; whoever left or was put out by the server is taken out at once
+        var keepsPlace = isLost(connection);
+        if (!_connectionManager.TryRemoveConnectionById(connectionId, out _))
             return;
 
         // The device was online until now: its lifetime starts from the disconnect, not from its last login
@@ -51,10 +63,62 @@ public partial class CoordinatorInstance
         if (connection.UserId is not { } userId)
             return;
 
-        // The last connection of the user takes them out of every session; another one only of what was on it
-        if (!_userManager.DetachConnection(connection, reason))
-            _ = RemoveConnectionFromAllSessionsAsync(userId, connectionId);
+        _userManager.DetachConnection(connection, reason);
+        _ = keepsPlace
+            ? HoldPlaceAsync(userId, connection)
+            : RemoveConnectionFromAllSessionsAsync(userId, connectionId);
     }
+
+    /// <summary>
+    /// Counted from the last sign of the client: a silent network is noticed late, and the others should not see the
+    /// user for long after that.
+    /// </summary>
+    private static TimeSpan KeepPlaceFor(IClientConnection connection)
+    {
+        var silentFor = DateTimeOffset.UtcNow - DateTimeOffset.FromUnixTimeMilliseconds(connection.LastHeartbeat);
+        var left = PlaceKeptFor - silentFor;
+        return left < PlaceKeptAtLeastFor ? PlaceKeptAtLeastFor : left > PlaceKeptFor ? PlaceKeptFor : left;
+    }
+
+    private async Task HoldPlaceAsync(int userId, IClientConnection connection)
+    {
+        var keepFor = KeepPlaceFor(connection);
+        try
+        {
+            if (!await _hybridSessionManager.HoldConnectionAsync(userId, connection.ConnectionId, connection.IpEndpoint,
+                    keepFor))
+                return;
+
+            // A ban or a removed device gives up the places kept already. One that came just before this place was
+            // kept did not find it, so it is looked for here.
+            var user = await _userManager.GetUserAsync(userId);
+            if (user == null || !await MayReturnAsync(user, connection))
+                await _hybridSessionManager.ReleaseHeldPeersAsync(held => held.UserId == userId);
+            else if (!user.IsBot)
+                _userManager.KeepOnlinePlace(userId, keepFor);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Keeping the place of user {UserId} failed.", userId);
+            await RemoveUserFromAllSessionsAsync(userId);
+        }
+    }
+
+    private async Task<bool> MayReturnAsync(UserModel user, IClientConnection connection)
+    {
+        if (user.State is UserState.Banned or UserState.Suspended)
+            return false;
+        if (_devices != null && (connection.UserSessionId is not { } deviceId || await _devices.GetAsync(deviceId) == null))
+            return false;
+
+        return Context.Model.AccessList.IsAllowed(connection.IpEndpoint)
+               && (_moderation == null || await _moderation.CheckAddressAsync(connection.IpEndpoint) == null);
+    }
+
+    private void OnDevicesEnded(int userId, IReadOnlySet<Guid> deviceIds) => ReleaseHeldPeers(held =>
+        held.UserId == userId && held.DeviceId is { } deviceId && deviceIds.Contains(deviceId));
+
+    private void ReleaseHeldPeers(Func<HeldPeer, bool> matches) => _ = _hybridSessionManager.ReleaseHeldPeersAsync(matches);
 
     private void OnUserConnected(UserModel user)
     {
@@ -70,8 +134,6 @@ public partial class CoordinatorInstance
 
     private void OnUserDisconnected(UserModel user, string? reason = null)
     {
-        _ = RemoveUserFromAllSessionsAsync(user.Id);
-
         _messageSender.BroadcastMessage(new CoordinatorUserDisconnectedNotification(user.Id, reason));
         // Clients learn of statuses from updates only; an invisible user looked offline already
         if (user.Status != UserStatus.Invisible)
@@ -101,6 +163,7 @@ public partial class CoordinatorInstance
 
     private void OnUserDeleted(int userId)
     {
+        _ = RemoveUserFromAllSessionsAsync(userId);
         _messageSender.BroadcastMessage(new CoordinatorUserDeletedNotification(userId));
     }
 

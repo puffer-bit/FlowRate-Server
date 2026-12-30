@@ -74,6 +74,12 @@ public interface IUserManager
     /// </summary>
     Task SetRolesAsync(int userId, IEnumerable<int> roleIds);
     void DetachUser(int userId, string reason);
+
+    /// <summary>
+    /// Counts the user, whose connection was lost, among those online for a while, so that nobody takes the last
+    /// place before they are back.
+    /// </summary>
+    void KeepOnlinePlace(int userId, TimeSpan keepFor);
     /// <summary>
     /// Takes a closed connection from its user, and detaches the user when it was their last one.
     /// </summary>

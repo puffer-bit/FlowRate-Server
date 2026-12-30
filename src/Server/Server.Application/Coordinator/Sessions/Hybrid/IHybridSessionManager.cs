@@ -56,5 +56,16 @@ public interface IHybridSessionManager : IDisposable
     Task RemoveUserFromAllSessionsAsync(int userId);
     /// <summary>Removes the user from the sessions they take part in from this connection only.</summary>
     Task RemoveConnectionFromAllSessionsAsync(int userId, string connectionId);
+    /// <summary>
+    /// The connection was lost: keeps the place of the user for a while where the client can return to it, and removes
+    /// them from everything else they take part in from this connection.
+    /// </summary>
+    /// <returns>Whether a place is kept.</returns>
+    Task<bool> HoldConnectionAsync(int userId, string connectionId, string? address, TimeSpan keepFor);
+    /// <summary>See <see cref="IHybridSessionPeerManager.ResumePeerAsync"/>.</summary>
+    Task<ErrorCode?> ResumePeerAsync(int sessionId, int userId, string clientEpoch, string connectionId,
+        Action<ResumedPeer> answer);
+    /// <summary>Gives up the kept places that match, for users who may not return to them.</summary>
+    Task ReleaseHeldPeersAsync(Func<HeldPeer, bool> matches);
     Task CloseAllSessionsAsync();
 }

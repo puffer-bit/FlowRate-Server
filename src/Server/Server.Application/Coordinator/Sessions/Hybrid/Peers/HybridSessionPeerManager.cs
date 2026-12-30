@@ -25,6 +25,7 @@ public partial class HybridSessionPeerManager : IHybridSessionPeerManager
 
     private readonly ILogger _logger;
     private readonly ICoordinatorEventBus _coordinatorEventBus;
+    private readonly TimeProvider _time;
     private readonly SemaphoreSlim _lock = new(1, 1);
 
     // Written under the lock only; concurrent so that snapshots can be read without it
@@ -39,9 +40,11 @@ public partial class HybridSessionPeerManager : IHybridSessionPeerManager
     public HybridSessionPeerManager(
         ILogger logger,
         ICoordinatorEventBus eventBus,
-        HybridSessionModel model)
+        HybridSessionModel model,
+        TimeProvider? time = null)
     {
         Model = model;
+        _time = time ?? TimeProvider.System;
 
         _logger = logger;
         _coordinatorEventBus = eventBus;
@@ -114,7 +117,8 @@ public partial class HybridSessionPeerManager : IHybridSessionPeerManager
                 return (ErrorCode.NotAdmitted, null);
             }
 
-            var replaced = peer.ConnectionId is { } previous && previous != connectionId ? previous : null;
+            // A held peer has no device left to tell
+            var replaced = !peer.IsHeld && peer.ConnectionId is { } previous && previous != connectionId ? previous : null;
             if (IsReady)
                 await ReleasePeerMediaAsync(userId);
             peer.Rejoin(connectionId);
@@ -132,6 +136,7 @@ public partial class HybridSessionPeerManager : IHybridSessionPeerManager
         peer!.UseMediaByDefault(!options.IsBot, options.IsCameraOnDemand);
         peer.SetDecodedCodecs(options.DecodedCodecs);
         peer.SetReceiveSettings(options.ReceiveSettings);
+        peer.SetResumable(options.IsResumable ? clientEpoch : null, options.DeviceId);
 
         if (!IsReady)
         {
@@ -534,6 +539,7 @@ public partial class HybridSessionPeerManager : IHybridSessionPeerManager
 
     public void Dispose()
     {
+        _lifetime.Cancel();
         if (_gateway != null)
         {
             _gateway.ConnectionLost -= _connectionLostHandler;

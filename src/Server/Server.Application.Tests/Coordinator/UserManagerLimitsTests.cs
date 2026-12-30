@@ -56,6 +56,18 @@ public class UserManagerLimitsTests
             Times.Never);
     }
 
+    [Theory]
+    [InlineData(60, AttachUserResult.OnlineLimitReached)]
+    [InlineData(-1, AttachUserResult.Attached)]
+    public async Task Attach_WhenTheLastPlaceIsKeptForALostUser_WaitsUntilItIsGivenUp(int seconds,
+        AttachUserResult expected)
+    {
+        Online(1);
+        _manager.KeepOnlinePlace(2, TimeSpan.FromSeconds(seconds));
+
+        Assert.Equal(expected, (await _manager.RegisterUser(Keys, _connection)).Result);
+    }
+
     [Fact]
     public async Task Attach_OfAUserAlreadyOnline_TakesTheirOwnPlace()
     {

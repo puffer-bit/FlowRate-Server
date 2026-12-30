@@ -29,6 +29,9 @@ public sealed class UserSessions(
 
     private const string UnknownDevice = "Unknown";
 
+    /// <summary>Devices of the user were removed; raised after that is saved.</summary>
+    public event Action<int, IReadOnlySet<Guid>>? DevicesEnded;
+
     private readonly CancellationTokenSource _stopping = new();
     private Task? _keepAliveTask;
 
@@ -171,5 +174,7 @@ public sealed class UserSessions(
             connection.Send(new AccountDeviceEndedNotification(reason));
             connection.Close();
         }
+
+        DevicesEnded?.Invoke(userId, deviceIds);
     }
 }

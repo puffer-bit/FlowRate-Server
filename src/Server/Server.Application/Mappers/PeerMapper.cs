@@ -13,6 +13,7 @@ public static class PeerMapperExtensions
         {
             UserId = peer.UserId,
             State = peer.State,
+            IsReconnecting = peer.IsReconnecting,
             IsConnected = peer.IsTransportConnected,
             IsApproved = peer.IsApproved,
             IsRejected = peer.IsRejected,

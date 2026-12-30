@@ -75,6 +75,8 @@ public static class RequestPolicies
             InSession(request.SessionId, View | Permission.Speak),
         HybridSessionStartVideoRequest request => InSession(request.SessionId, View | Permission.ShareVideo),
         HybridSessionStartScreenShareRequest request => InSession(request.SessionId, View | Permission.ShareVideo),
+        // Returning to a place already taken needs no right to join anew
+        HybridSessionResumeRequest request => InSession(request.SessionId, View),
         HybridSessionConnectTransportRequest request => InSession(request.SessionId, View),
         HybridSessionPeerListRequest request => InSession(request.SessionId, View),
         HybridSessionSetScreenShareWatchRequest request => InSession(request.SessionId, View),

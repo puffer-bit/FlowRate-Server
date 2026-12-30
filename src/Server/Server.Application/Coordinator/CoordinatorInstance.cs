@@ -20,6 +20,12 @@ namespace Server.Application.Coordinator;
 
 public partial class CoordinatorInstance : ICoordinatorInstance
 {
+    /// <summary>How long the place in voice is kept for a user whose connection was lost, from their last sign.</summary>
+    public static readonly TimeSpan PlaceKeptFor = TimeSpan.FromSeconds(60);
+
+    /// <summary>The least it is kept once the loss is noticed.</summary>
+    public static readonly TimeSpan PlaceKeptAtLeastFor = TimeSpan.FromSeconds(20);
+
     public ICoordinatorInstanceContext Context { get; }
     public CoordinatorState State { get; private set; } = CoordinatorState.Offline;
 
@@ -176,6 +182,7 @@ public partial class CoordinatorInstance : ICoordinatorInstance
             throw new InvalidOperationException($"Coordinator {Context.Name} cannot apply settings while running.");
 
         _settingsApplier.Apply(model);
+        ReleaseHeldPeers(held => held.Address != null && !model.AccessList.IsAllowed(held.Address));
     }
 
     public CoordinatorSnapshot GetSnapshot()

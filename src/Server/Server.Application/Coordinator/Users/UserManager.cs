@@ -35,6 +35,8 @@ public class UserManager : IUserManager
     // The online limit, the user and the connection they use change under one lock, so two logins cannot take the
     // last place and a connection closing during a login cannot leave its user attached
     private readonly Lock _attachLock = new();
+    // Until when a user whose connection was lost still counts as online; under the attach lock
+    private readonly Dictionary<int, DateTimeOffset> _keptOnlinePlaces = new();
     // The only map of users to their connections; written under the attach lock alone
     private readonly IConnectionsContext _connections;
     private readonly string _coordinatorInstanceId;
@@ -557,6 +559,28 @@ public class UserManager : IUserManager
         }
     }
 
+    public void KeepOnlinePlace(int userId, TimeSpan keepFor)
+    {
+        lock (_attachLock)
+            _keptOnlinePlaces[userId] = DateTimeOffset.UtcNow + keepFor;
+    }
+
+    /// <summary>The users away from their kept places; called under the attach lock or for a rough count.</summary>
+    private int CountKeptOnlinePlaces(int? exceptUserId)
+    {
+        lock (_attachLock)
+        {
+            var now = DateTimeOffset.UtcNow;
+            foreach (var (userId, until) in _keptOnlinePlaces)
+            {
+                if (until <= now || _context.AttachedUsers.ContainsKey(userId))
+                    _keptOnlinePlaces.Remove(userId);
+            }
+
+            return _keptOnlinePlaces.Keys.Count(userId => userId != exceptUserId);
+        }
+    }
+
     private bool IsOnlineLimitReached(int? exceptUserId)
     {
         if (exceptUserId is { } userId && _context.AttachedUsers.ContainsKey(userId))
@@ -567,6 +591,6 @@ public class UserManager : IUserManager
             return false;
 
         var online = _context.AttachedUsers.Values.Count(user => !user.IsSystem && !user.IsBot && user.Id != exceptUserId);
-        return online >= maxOnlineUsers;
+        return online + CountKeptOnlinePlaces(exceptUserId) >= maxOnlineUsers;
     }
 }

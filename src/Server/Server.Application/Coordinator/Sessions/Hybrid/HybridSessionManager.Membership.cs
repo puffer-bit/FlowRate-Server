@@ -30,6 +30,8 @@ public partial class HybridSessionManager
                 var error = await LeaveOtherMediaAsync(userId, null, sessionId);
                 if (error != null) return (error, null);
             }
+            if (options?.IsResumable == true)
+                options = options with { DeviceId = DeviceOf(connectionId) };
             return await session.PeerManager.AddPeerAsync(userId, clientEpoch, connectionId, options);
         }
         finally { _callsLock.Release(); }

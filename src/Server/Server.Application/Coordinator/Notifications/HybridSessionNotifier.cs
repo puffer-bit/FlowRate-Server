@@ -99,7 +99,8 @@ public class HybridSessionNotifier :
 
     public Task HandleAsync(HybridSessionPeerStateChangedEvent evt, CancellationToken ct = default)
     {
-        _visibility.Send(evt.SessionId, new HybridSessionPeerStateChangedNotification(evt.SessionId, evt.UserId, evt.State));
+        _visibility.Send(evt.SessionId, new HybridSessionPeerStateChangedNotification(evt.SessionId, evt.UserId, evt.State,
+            evt.IsReconnecting));
         return Task.CompletedTask;
     }
 

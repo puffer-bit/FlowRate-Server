@@ -10,6 +10,10 @@ public interface ICoordinatorInstanceGateway
     
     string ConnectionId { get; }
     bool IsAvailable { get; }
+    /// <summary>
+    /// The network ended the connection: neither the client nor the server chose to. False unless that is certain.
+    /// </summary>
+    bool IsLost { get; }
     int? UserId { get; set; }
     string IpAddress { get; }
     

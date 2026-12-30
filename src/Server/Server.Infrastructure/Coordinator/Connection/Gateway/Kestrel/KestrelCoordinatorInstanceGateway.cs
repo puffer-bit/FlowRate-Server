@@ -24,6 +24,7 @@ public sealed class KestrelCoordinatorInstanceGateway : ICoordinatorInstanceGate
 
     public string ConnectionId { get; } = Guid.NewGuid().ToString();
     public bool IsAvailable => Volatile.Read(ref _closeRequested) == 0 && _socket.State == WebSocketState.Open;
+    public bool IsLost => Volatile.Read(ref _isLost);
     public int? UserId { get; set; }
     public string IpAddress { get; }
 
@@ -37,6 +38,7 @@ public sealed class KestrelCoordinatorInstanceGateway : ICoordinatorInstanceGate
     private readonly CancellationTokenSource _closeDeadline = new();
 
     private int _closeRequested;
+    private bool _isLost;
     private long _queuedBytes;
     private WebSocketCloseStatus _closeStatus = WebSocketCloseStatus.NormalClosure;
     private string? _closeDescription;
@@ -137,6 +139,8 @@ public sealed class KestrelCoordinatorInstanceGateway : ICoordinatorInstanceGate
         {
             _logger.LogWarning("Send queue of connection {ConnectionId} overflowed. Closing the connection.", ConnectionId);
             GatewayMetrics.SendQueueOverflows.Add(1);
+            // The client reads too slowly, which is its network rather than its choice
+            Volatile.Write(ref _isLost, true);
             RequestClose(WebSocketCloseStatus.PolicyViolation, "Send queue overflow");
         }
     }
@@ -225,6 +229,9 @@ public sealed class KestrelCoordinatorInstanceGateway : ICoordinatorInstanceGate
         }
         catch (Exception ex)
         {
+            // Broken without a close frame, and not by a close of ours
+            if (Volatile.Read(ref _closeRequested) == 0)
+                Volatile.Write(ref _isLost, true);
             _logger.LogDebug("Connection {ConnectionId} broken: {Message}", ConnectionId, ex.Message);
         }
         finally

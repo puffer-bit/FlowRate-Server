@@ -47,6 +47,24 @@ public sealed class Peer
     /// <summary>The video codecs the device of the user decodes; null when its client does not tell.</summary>
     public IReadOnlyList<WebRTCVideoCodecs>? DecodedCodecs { get; private set; }
 
+    /// <summary>What the client returns with after losing its connection; null when it cannot.</summary>
+    public string? ResumeEpoch { get; private set; }
+
+    /// <summary>The device the user takes part from; null when not known.</summary>
+    public Guid? DeviceId { get; private set; }
+
+    /// <summary>The connection of the user is lost and the place is kept for them, with their media going on.</summary>
+    public bool IsHeld { get; private set; }
+
+    /// <summary>The address the held user was connected from.</summary>
+    public string? HeldAddress { get; private set; }
+
+    /// <summary>Tells one hold from the next, so that a late end of an earlier one changes nothing.</summary>
+    public int HoldNumber { get; private set; }
+
+    /// <summary>The others are told that the user lost the connection.</summary>
+    public bool IsReconnecting { get; private set; }
+
     /// <summary>How the streams of the others are sent to the peer; null for the usual.</summary>
     public ReceiveSettings? ReceiveSettings { get; private set; }
 
@@ -121,6 +139,7 @@ public sealed class Peer
 
         ConnectionId = connectionId;
         IsAwaitingMove = false;
+        EndHold();
         ResetSessionState();
         State = IsAdmitted ? HybridSessionPeerState.Connecting : HybridSessionPeerState.WaitingForApprove;
         return null;
@@ -175,8 +194,53 @@ public sealed class Peer
 
     public void Close()
     {
+        EndHold();
         ResetSessionState();
         State = HybridSessionPeerState.Closed;
+    }
+
+    /// <summary>Notes what the client needs to return to this place; an empty epoch means that it cannot.</summary>
+    public void SetResumable(string? epoch, Guid? deviceId)
+    {
+        ResumeEpoch = string.IsNullOrEmpty(epoch) ? null : epoch;
+        DeviceId = deviceId;
+    }
+
+    /// <summary>The connection of the user is lost: keeps the place and the media for the client to return to.</summary>
+    /// <returns>False if there is nothing to return to.</returns>
+    public bool Hold(string? address)
+    {
+        if (ResumeEpoch == null || IsAwaitingMove || !IsTransportConnected || State != HybridSessionPeerState.Connected)
+            return false;
+
+        IsHeld = true;
+        HeldAddress = address;
+        HoldNumber++;
+        return true;
+    }
+
+    public void ShowReconnecting() => IsReconnecting = IsHeld;
+
+    /// <summary>
+    /// The client is back on another connection. The old one need not be known as lost yet: the client may notice first.
+    /// </summary>
+    /// <returns>False if this is not the client the place is of, or its media is gone.</returns>
+    public bool Resume(string epoch, Guid? deviceId, string connectionId)
+    {
+        if (ResumeEpoch == null || ResumeEpoch != epoch || DeviceId != deviceId || IsAwaitingMove
+            || !IsTransportConnected || State != HybridSessionPeerState.Connected)
+            return false;
+
+        ConnectionId = connectionId;
+        EndHold();
+        return true;
+    }
+
+    private void EndHold()
+    {
+        IsHeld = false;
+        IsReconnecting = false;
+        HeldAddress = null;
     }
 
     private void ResetSessionState()
@@ -298,5 +362,5 @@ public sealed class Peer
     public PeerSnapshot ToSnapshot() =>
         new(UserId, State, IsTransportConnected, IsApproved, IsRejected, IsMicrophoneMuted, IsScreenShareActive, IsSoundMuted,
             IsScreenAudioActive, IsAfk, AfkReason, WatchedScreenShares, IsCameraActive, IsListening, ScreenShareStream,
-            CameraStream, DecodedCodecs);
+            CameraStream, DecodedCodecs, IsReconnecting);
 }

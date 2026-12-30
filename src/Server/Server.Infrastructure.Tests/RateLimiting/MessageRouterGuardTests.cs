@@ -198,6 +198,7 @@ public class MessageRouterGuardTests
         public string IpEndpoint { get; } = ip;
         public bool IsAvailable => CloseReason == null;
         public bool IsClosed => CloseReason != null;
+        public bool IsLost => false;
         public CancellationTokenSource TokenSource { get; set; } = new();
         public long LastHeartbeat { get; set; }
         public ConnectionRequestGuard RequestGuard { get; } = new(new FakeTimeProvider());
