@@ -110,7 +110,10 @@ public partial class CoordinatorInstanceFactory
         yield return new DeviceLinkApproveHandler(p.Sender, p.Connections, deviceLinks, userLogin);
     }
 
-    /// <summary>Password, two-factor, passkeys and the recovery key of the user.</summary>
+    private UserRemoval RemovalOf(Parts p) =>
+        new(p.Logger, p.UserManager, p.Media, Get<IPushDeviceRepository>(), p.Id);
+
+    /// <summary>Password, two-factor, passkeys, the recovery key and the deletion of the account of the user.</summary>
     private IEnumerable<IMessageHandler> SecurityHandlers(Parts p)
     {
         var users = Get<IUserRepository>();
@@ -124,6 +127,7 @@ public partial class CoordinatorInstanceFactory
         yield return new UserPasskeyRegisterHandler(p.Sender, securityReplies);
         yield return new UserPasskeyDeleteHandler(p.Sender, securityReplies);
         yield return new UserRecoveryKeyResetHandler(p.Sender, securityReplies, users);
+        yield return new UserDeleteAccountHandler(p.Logger, p.Sender, securityReplies, RemovalOf(p), p.Connections);
     }
 
     /// <summary>Creating, changing and arranging sessions and groups.</summary>
@@ -205,13 +209,13 @@ public partial class CoordinatorInstanceFactory
         yield return new BansHandler(p.Sender, p.Moderation);
         yield return new RevokeBanHandler(p.Sender, p.Moderation);
         yield return new BanHandler(p.Sender, p.UserManager, p.Moderation);
-        yield return new DeleteUserHandler(p.Logger, p.Sender, p.UserManager, p.Connections);
+        yield return new DeleteUserHandler(p.Logger, p.Sender, RemovalOf(p), p.Connections);
         var botLoginCodes = new BotLoginCodes(p.Id,
             Get<IUserLoginCodeRepository>(), p.Time);
         yield return new BotsHandler(p.Sender, p.UserManager);
         yield return new CreateBotHandler(p.Logger, p.Sender, p.UserManager, botLoginCodes);
         yield return new BotLoginCodeHandler(p.Logger, p.Sender, p.UserManager, p.Devices, botLoginCodes);
-        yield return new DeleteBotHandler(p.Logger, p.Sender, p.UserManager, p.Connections);
+        yield return new DeleteBotHandler(p.Logger, p.Sender, p.UserManager, RemovalOf(p), p.Connections);
         yield return New<RegisterPushTokenHandler>(p.Logger, p.Sender, p.Id,
             p.PushSender);
         yield return New<UnregisterPushTokenHandler>(p.Logger, p.Sender, p.Id);

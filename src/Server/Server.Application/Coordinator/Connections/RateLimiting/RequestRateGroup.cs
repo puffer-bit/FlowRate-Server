@@ -96,7 +96,7 @@ public sealed class RequestRateLimits
         // A proof can be guessed like a login, so it counts against the same limit per IP
         UserSetPasswordRequest or UserTwoFactorSetupRequest or UserTwoFactorEnableRequest
             or UserTwoFactorDisableRequest or UserPasskeyOptionsRequest or UserPasskeyRegisterRequest
-            or UserPasskeyDeleteRequest or UserRecoveryKeyResetRequest => RequestRateGroup.Authentication,
+            or UserPasskeyDeleteRequest or UserRecoveryKeyResetRequest or UserDeleteAccountRequest => RequestRateGroup.Authentication,
         // A link code can be guessed like a login code
         DeviceLinkInfoRequest or DeviceLinkApproveRequest => RequestRateGroup.Authentication,
         CreateSessionRequest or DeleteSessionRequest or ChangeChatSessionSettingsRequest or ChangeHybridSessionSettingsRequest

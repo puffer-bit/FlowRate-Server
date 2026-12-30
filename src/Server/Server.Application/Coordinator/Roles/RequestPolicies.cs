@@ -113,7 +113,7 @@ public static class RequestPolicies
         // The sender's own account; changes are proven with the current password and code by the handlers
         UserSecurityInfoRequest or UserSetPasswordRequest or UserTwoFactorSetupRequest or UserTwoFactorEnableRequest
             or UserTwoFactorDisableRequest or UserPasskeyOptionsRequest or UserPasskeyRegisterRequest
-            or UserPasskeyDeleteRequest or UserRecoveryKeyResetRequest or AccountDevicesRequest
+            or UserPasskeyDeleteRequest or UserRecoveryKeyResetRequest or UserDeleteAccountRequest or AccountDevicesRequest
             or AccountDeviceRevokeRequest or LogoutRequest or DeviceLinkInfoRequest or DeviceLinkApproveRequest => Open,
 
         _ => null
@@ -126,7 +126,7 @@ public static class RequestPolicies
     public static bool IsRefusedForBots(BaseMessage message) => message is
         UserSecurityInfoRequest or UserSetPasswordRequest or UserTwoFactorSetupRequest or UserTwoFactorEnableRequest
         or UserTwoFactorDisableRequest or UserPasskeyOptionsRequest or UserPasskeyRegisterRequest
-        or UserPasskeyDeleteRequest or UserRecoveryKeyResetRequest or DeviceLinkInfoRequest or DeviceLinkApproveRequest
+        or UserPasskeyDeleteRequest or UserRecoveryKeyResetRequest or UserDeleteAccountRequest or DeviceLinkInfoRequest or DeviceLinkApproveRequest
         or RegisterPushTokenRequest
         or CoordinatorBotsRequest or CoordinatorCreateBotRequest or CoordinatorBotLoginCodeRequest
         or CoordinatorDeleteBotRequest;
@@ -149,7 +149,7 @@ public static class RequestPolicies
         // Securing one's own account is never held back
         UserSecurityInfoRequest or UserSetPasswordRequest or UserTwoFactorSetupRequest or UserTwoFactorEnableRequest
             or UserTwoFactorDisableRequest or UserPasskeyOptionsRequest or UserPasskeyRegisterRequest
-            or UserPasskeyDeleteRequest or UserRecoveryKeyResetRequest or AccountDevicesRequest
+            or UserPasskeyDeleteRequest or UserRecoveryKeyResetRequest or UserDeleteAccountRequest or AccountDevicesRequest
             or AccountDeviceRevokeRequest or LogoutRequest or DeviceLinkInfoRequest or DeviceLinkApproveRequest => true,
 
         _ => false

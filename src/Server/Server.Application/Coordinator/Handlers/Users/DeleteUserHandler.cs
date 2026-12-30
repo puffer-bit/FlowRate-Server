@@ -16,15 +16,15 @@ public class DeleteUserHandler : IMessageHandler<CoordinatorDeleteUserRequest>
 {
     private readonly ILogger _logger;
     private readonly IMessageSender _messageSender;
-    private readonly IUserManager _userManager;
+    private readonly UserRemoval _removal;
     private readonly IConnectionManager _connectionManager;
 
-    public DeleteUserHandler(ILogger logger, IMessageSender messageSender, IUserManager userManager,
+    public DeleteUserHandler(ILogger logger, IMessageSender messageSender, UserRemoval removal,
         IConnectionManager connectionManager)
     {
         _logger = logger;
         _messageSender = messageSender;
-        _userManager = userManager;
+        _removal = removal;
         _connectionManager = connectionManager;
     }
 
@@ -42,7 +42,7 @@ public class DeleteUserHandler : IMessageHandler<CoordinatorDeleteUserRequest>
 
         var connections = _connectionManager.GetUserConnections(userId);
 
-        var result = await _userManager.DeleteUser(userId);
+        var result = await _removal.RemoveAsync(userId);
         _messageSender.SendMessageById(connectionId, request.Answer(result, request.ToResponse));
 
         if (result != null)

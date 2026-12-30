@@ -57,6 +57,20 @@ public sealed class PushDeviceRepositoryTests : IDisposable
     }
 
     [Fact]
+    public async Task RemoveByUser_TakesEveryDeviceOfTheUserOnThatCoordinator()
+    {
+        await _repository.SaveAsync(Device(1, "phone"));
+        await _repository.SaveAsync(Device(1, "tablet"));
+        await _repository.SaveAsync(Device(2, "other user"));
+        await _repository.SaveAsync(Device(1, "phone", coordinator: "other"));
+
+        await _repository.RemoveByUserAsync(Coordinator, 1);
+
+        Assert.Equal(2, Assert.Single(await _repository.GetAllAsync(Coordinator)).UserId);
+        Assert.Single(await _repository.GetAllAsync("other"));
+    }
+
+    [Fact]
     public async Task Remove_ByUser_LeavesTheDeviceOfAnotherUser()
     {
         await _repository.SaveAsync(Device(1, "token"));

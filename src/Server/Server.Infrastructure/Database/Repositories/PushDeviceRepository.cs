@@ -67,6 +67,16 @@ public class PushDeviceRepository : IPushDeviceRepository
             .ExecuteDeleteAsync(cancellationToken);
     }
 
+    public async Task RemoveByUserAsync(string coordinatorInstanceId, int userId,
+        CancellationToken cancellationToken = default)
+    {
+        await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken);
+
+        await context.PushDevices
+            .Where(x => x.CoordinatorInstanceId == coordinatorInstanceId && x.UserId == userId)
+            .ExecuteDeleteAsync(cancellationToken);
+    }
+
     public async Task<PushDeviceModel?> FindByReplyTokenAsync(string coordinatorInstanceId, byte[] replyTokenHash,
         CancellationToken cancellationToken = default)
     {
