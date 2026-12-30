@@ -16,6 +16,7 @@ public partial class MediasoupGateway
 
     public event Func<Task>? ConnectionLost;
     public event Func<Task>? Connected;
+    public event Func<Task>? Restarted;
     public event Action? StatusChanged;
 
     public bool IsConnected
@@ -29,6 +30,9 @@ public partial class MediasoupGateway
     private volatile SfuNodeStatus _status = SfuNodeStatus.Initial();
     private readonly Lock _statusLock = new();
     private int _missedPings;
+
+    // Of the process that answered the last ping; empty for a node that does not tell it
+    private string _epoch = string.Empty;
 
     public async Task Connect()
     {
@@ -153,6 +157,8 @@ public partial class MediasoupGateway
                 new CallOptions(headers: _authHeaders, deadline: DateTime.UtcNow.Add(timeout), cancellationToken: ct));
             stopwatch.Stop();
 
+            // Before the node is reported as up, so that sessions do not take it for the one they knew
+            NoteEpoch(response.Epoch);
             MarkReachable(stopwatch.Elapsed, new SfuNodeLoad(response.SessionCount, response.WorkerCount,
                 TimeSpan.FromSeconds(response.UptimeSeconds)));
         }
@@ -172,6 +178,29 @@ public partial class MediasoupGateway
                 : e.Status.Detail;
             HandleMissedPing(channel, error);
         }
+    }
+
+    private void NoteEpoch(string epoch)
+    {
+        bool isRestarted;
+        lock (_statusLock)
+        {
+            isRestarted = _epoch.Length > 0 && _epoch != epoch;
+            _epoch = epoch;
+        }
+
+        if (isRestarted)
+        {
+            _logger.LogWarning("SFU node {NodeId} was restarted. Its sessions are created anew.", NodeId);
+            Raise(Restarted, nameof(Restarted));
+        }
+    }
+
+    /// <summary>Asks the node for its epoch at once, when an answer of it hints at a restart.</summary>
+    private void PingNow()
+    {
+        if (_grpcClient is { } client && _activeChannel is { } channel && _cts is { } cts)
+            _ = PingAsync(client, channel, cts.Token);
     }
 
     private void HandleMissedPing(GrpcChannel channel, string error)

@@ -25,6 +25,8 @@ message PingResponse {
   int32 session_count = 1;
   int32 worker_count = 2;
   int64 uptime_seconds = 3;
+  // Another one after every start of the process: a new epoch means the node forgot all its sessions
+  string epoch = 4;
 }
 
 message BaseResponse {

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import * as grpc from "@grpc/grpc-js";
 import { SessionsManager } from "./manager/sessions-manager.js";
 import { mediaProto } from "../api/gRPC/proto-loader.js";
@@ -12,6 +13,7 @@ class NotFoundError extends Error {}
 export class SFUServer {
     private server: grpc.Server;
     private sessions: SessionsManager;
+    private readonly epoch = randomUUID();
 
     constructor(private readonly config: SfuConfig) {
         this.server = new grpc.Server();
@@ -108,7 +110,8 @@ export class SFUServer {
         callback(null, {
             session_count: this.sessions.sessionCount,
             worker_count: this.sessions.workerCount,
-            uptime_seconds: Math.floor(process.uptime())
+            uptime_seconds: Math.floor(process.uptime()),
+            epoch: this.epoch
         });
     }
 

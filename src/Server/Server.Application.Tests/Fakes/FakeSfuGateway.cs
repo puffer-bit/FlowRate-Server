@@ -19,6 +19,7 @@ internal sealed class FakeSfuGateway : ISFUGateway
 
     public event Func<Task>? ConnectionLost;
     public event Func<Task>? Connected;
+    public event Func<Task>? Restarted;
     public event Action? StatusChanged;
 
     public SfuNodeStatus Status => SfuNodeStatus.Initial() with
@@ -66,6 +67,8 @@ internal sealed class FakeSfuGateway : ISFUGateway
         IsConnected = true;
         return Connected?.Invoke() ?? Task.CompletedTask;
     }
+
+    public Task RaiseRestarted() => Restarted?.Invoke() ?? Task.CompletedTask;
 
     public Func<Task>? CaptureConnectionLostHandlers() => ConnectionLost;
     public Func<Task>? CaptureConnectedHandlers() => Connected;

@@ -33,6 +33,7 @@ public partial class HybridSessionPeerManager : IHybridSessionPeerManager
     private ISFUGateway? _gateway;
     private Func<Task>? _connectionLostHandler;
     private Func<Task>? _connectedHandler;
+    private Func<Task>? _restartedHandler;
     private bool _isSessionLoaded;
 
     public HybridSessionPeerManager(
@@ -60,6 +61,7 @@ public partial class HybridSessionPeerManager : IHybridSessionPeerManager
         {
             _gateway.ConnectionLost -= _connectionLostHandler;
             _gateway.Connected -= _connectedHandler;
+            _gateway.Restarted -= _restartedHandler;
 
             // The old node may still be running: free what the session holds there
             if (_isSessionLoaded && _gateway.IsConnected)
@@ -78,8 +80,10 @@ public partial class HybridSessionPeerManager : IHybridSessionPeerManager
         // Capture the source: callbacks already queued by a previous node must not reset its replacement.
         _connectionLostHandler = () => HandleGatewayConnectionLost(gateway);
         _connectedHandler = () => HandleGatewayConnected(gateway);
+        _restartedHandler = () => HandleGatewayRestarted(gateway);
         gateway.ConnectionLost += _connectionLostHandler;
         gateway.Connected += _connectedHandler;
+        gateway.Restarted += _restartedHandler;
 
         await SetStateAsync(gateway.IsConnected ? HybridSessionNodeState.Active : HybridSessionNodeState.WaitingForSFUNode);
         await DropSfuStateAsync(new HybridSessionSFUNodeChangedEvent(Model.Id));
@@ -401,6 +405,15 @@ public partial class HybridSessionPeerManager : IHybridSessionPeerManager
             await _coordinatorEventBus.PublishAsync(new HybridSessionSFUNodeConnectedEvent(Model.Id));
     });
 
+    private Task HandleGatewayRestarted(ISFUGateway source) => LockedAsync(async () =>
+    {
+        // Nothing is loaded when the loss of the connection was noticed: the state is dropped already
+        if (!ReferenceEquals(_gateway, source) || !_isSessionLoaded)
+            return;
+
+        await DropSfuStateAsync(new HybridSessionSFUNodeChangedEvent(Model.Id));
+    });
+
     /// <summary>
     /// Everything the SFU held for this session is gone: peers have to rejoin and the session has to be loaded again.
     /// </summary>
@@ -525,6 +538,7 @@ public partial class HybridSessionPeerManager : IHybridSessionPeerManager
         {
             _gateway.ConnectionLost -= _connectionLostHandler;
             _gateway.Connected -= _connectedHandler;
+            _gateway.Restarted -= _restartedHandler;
         }
 
         _lock.Dispose();

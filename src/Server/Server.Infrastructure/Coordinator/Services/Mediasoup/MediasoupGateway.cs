@@ -70,6 +70,11 @@ public partial class MediasoupGateway : ISFUGateway
         {
             _logger.LogError("Error creating peer transport for user {UserId} in session {SessionId}. " +
                                  "Error message: {message}", userId, sessionId, response.ErrorMessage);
+
+            // We loaded the session, so a node without it was probably restarted
+            if (response.Status == ProtoSFUResultStatus.NotFound)
+                PingNow();
+
             return (SFUTransportCreateResult.SFUNodeError, null);
         }
 

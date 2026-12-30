@@ -190,6 +190,51 @@ public class HybridSessionSfuNodeTests
     }
 
     [Fact]
+    public async Task ARestartedNode_GetsTheSessionAgain_AndKeepsPeers()
+    {
+        var (session, _) = await CreateSession(1);
+        await session.PeerManager.AddPeerAsync(1, "epoch");
+
+        await _first.RaiseRestarted();
+
+        Assert.True(session.PeerManager.HasPeer(1));
+        Assert.Equal(HybridSessionPeerState.WaitingForServer, session.PeerManager.GetAllPeerSnapshots()[1].State);
+        Assert.Single(_events.Of<HybridSessionSFUNodeChangedEvent>());
+        Assert.Null((await session.PeerManager.AddPeerAsync(1, "new-epoch")).result);
+        Assert.Equal(2, _first.CallCount("LoadSession"));
+        Assert.Equal(0, _first.CallCount("UnloadSession"));
+    }
+
+    [Fact]
+    public async Task ARestartedNode_WhoseLossWasNoticed_DoesNotDropTheSessionTwice()
+    {
+        var (session, _) = await CreateSession(1);
+        await session.PeerManager.AddPeerAsync(1, "epoch");
+
+        await _first.RaiseConnectionLost();
+        await _first.RaiseRestarted();
+        await _first.RaiseConnected();
+
+        Assert.Single(_events.Of<HybridSessionSFUNodeDisconnectedEvent>());
+        Assert.Empty(_events.Of<HybridSessionSFUNodeChangedEvent>());
+    }
+
+    [Fact]
+    public async Task ARestartOfTheOldNode_DoesNotTouchASessionThatMoved()
+    {
+        var (session, pool) = await CreateSession(1, 2);
+        await session.PeerManager.AddPeerAsync(1, "epoch");
+        pool.SetNodes([2]);
+        await session.AssignSfuNodeAsync();
+        await session.PeerManager.AddPeerAsync(1, "new-epoch");
+
+        await _first.RaiseRestarted();
+
+        Assert.Single(_events.Of<HybridSessionSFUNodeChangedEvent>());
+        Assert.Equal(1, _second.CallCount("LoadSession"));
+    }
+
+    [Fact]
     public async Task AssignSfuNode_WhenAllNodesAreDown_KeepsItsNodeUntilOneRecovers()
     {
         var (session, _) = await CreateSession(1, 2);

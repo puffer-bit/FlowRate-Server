@@ -22,6 +22,12 @@ public interface ISFUGateway
     
     event Func<Task>? ConnectionLost;
     event Func<Task>? Connected;
+
+    /// <summary>
+    /// The node was started anew and holds none of our sessions. Raised even when the connection was never seen
+    /// to break: a quick restart fits between two pings.
+    /// </summary>
+    event Func<Task>? Restarted;
     
     bool IsConnected { get; }
 
