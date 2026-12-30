@@ -32,6 +32,9 @@ public sealed class UserSessions(
     /// <summary>Devices of the user were removed; raised after that is saved.</summary>
     public event Action<int, IReadOnlySet<Guid>>? DevicesEnded;
 
+    /// <summary>The application was started anew on a device of the user, and logged in.</summary>
+    public event Action<int, Guid>? DeviceStartedAnew;
+
     private readonly CancellationTokenSource _stopping = new();
     private Task? _keepAliveTask;
 
@@ -70,7 +73,9 @@ public sealed class UserSessions(
     }
 
     /// <summary>The device logged in again: it lives on for another lifetime.</summary>
-    public async Task ResumeAsync(UserSession device, DeviceInfoDTO? info, IClientConnection connection)
+    /// <param name="isReturning">The client lost its connection, rather than was started anew.</param>
+    public async Task ResumeAsync(UserSession device, DeviceInfoDTO? info, IClientConnection connection,
+        bool isReturning = false)
     {
         var now = Now;
         await repository.UpdateAsync(device with
@@ -83,6 +88,10 @@ public sealed class UserSessions(
             LastAddress = connection.IpEndpoint
         });
         connection.UserSessionId = device.Id;
+        connection.IsStartedAnew = !isReturning;
+
+        if (!isReturning)
+            DeviceStartedAnew?.Invoke(device.UserId, device.Id);
     }
 
     public async Task<List<AccountDeviceDTO>> GetAsync(int userId, Guid? currentDeviceId)

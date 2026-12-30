@@ -36,7 +36,8 @@ public abstract class HybridSessionRequestHandler<TRequest> : IMessageHandler<TR
             response = request.ToError(SessionNotFound(request));
         else if (session.Model.CallDevices is { } devices &&
             (!devices.TryGetValue(request.SenderId, out var selected) || selected != connectionId)
-            && !MayReadCall(request, session))
+            && !MayReadCall(request, session)
+            && !(EndsHeldPeer && session.PeerManager.IsHeld(request.SenderId)))
             response = request.ToError(ErrorCode.NotMember);
         else if (DrivesOwnPeer && !session.PeerManager.IsPeerOf(request.SenderId, connectionId)
                  && !(EndsHeldPeer && session.PeerManager.IsHeld(request.SenderId)))

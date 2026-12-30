@@ -20,6 +20,11 @@ public interface IClientConnection : IDisposable
     /// <summary>The device session the connection logged in with; null before the login.</summary>
     Guid? UserSessionId { get; set; }
     /// <summary>
+    /// The application was started anew and logged in as its device: whatever the device took part in before has nobody
+    /// to return to it.
+    /// </summary>
+    bool IsStartedAnew { get; set; }
+    /// <summary>
     /// Set while the connection waits, logged out, for another device of an account to approve it: it is not closed
     /// by the authentication timeout until then.
     /// </summary>

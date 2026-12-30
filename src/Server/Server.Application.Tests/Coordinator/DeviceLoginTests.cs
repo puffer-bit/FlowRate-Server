@@ -87,6 +87,7 @@ public class DeviceLoginTests
         var connection = new Mock<IClientConnection>();
         connection.SetupProperty(c => c.UserId);
         connection.SetupProperty(c => c.UserSessionId);
+        connection.SetupProperty(c => c.IsStartedAnew);
         connection.SetupProperty(c => c.Device);
         connection.SetupProperty(c => c.WaitsForDeviceLinkUntil);
         connection.Setup(c => c.ConnectionId).Returns(id);
@@ -114,8 +115,9 @@ public class DeviceLoginTests
         return Assert.IsType<LoginChallengeResponse>(_sent[^1].Message).Nonce;
     }
 
-    private Task LoginAsync(LoginMethodDTO method, string connectionId = ConnectionId) =>
-        _handler.HandleMessage(new LoginRequest("pw", method, new DeviceInfoDTO("desk", "Linux", "0.8.0")), connectionId);
+    private Task LoginAsync(LoginMethodDTO method, string connectionId = ConnectionId, bool isReturning = false) =>
+        _handler.HandleMessage(new LoginRequest("pw", method, new DeviceInfoDTO("desk", "Linux", "0.8.0"), isReturning),
+            connectionId);
 
     private T Last<T>() => Assert.IsType<T>(_sent[^1].Message);
 
@@ -153,6 +155,24 @@ public class DeviceLoginTests
         Assert.Equal(AuthResult.Success, response.AuthResult);
         Assert.Equal(deviceId, response.DeviceId);
         Assert.Equal(deviceId, _connected[ConnectionId].Object.UserSessionId);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Device_StartedAnew_IsToldApartFromOneThatReturns(bool isReturning)
+    {
+        var (deviceId, key) = await RegisterAsync();
+        var nonce = await ChallengeAsync();
+        var started = new List<(int, Guid)>();
+        _login.Devices.DeviceStartedAnew += (userId, device) => started.Add((userId, device));
+
+        await LoginAsync(new DeviceLoginDTO(deviceId,
+            Sign(key, LoginSignature.Payload(LoginSignature.DevicePurpose, Coordinator, nonce))), isReturning: isReturning);
+
+        Assert.Equal(AuthResult.Success, Last<LoginResponse>().AuthResult);
+        Assert.Equal(!isReturning, _connected[ConnectionId].Object.IsStartedAnew);
+        Assert.Equal(isReturning ? [] : [(UserId, deviceId)], started);
     }
 
     [Fact]

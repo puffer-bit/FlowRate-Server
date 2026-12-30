@@ -296,7 +296,9 @@ public partial class HybridSessionManager
         await _callsLock.WaitAsync();
         try
         {
-            if (ActiveCallOf(sessionId) is { } call && call.Selected(userId, connectionId))
+            // From another connection only while the one in the call is lost: the user left before being back
+            if (ActiveCallOf(sessionId) is { } call && (call.Selected(userId, connectionId)
+                    || call.IsJoined(userId) && call.Session?.PeerManager.IsHeld(userId) == true))
                 await LeaveAsync(call, userId);
         }
         finally { _callsLock.Release(); }

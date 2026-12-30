@@ -23,8 +23,7 @@ public partial class HybridSessionPeerManager
             if (!_peers.TryGetValue(userId, out var peer) || peer.ConnectionId != connectionId)
                 return false;
 
-            // A call is bound to its connections in more places than here, so it is left at once
-            if (Model.CallDevices != null || keepFor <= TimeSpan.Zero || !peer.Hold(address))
+            if (keepFor <= TimeSpan.Zero || !peer.Hold(address))
             {
                 await RemovePeerLockedAsync(userId, new HybridSessionPeerLeftEvent(Model.Id, userId));
                 return false;

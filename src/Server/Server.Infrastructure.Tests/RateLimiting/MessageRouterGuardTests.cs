@@ -193,6 +193,7 @@ public class MessageRouterGuardTests
         public string ConnectionId { get; } = connectionId;
         public int? UserId { get; set; }
         public Guid? UserSessionId { get; set; }
+        public bool IsStartedAnew { get; set; }
         public DateTimeOffset? WaitsForDeviceLinkUntil { get; set; }
         public Server.Core.Models.User.UserDevice? Device { get; set; }
         public string IpEndpoint { get; } = ip;

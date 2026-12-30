@@ -115,6 +115,25 @@ public class LostConnectionTests
     }
 
     [Theory]
+    [InlineData(true, true, true)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    public void PlaceOfAnApplicationThatWasStartedAnew_IsGivenUp(bool isSameDevice, bool isStartedAnew, bool isGivenUp)
+    {
+        var device = Guid.NewGuid();
+        _connection.Setup(c => c.IsLost).Returns(true);
+        _connection.Setup(c => c.UserSessionId).Returns(device);
+        _connections.Setup(c => c.GetUserConnections(UserId)).Returns([Mock.Of<IClientConnection>(c =>
+            c.ConnectionId == "new" && c.UserSessionId == (isSameDevice ? device : Guid.NewGuid())
+            && c.IsStartedAnew == isStartedAnew)]);
+
+        Close();
+
+        _voice.Verify(v => v.ReleaseHeldPeersAsync(It.IsAny<Func<HeldPeer, bool>>()),
+            isGivenUp ? Times.Once() : Times.Never());
+    }
+
+    [Theory]
     [InlineData("banned")]
     [InlineData("frozen")]
     [InlineData("deleted")]

@@ -24,7 +24,10 @@ public partial class CoordinatorInstance
         _userManager.UserDisconnected += OnUserDisconnected;
         _userManager.UserDeleted += OnUserDeleted;
         if (_devices != null)
+        {
             _devices.DevicesEnded += OnDevicesEnded;
+            _devices.DeviceStartedAnew += OnDeviceStartedAnew;
+        }
     }
 
     private void UnsubscribeFromEvents()
@@ -38,7 +41,10 @@ public partial class CoordinatorInstance
         _userManager.UserDisconnected -= OnUserDisconnected;
         _userManager.UserDeleted -= OnUserDeleted;
         if (_devices != null)
+        {
             _devices.DevicesEnded -= OnDevicesEnded;
+            _devices.DeviceStartedAnew -= OnDeviceStartedAnew;
+        }
     }
 
     private void OnHeartbeatTimeout(string connectionId) => DetachConnectionUser(connectionId, "Connection is timed out", connection => !connection.IsClosed);
@@ -89,8 +95,8 @@ public partial class CoordinatorInstance
                     keepFor))
                 return;
 
-            // A ban or a removed device gives up the places kept already. One that came just before this place was
-            // kept did not find it, so it is looked for here.
+            // A ban, a removed device or a new start of the application gives up the places kept already. One that came
+            // just before this place was kept did not find it, so it is looked for here.
             var user = await _userManager.GetUserAsync(userId);
             if (user == null || !await MayReturnAsync(user, connection))
                 await _hybridSessionManager.ReleaseHeldPeersAsync(held => held.UserId == userId);
@@ -108,6 +114,11 @@ public partial class CoordinatorInstance
     {
         if (user.State is UserState.Banned or UserState.Suspended)
             return false;
+        // The application is running anew by now: this was the connection of the one before, noticed late
+        if (connection.UserSessionId is { } device && _connectionManager.GetUserConnections(user.Id)
+                .Any(other => other.ConnectionId != connection.ConnectionId && other.UserSessionId == device
+                              && other.IsStartedAnew))
+            return false;
         if (_devices != null && (connection.UserSessionId is not { } deviceId || await _devices.GetAsync(deviceId) == null))
             return false;
 
@@ -117,6 +128,9 @@ public partial class CoordinatorInstance
 
     private void OnDevicesEnded(int userId, IReadOnlySet<Guid> deviceIds) => ReleaseHeldPeers(held =>
         held.UserId == userId && held.DeviceId is { } deviceId && deviceIds.Contains(deviceId));
+
+    private void OnDeviceStartedAnew(int userId, Guid deviceId) =>
+        ReleaseHeldPeers(held => held.UserId == userId && held.DeviceId == deviceId);
 
     private void ReleaseHeldPeers(Func<HeldPeer, bool> matches) => _ = _hybridSessionManager.ReleaseHeldPeersAsync(matches);
 

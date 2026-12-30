@@ -76,7 +76,8 @@ public class LoginHandler(
             return replies.Reject(request, connection);
         }
 
-        return Respond(request, connection, await userLogin.ResumeAsync(device, request.Device, connection));
+        return Respond(request, connection, await userLogin.ResumeAsync(device, request.Device, connection,
+            request.IsReturning));
     }
 
     private async Task<HandleMessageResult> RegisterAsync(LoginRequest request, RegisterLoginDTO method,

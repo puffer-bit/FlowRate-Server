@@ -17,7 +17,9 @@ public sealed class UserLogin(IUserManager userManager, UserSessions devices,
     public UserSessions Devices => devices;
 
     /// <summary>A device of the account that signed the challenge.</summary>
-    public Task<LoginOutcome> ResumeAsync(UserSession device, DeviceInfoDTO? info, IClientConnection connection) =>
+    /// <param name="isReturning">The client lost its connection, rather than was started anew.</param>
+    public Task<LoginOutcome> ResumeAsync(UserSession device, DeviceInfoDTO? info, IClientConnection connection,
+        bool isReturning = false) =>
         AdmitAsync(device.UserId, connection, async () =>
         {
             connection.Device = ToDevice(info);
@@ -25,7 +27,7 @@ public sealed class UserLogin(IUserManager userManager, UserSessions devices,
             if (Rejected(attachment) is { } rejected)
                 return rejected;
 
-            await devices.ResumeAsync(device, info, connection);
+            await devices.ResumeAsync(device, info, connection, isReturning);
             return new LoginOutcome(null, attachment.User, device.Id);
         });
 
