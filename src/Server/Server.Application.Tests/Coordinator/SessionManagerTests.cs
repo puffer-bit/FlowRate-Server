@@ -34,7 +34,7 @@ public class SessionManagerTests
         _chatSessions = new ChatSessionManager(NullLogger.Instance, new RecordingEventBus(), chats.Object,
             new Mock<IMessagesRepository>().Object,
             new Mock<IMediaUploadRepository>().Object, new Mock<Server.Application.Abstractions.Media.IMediaStorage>().Object,
-            Mock.Of<IUserManager>(), "coordinator");
+            Mock.Of<IUserManager>(), TestRelations.None, "coordinator");
         var layoutRepository = new Mock<ISessionLayoutRepository>();
         layoutRepository.Setup(r => r.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new SessionLayoutModel());

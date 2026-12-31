@@ -181,6 +181,7 @@ namespace Server.Asp
             
             services.AddSingleton<IOrchestratorInstanceRepository, OrchestratorInstanceRepository>();
             services.AddSingleton<IUserRepository, UserRepository>();
+            services.AddSingleton<IUserRelationRepository, UserRelationRepository>();
             services.AddSingleton<IBanRepository, BanRepository>();
             services.AddSingleton<ICoordinatorInstanceRepository, CoordinatorInstanceRepository>();
             services.AddSingleton<IVideoSessionRepository, VideoSessionRepository>();

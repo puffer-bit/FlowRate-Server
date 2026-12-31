@@ -1275,6 +1275,27 @@ namespace Server.Database.Sqlite.Migrations
                     b.ToTable("UserPasskeys", (string)null);
                 });
 
+            modelBuilder.Entity("Server.Database.Entities.UserRelationEntity", b =>
+                {
+                    b.Property<int>("OwnerUserId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("TargetUserId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsBlocked")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsContact")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("OwnerUserId", "TargetUserId");
+
+                    b.HasIndex("TargetUserId");
+
+                    b.ToTable("UserRelations", (string)null);
+                });
+
             modelBuilder.Entity("Server.Database.Entities.UserRoleEntity", b =>
                 {
                     b.Property<int>("UserId")
@@ -1662,6 +1683,21 @@ namespace Server.Database.Sqlite.Migrations
                     b.HasOne("Server.Database.Entities.UserEntity", null)
                         .WithMany()
                         .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Server.Database.Entities.UserRelationEntity", b =>
+                {
+                    b.HasOne("Server.Database.Entities.UserEntity", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Server.Database.Entities.UserEntity", null)
+                        .WithMany()
+                        .HasForeignKey("TargetUserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

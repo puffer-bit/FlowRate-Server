@@ -41,6 +41,7 @@ public sealed class ChatCallTests : IDisposable
     private bool _sfuReady = true;
     private readonly ConcurrentDictionary<int, string[]> _devices = new();
 
+    private readonly TestRelations _relations = new();
     private readonly ChatSessionModel _group;
     private readonly Mock<IMessageSender> _sender = new();
     private readonly List<Server.Application.Coordinator.Push.CallPush> _pushes = new();
@@ -88,7 +89,7 @@ public sealed class ChatCallTests : IDisposable
                 if (message is ChatCallChangedNotification changed) _sent.Enqueue((device, changed.Call));
             });
         _manager = new HybridSessionManager(NullLogger.Instance, Mock.Of<ICoordinatorEventBus>(), _factory.Object,
-            Mock.Of<ISFUNodeSelector>(), _repository.Object, _chats.Object, _users.Object, _sender.Object,
+            Mock.Of<ISFUNodeSelector>(), _repository.Object, _chats.Object, _users.Object, _relations, _sender.Object,
             connections.Object, _time, push =>
             {
                 lock (_pushes) _pushes.Add(push);
@@ -171,6 +172,52 @@ public sealed class ChatCallTests : IDisposable
         var push = Assert.Single(await PushesAsync(1));
         Assert.Null(push.GroupName);
         Assert.Equal(2, Assert.Single(push.Recipients, r => r.IsRinging).UserId);
+    }
+
+    [Theory]
+    [InlineData(1, 2)]
+    [InlineData(2, 1)]
+    public async Task Block_RefusesTheDirectCallOfEither(int blocker, int blocked)
+    {
+        _relations.Block(blocker, blocked);
+        Assert.Equal(ErrorCode.InsufficientPermissions, (await Act(Guid.NewGuid(), ChatCallAction.Start)).Error);
+        Assert.Equal(ErrorCode.InsufficientPermissions,
+            (await Act(Guid.NewGuid(), ChatCallAction.Start, 2, "callee")).Error);
+        Assert.Empty(_history);
+    }
+
+    [Fact]
+    public async Task Block_EndsTheRunningDirectCall_ButNotTheOneOfAGroup()
+    {
+        await Act(Guid.NewGuid(), ChatCallAction.Start, chat: 8);
+        await _manager.EndDirectCallAsync(2, 1);
+        Assert.True(_manager.IsInCall(1));
+
+        var id = Guid.NewGuid();
+        await Act(id, ChatCallAction.Start);
+        await Act(id, ChatCallAction.Join, 2, "callee");
+        await _manager.EndDirectCallAsync(2, 1);
+        Assert.False(_manager.IsInCall(1));
+        Assert.False(_manager.IsInCall(2));
+        Assert.False(_manager.TryGetSession(7, out _));
+    }
+
+    [Fact]
+    public async Task GroupCall_DoesNotRingWhoBlockedTheCaller_ButTheyMayJoin()
+    {
+        _relations.Block(3, 1);
+        var id = Guid.NewGuid();
+        var call = (await Act(id, ChatCallAction.Start, chat: 8)).Call!;
+        Assert.Equal(ChatCallParticipantState.Ringing, StateOf(call, 2));
+        Assert.Null(StateOf(call, 3));
+
+        var (error, rung) = await Act(id, ChatCallAction.Ring, chat: 8, target: 3);
+        Assert.Null(error);
+        Assert.Null(StateOf(rung!, 3));
+        Assert.DoesNotContain(await PushesAsync(1), p => p.Recipients.Any(r => r.UserId == 3));
+
+        Assert.Equal(ChatCallParticipantState.Joined,
+            StateOf((await Act(id, ChatCallAction.Join, 3, "outsider", 8)).Call!, 3));
     }
 
     [Fact]

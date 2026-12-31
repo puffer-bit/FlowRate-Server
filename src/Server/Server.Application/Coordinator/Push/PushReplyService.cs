@@ -116,7 +116,7 @@ public sealed class PushReplyService
             {
                 null => PushReplyResult.Sent,
                 ErrorCode.ChatNotFound => PushReplyResult.ChatNotExists,
-                ErrorCode.ChatReadOnly => PushReplyResult.Forbidden,
+                ErrorCode.ChatReadOnly or ErrorCode.InsufficientPermissions => PushReplyResult.Forbidden,
                 _ => PushReplyResult.InternalError
             };
         }

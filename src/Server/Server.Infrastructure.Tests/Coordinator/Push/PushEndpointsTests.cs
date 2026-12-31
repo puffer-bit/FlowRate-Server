@@ -73,11 +73,12 @@ public sealed class PushEndpointsTests : IDisposable
         _reads.Setup(r => r.GetLastMessageIdAsync(ChatId, It.IsAny<CancellationToken>())).ReturnsAsync(50);
         _reads.Setup(r => r.MoveAsync(UserId, ChatId, It.IsAny<int>(), It.IsAny<DateTimeOffset?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((int _, int _, int messageId, DateTimeOffset? _, CancellationToken _) => new ChatReadMove(messageId, true));
-        _reads.Setup(r => r.GetUnreadAsync(ChatId, UserId, It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+        _reads.Setup(r => r.GetUnreadAsync(ChatId, UserId, It.IsAny<int>(), It.IsAny<int>(), It.IsAny<IReadOnlyCollection<int>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync([]);
         _chats.Setup(c => c.GetAllSessions()).Returns([chat]);
         var reads = new ChatReadService(NullLogger.Instance, _reads.Object, new Mock<IMessageSender>().Object,
-            _chats.Object, Mock.Of<IChatReadAudience>());
+            _chats.Object, Mock.Of<IChatReadAudience>(),
+            new UserRelations(NullLogger.Instance, Mock.Of<IUserRelationRepository>(), users.Object, Coordinator));
         var permissions = new Mock<ICoordinatorPermissions>();
         permissions.Setup(p => p.PermissionsInAsync(UserId, It.IsAny<Server.Core.Models.SessionModel>()))
             .ReturnsAsync(Permission.All);

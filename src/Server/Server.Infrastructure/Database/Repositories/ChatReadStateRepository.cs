@@ -62,12 +62,13 @@ public class ChatReadStateRepository : IChatReadStateRepository
     }
 
     public async Task<IReadOnlyList<ChatUnreadMessage>> GetUnreadAsync(int chatId, int userId, int afterMessageId,
-        int take, CancellationToken cancellationToken = default)
+        int take, IReadOnlyCollection<int> exceptSenderIds, CancellationToken cancellationToken = default)
     {
         await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken);
         return await context.ChatMessagesEntities
             .AsNoTracking()
-            .Where(x => x.ChatId == chatId && x.Id > afterMessageId && !x.IsSystem && x.SenderUserId != userId)
+            .Where(x => x.ChatId == chatId && x.Id > afterMessageId && !x.IsSystem && x.SenderUserId != userId
+                        && !exceptSenderIds.Contains(x.SenderUserId))
             .OrderBy(x => x.Id)
             .Take(take)
             .Select(x => new ChatUnreadMessage(x.Id, x.TextContent != null ? x.TextContent.Text : null))

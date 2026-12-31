@@ -123,7 +123,8 @@ public sealed class RequestRateLimits
             or CoordinatorCreateBotRequest or CoordinatorBotLoginCodeRequest or CoordinatorDeleteBotRequest
             => RequestRateGroup.Moderation,
         SetMessagePinnedRequest or SendMessageRequest or SetMessageReactionRequest or EditMessageRequest or DeleteMessageRequest or ChatTypingRequest
-            or HybridSessionPokeRequest => RequestRateGroup.ChatWrite,
+            or HybridSessionPokeRequest or CoordinatorSetContactRequest or CoordinatorSetBlockedRequest
+            => RequestRateGroup.ChatWrite,
         ChatPinnedMessagesRequest or ChatHistoryWindowRequest or ChatSessionMessageRequest or ChatSessionHistoryPageRequest
             or ChatSessionChangesRequest or ChatReadStatesRequest or ChatMarkReadRequest or ChatViewersRequest
             or ChatMessageReadersRequest or ChatLinkPreviewRequest => RequestRateGroup.ChatRead,

@@ -28,16 +28,18 @@ public sealed class PushNotifier : IEventHandler<ChatSessionMessageAddedEvent>, 
     private readonly CancellationTokenSource _stopping = new();
 
     private readonly IUserManager _userManager;
+    private readonly IUserRelations _relations;
     private readonly IChatSessionManager _chatSessionManager;
     private readonly ICoordinatorPermissions _permissions;
 
     private Task Completion { get; }
 
     public PushNotifier(ILogger logger, string coordinatorInstanceId, IPushSender sender,
-        IPushDeviceRepository devices, IUserManager userManager, IChatSessionManager chatSessionManager,
+        IPushDeviceRepository devices, IUserManager userManager, IUserRelations relations, IChatSessionManager chatSessionManager,
         ICoordinatorPermissions permissions)
     {
         _userManager = userManager;
+        _relations = relations;
         _chatSessionManager = chatSessionManager;
         _permissions = permissions;
         _logger = logger;
@@ -92,7 +94,9 @@ public sealed class PushNotifier : IEventHandler<ChatSessionMessageAddedEvent>, 
         var recipients = new List<PushDeviceModel>();
         var doNotDisturb = new Dictionary<int, bool>();
         foreach (var device in devices.Where(device => device.UserId != message.SenderUserId
-                                                       && !_userManager.TryGetConnectedUser(device.UserId, out _)))
+                                                       && !_userManager.TryGetConnectedUser(device.UserId, out _)
+                                                       // A mention does not get past a block either
+                                                       && !_relations.IsBlocked(device.UserId, message.SenderUserId)))
         {
             // Do not disturb silences everything, mentions too
             if (!doNotDisturb.TryGetValue(device.UserId, out var isSilenced))

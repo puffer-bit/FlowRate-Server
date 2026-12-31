@@ -1307,6 +1307,27 @@ namespace Server.Database.PostgreSql.Migrations
                     b.ToTable("UserPasskeys", (string)null);
                 });
 
+            modelBuilder.Entity("Server.Database.Entities.UserRelationEntity", b =>
+                {
+                    b.Property<int>("OwnerUserId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("TargetUserId")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("IsBlocked")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsContact")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("OwnerUserId", "TargetUserId");
+
+                    b.HasIndex("TargetUserId");
+
+                    b.ToTable("UserRelations", (string)null);
+                });
+
             modelBuilder.Entity("Server.Database.Entities.UserRoleEntity", b =>
                 {
                     b.Property<int>("UserId")
@@ -1694,6 +1715,21 @@ namespace Server.Database.PostgreSql.Migrations
                     b.HasOne("Server.Database.Entities.UserEntity", null)
                         .WithMany()
                         .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Server.Database.Entities.UserRelationEntity", b =>
+                {
+                    b.HasOne("Server.Database.Entities.UserEntity", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Server.Database.Entities.UserEntity", null)
+                        .WithMany()
+                        .HasForeignKey("TargetUserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

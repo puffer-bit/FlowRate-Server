@@ -35,6 +35,7 @@ public class ChatSessionManager : IChatSessionManager
     private readonly IMediaUploadRepository _mediaUploads;
     private readonly IMediaStorage _mediaStorage;
     private readonly IUserManager _users;
+    private readonly IUserRelations _relations;
     private readonly string _coordinatorInstanceId;
     private readonly ChatAttachmentResolver _attachments;
     private readonly ChatHistoryReader _history;
@@ -56,6 +57,7 @@ public class ChatSessionManager : IChatSessionManager
         IMediaUploadRepository mediaUploads,
         IMediaStorage mediaStorage,
         IUserManager users,
+        IUserRelations relations,
         string coordinatorInstanceId,
         Func<CoordinatorMediaSettings>? mediaSettings = null)
     {
@@ -66,6 +68,7 @@ public class ChatSessionManager : IChatSessionManager
         _mediaUploads = mediaUploads;
         _mediaStorage = mediaStorage;
         _users = users;
+        _relations = relations;
         _coordinatorInstanceId = coordinatorInstanceId;
         _attachments = new ChatAttachmentResolver(logger, mediaUploads, mediaStorage, coordinatorInstanceId,
             mediaSettings ?? (() => CoordinatorMediaSettings.Default));
@@ -99,6 +102,11 @@ public class ChatSessionManager : IChatSessionManager
             if (kind == ChatKind.Direct && _sessions.Values.FirstOrDefault(s =>
                     s.Kind == ChatKind.Direct && s.MemberIds.SetEquals(members)) is { } existing)
                 return (null, existing);
+            // Who blocked the creator is not brought into a chat with them, and the creator writes to no one they blocked
+            if (kind == ChatKind.Direct
+                    ? _relations.IsBlockedBetween(members[0], members[1])
+                    : kind == ChatKind.Group && members.Any(id => _relations.IsBlocked(id, userId)))
+                return (ErrorCode.InsufficientPermissions, null);
             if (kind == ChatKind.ServerChannel && _sessions.Values.Any(s => !s.IsPrivate && s.Name == request.Name))
                 return (ErrorCode.NameTaken, null);
 
@@ -188,6 +196,8 @@ public class ChatSessionManager : IChatSessionManager
             if (!leave && chat.OwnerUserId != userId) return ErrorCode.InsufficientPermissions;
             if (members.Length is < 1 or > 100 || !members.Contains(leave ? chat.OwnerUserId : ownerId))
                 return ErrorCode.InvalidValue;
+            if (members.Except(chat.MemberIds).Any(id => _relations.IsBlocked(id, userId)))
+                return ErrorCode.InsufficientPermissions;
             var changed = new ChatSessionModel(chat.Id, chat.CoordinatorInstanceId, leave ? chat.Name : name,
                 chat.CreatorUserId, leave ? chat.OwnerUserId : ownerId, chat.Options,
                 chat.Description, chat.AvatarUrl, chat.IsArchived);
@@ -459,8 +469,11 @@ public class ChatSessionManager : IChatSessionManager
         await _coordinatorEventBus.PublishAsync(new ChatSessionMessageAddedEvent(chat.Id, message));
     }
 
-    private static bool MayWrite(ChatSessionModel chat, int userId) =>
-        !chat.IsPrivate || chat.MemberIds.Contains(userId);
+    // In a direct chat a block closes it to both, for changes of old messages too: an edit says something as well
+    private bool MayWrite(ChatSessionModel chat, int userId) =>
+        (!chat.IsPrivate || chat.MemberIds.Contains(userId))
+        && (chat.Kind != ChatKind.Direct
+            || !chat.MemberIds.Any(id => id != userId && _relations.IsBlockedBetween(userId, id)));
 
     /// <summary>The message as it was stored, when the author sent it to the chat before.</summary>
     private async Task<ChatMessageModel?> FindSentAsync(int sessionId, NewChatMessageModel message, int senderUserId) =>

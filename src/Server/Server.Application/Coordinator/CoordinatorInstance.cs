@@ -44,6 +44,7 @@ public partial class CoordinatorInstance : ICoordinatorInstance
     private readonly Authentication.IUserSecurityService? _userSecurity;
     private readonly Authentication.LoginCodeIssuer? _loginCodes;
     private readonly HybridSessionAccess? _hybridSessionAccess;
+    private readonly IUserRelations? _relations;
 
     public CoordinatorInstance(
         ICoordinatorInstanceContext coordinatorInstanceContext,
@@ -65,8 +66,10 @@ public partial class CoordinatorInstance : ICoordinatorInstance
         Authentication.UserSessions? devices = null,
         Authentication.IUserSecurityService? userSecurity = null,
         Authentication.LoginCodeIssuer? loginCodes = null,
-        HybridSessionAccess? hybridSessionAccess = null)
+        HybridSessionAccess? hybridSessionAccess = null,
+        IUserRelations? relations = null)
     {
+        _relations = relations;
         _hybridSessionAccess = hybridSessionAccess;
         _devices = devices;
         _userSecurity = userSecurity;
@@ -110,6 +113,8 @@ public partial class CoordinatorInstance : ICoordinatorInstance
             // Requests are checked against the roles, so they are there before the first connection
             if (_roles != null)
                 await _roles.LoadAsync();
+            if (_relations != null)
+                await _relations.LoadAsync();
             if (_moderation != null) { await _moderation.ListAsync(); _moderation.Start(); }
             _devices?.Start();
             await _sessionManager.LoadSessionsAsync();

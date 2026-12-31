@@ -77,7 +77,8 @@ public partial class CoordinatorInstanceFactory
         UserSessions Devices,
         IPushSender PushSender,
         IRoleService Roles,
-        IUserSecurityService UserSecurity)
+        IUserSecurityService UserSecurity,
+        IUserRelations Relations)
     {
         /// <summary>One per coordinator: logins and security changes count wrong proofs of an account together.</summary>
         public AccountProofThrottle ProofThrottle { get; } = new(Time);
@@ -171,7 +172,7 @@ public partial class CoordinatorInstanceFactory
         yield return New<HybridSessionSetMicrophoneMuteHandler>(p.HybridSessions, p.Sender);
         yield return New<HybridSessionSetSoundMuteHandler>(p.HybridSessions, p.Sender);
         yield return New<HybridSessionSetAfkHandler>(p.HybridSessions, p.Sender);
-        yield return New<HybridSessionPokeHandler>(p.HybridSessions, p.Sender);
+        yield return New<HybridSessionPokeHandler>(p.HybridSessions, p.Sender, p.Relations);
         yield return new HybridSessionMovePeerHandler(p.HybridSessions, p.Permissions, p.Sender);
     }
 
@@ -191,16 +192,19 @@ public partial class CoordinatorInstanceFactory
         yield return new ChatReadStatesHandler(p.ReadService, p.Sender);
         yield return new ChatMarkReadHandler(p.ReadService, p.Sender);
         yield return new ChatMessageReadersHandler(p.ReadService, p.Sender);
-        yield return new ChatTypingHandler(p.ChatSessions, p.UserManager, p.Visibility, p.Sender);
+        yield return new ChatTypingHandler(p.ChatSessions, p.UserManager, p.Relations, p.Visibility, p.Sender);
     }
 
-    /// <summary>Users, bots, bans and push tokens.</summary>
+    /// <summary>Users, contacts and blocks, bots, bans and push tokens.</summary>
     private IEnumerable<IMessageHandler> UserHandlers(Parts p)
     {
         yield return new SessionInfoHandler(p.Visibility, p.SessionLayout, p.Sender, p.HybridSessions);
         yield return New<UserActionHandler>(p.Sender, p.UserManager, p.Logger);
         yield return new UserSearchHandler(p.Sender, p.UserManager);
         yield return new UserListHandler(p.Sender, p.UserManager);
+        yield return new UserRelationsHandler(p.Relations, p.UserManager, p.Sender);
+        yield return new SetContactHandler(p.Relations, p.UserManager, p.Sender);
+        yield return new SetBlockedHandler(p.Relations, p.UserManager, p.ReadService, p.HybridSessions, p.Sender);
         yield return New<ChangeUserNameHandler>(p.Sender, p.UserManager, p.Logger);
         yield return new SetAvatarHandler(p.Logger, p.Sender, p.UserManager, p.Media);
         yield return new SetUserStatusHandler(p.Logger, p.Sender, p.UserManager);

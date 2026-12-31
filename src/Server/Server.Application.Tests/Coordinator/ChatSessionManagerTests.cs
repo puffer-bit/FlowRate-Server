@@ -29,6 +29,7 @@ public class ChatSessionManagerTests
     private readonly RecordingEventBus _events = new();
     private readonly Dictionary<int, ChatMessageModel> _storedMessages = new();
     private readonly Mock<IUserManager> _users = new();
+    private readonly TestRelations _relations = new();
     private readonly ChatSessionManager _manager;
     private int _nextChatId = 100;
 
@@ -55,7 +56,8 @@ public class ChatSessionManagerTests
             .ReturnsAsync((int id) => UserModel.Create("coordinator", $"user{id}", null, DateTimeOffset.UtcNow));
 
         _manager = new ChatSessionManager(NullLogger.Instance, _events, _chats.Object, _messages.Object,
-            new Mock<IMediaUploadRepository>().Object, new Mock<IMediaStorage>().Object, _users.Object, "coordinator");
+            new Mock<IMediaUploadRepository>().Object, new Mock<IMediaStorage>().Object, _users.Object,
+            _relations, "coordinator");
     }
 
     [Fact]
@@ -131,6 +133,55 @@ public class ChatSessionManagerTests
         }, 1);
         Assert.Equal(ErrorCode.UserNotFound, error);
         Assert.Null(message);
+    }
+
+    private static NewChatMessageModel Text(int chatId, string text) =>
+        new() { ChatId = chatId, TextContent = new ChatTextContentDTO { Text = text } };
+
+    [Theory]
+    [InlineData(1, 2)]
+    [InlineData(2, 1)]
+    public async Task DirectChat_WithABlock_IsClosedToBoth_ButStays(int blocker, int blocked)
+    {
+        var create = new CreateSessionModel("Direct", new ChatSessionCreateData(Kind: ChatKind.Direct, MemberIds: [1, 2]));
+        var (_, chat) = await _manager.CreateAsync(create, 1);
+        _relations.Block(blocker, blocked);
+
+        foreach (var userId in new[] { 1, 2 })
+        {
+            Assert.Equal(ErrorCode.InsufficientPermissions,
+                (await _manager.AddMessageWithResultAsync(chat!.Id, Text(chat.Id, "hi"), userId)).result);
+            Assert.Equal(ErrorCode.InsufficientPermissions, await _manager.EditMessageAsync(chat.Id, 1, "hi", userId));
+            Assert.Equal(ErrorCode.InsufficientPermissions, await _manager.SetReactionAsync(chat.Id, 1, "👍", true, userId));
+            // Opening the chat there is still works
+            Assert.Same(chat, (await _manager.CreateAsync(create, userId)).session);
+        }
+    }
+
+    [Fact]
+    public async Task DirectChat_IsNotCreated_WhenEitherBlockedTheOther()
+    {
+        _relations.Block(2, 1);
+        foreach (var userId in new[] { 1, 2 })
+            Assert.Equal(ErrorCode.InsufficientPermissions, (await _manager.CreateAsync(new CreateSessionModel("Direct",
+                new ChatSessionCreateData(Kind: ChatKind.Direct, MemberIds: [1, 2])), userId)).result);
+        Assert.Empty(_manager.GetAllSessions());
+    }
+
+    [Fact]
+    public async Task Group_IsNotForcedOnWhoBlockedItsOwner()
+    {
+        _relations.Block(3, 1);
+        Assert.Equal(ErrorCode.InsufficientPermissions, (await _manager.CreateAsync(new CreateSessionModel("Friends",
+            new ChatSessionCreateData(Kind: ChatKind.Group, MemberIds: [2, 3])), 1)).result);
+
+        var (_, group) = await _manager.CreateAsync(new CreateSessionModel("Friends",
+            new ChatSessionCreateData(Kind: ChatKind.Group, MemberIds: [2])), 1);
+        Assert.Equal(ErrorCode.InsufficientPermissions,
+            await _manager.ChangeGroupAsync(group!.Id, "Friends", [1, 2, 3], 1, 1, false));
+        // A member who blocks the owner later stays, and the group can still be changed
+        _relations.Block(2, 1);
+        Assert.Null(await _manager.ChangeGroupAsync(group.Id, "Renamed", [1, 2], 1, 1, false));
     }
 
     [Fact]
