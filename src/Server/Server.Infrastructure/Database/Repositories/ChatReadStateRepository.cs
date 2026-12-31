@@ -68,10 +68,12 @@ public class ChatReadStateRepository : IChatReadStateRepository
         return await context.ChatMessagesEntities
             .AsNoTracking()
             .Where(x => x.ChatId == chatId && x.Id > afterMessageId && !x.IsSystem && x.SenderUserId != userId
-                        && !exceptSenderIds.Contains(x.SenderUserId))
+                        && !exceptSenderIds.Contains(x.SenderUserId)
+                        && (x.ForwardedFromUserId == null || !exceptSenderIds.Contains(x.ForwardedFromUserId.Value)))
             .OrderBy(x => x.Id)
             .Take(take)
-            .Select(x => new ChatUnreadMessage(x.Id, x.TextContent != null ? x.TextContent.Text : null))
+            .Select(x => new ChatUnreadMessage(x.Id, x.TextContent != null ? x.TextContent.Text : null,
+                x.ForwardedFromUserId != null))
             .ToListAsync(cancellationToken);
     }
 

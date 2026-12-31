@@ -100,6 +100,17 @@ public sealed class ChatReadStateRepositoryTests : IDisposable
     }
 
     [Fact]
+    public async Task Unread_LeaveOutForwardedMessagesOfABlockedAuthor()
+    {
+        const int authorId = 77;
+        var source = ChatMessageModel.Create(_chatId, authorId, DateTimeOffset.UtcNow, new ChatTextContentModel { Text = "hi" });
+        await _messages.AddAsync(source.Forward(_chatId, OtherId, DateTimeOffset.UtcNow, [], [], null));
+
+        Assert.True(Assert.Single(await _repository.GetUnreadAsync(_chatId, ReaderId, 0, 100, [])).IsForwarded);
+        Assert.Empty(await _repository.GetUnreadAsync(_chatId, ReaderId, 0, 100, [authorId]));
+    }
+
+    [Fact]
     public async Task Positions_GoAwayWithTheirChat()
     {
         await _repository.MoveAsync(ReaderId, _chatId, 3, DateTimeOffset.UtcNow);

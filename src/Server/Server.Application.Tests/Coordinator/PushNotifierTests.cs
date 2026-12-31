@@ -127,6 +127,30 @@ public class PushNotifierTests
         Assert.Empty(_sender.Sent);
     }
 
+    private static ChatMessageModel Forwarded(string text, int authorId)
+    {
+        var message = ChatMessageModel.Create(ChatId + 1, authorId, DateTimeOffset.UtcNow,
+            new ChatTextContentModel { Text = text }).Forward(ChatId, AuthorId, DateTimeOffset.UtcNow, [], [], null);
+        message.Id = 43;
+        return message;
+    }
+
+    [Fact]
+    public async Task ForwardedMessage_OfABlockedAuthor_IsNotPushed()
+    {
+        _relations.Block(OfflineUserId, 77);
+        await Publish(Forwarded("hello", 77));
+        Assert.Empty(_sender.Sent);
+    }
+
+    [Fact]
+    public async Task ForwardedMention_IsPushedAsAnOrdinaryMessage()
+    {
+        await Publish(Forwarded("<@everyone> hello", 77));
+        using var json = JsonDocument.Parse(PushCipher.Decrypt(Key, Assert.Single(_sender.Sent).Payload));
+        Assert.False(json.RootElement.TryGetProperty("mention", out _));
+    }
+
     [Fact]
     public async Task Message_GoesOnlyToDevicesOfUsersWhoAreNotConnected()
     {

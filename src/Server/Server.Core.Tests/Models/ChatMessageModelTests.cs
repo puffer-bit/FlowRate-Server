@@ -113,4 +113,19 @@ public class ChatMessageModelTests
         Assert.True(channel.CanDeleteMessage(message, AuthorId));
         Assert.False(channel.CanDeleteMessage(message, creatorId));
     }
+
+    [Fact]
+    public void Forward_KeepsTheFirstAuthor_AndLeavesTheRestBehind()
+    {
+        var message = ChatMessageModel.Create(1, 5, DateTimeOffset.UtcNow, new ChatTextContentModel { Text = "hi" });
+        message.AddReaction(6, "👍");
+        message.SetPinned(true, 6, DateTimeOffset.UtcNow);
+
+        var twice = message.Forward(2, 6, DateTimeOffset.UtcNow, [], [], null).Forward(3, 7, DateTimeOffset.UtcNow, [], [], null);
+
+        Assert.Equal((3, 7, 5), (twice.ChatId, twice.SenderUserId, twice.ForwardedFromUserId));
+        Assert.Empty(twice.Reactions);
+        Assert.False(twice.IsPinned);
+        Assert.Equal(ErrorCode.InsufficientPermissions, twice.Edit(7, "other words", DateTimeOffset.UtcNow));
+    }
 }

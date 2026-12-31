@@ -180,6 +180,7 @@ public partial class CoordinatorInstanceFactory
     private IEnumerable<IMessageHandler> ChatHandlers(Parts p)
     {
         yield return New<SendMessageHandler>(p.ChatSessions, p.Sender, p.UserManager);
+        yield return new ForwardMessageHandler(p.ChatSessions, p.Permissions, p.Sender);
         yield return New<SetMessageReactionHandler>(p.ChatSessions, p.Sender);
         yield return New<EditTextMessageHandler>(p.ChatSessions, p.Sender);
         yield return new DeleteTextMessageHandler(p.ChatSessions, p.Sender, p.Permissions);

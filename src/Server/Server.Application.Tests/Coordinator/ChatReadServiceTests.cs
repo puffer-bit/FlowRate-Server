@@ -59,11 +59,12 @@ public class ChatReadServiceTests
     {
         _repository.Setup(r => r.GetPositionsAsync(UserId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Dictionary<int, int> { [ChatId] = 10 });
-        Unread(new ChatUnreadMessage(11, "hi <@5>"), new(12, "<@everyone> lunch"), new(13, "<@here>"), new(14, "<@55>"), new(15, null));
+        Unread(new ChatUnreadMessage(11, "hi <@5>"), new(12, "<@everyone> lunch"), new(13, "<@here>"), new(14, "<@55>"), new(15, null),
+            new(16, "<@5>", IsForwarded: true));
 
         var state = Assert.Single(await _service.GetStatesAsync(UserId));
 
-        Assert.Equal(new ChatReadState(ChatId, 10, 5, 2), state);
+        Assert.Equal(new ChatReadState(ChatId, 10, 6, 2), state);
     }
 
     [Fact]

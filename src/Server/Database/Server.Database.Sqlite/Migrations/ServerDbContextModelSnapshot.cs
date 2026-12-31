@@ -865,6 +865,9 @@ namespace Server.Database.Sqlite.Migrations
                     b.Property<DateTime?>("EditTime")
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("ForwardedFromUserId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<bool>("IsDelayed")
                         .HasColumnType("INTEGER");
 

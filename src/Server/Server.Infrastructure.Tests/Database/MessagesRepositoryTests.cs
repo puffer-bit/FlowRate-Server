@@ -123,6 +123,18 @@ public sealed class MessagesRepositoryTests : IDisposable
     }
 
     [Fact]
+    public async Task TheFirstAuthor_SurvivesStorageAndChanges()
+    {
+        var forwarded = await _repository.AddAsync(NewMessage("hi").Forward(_chatId, 2, DateTimeOffset.UtcNow, [], [], null));
+        forwarded.SetPinned(true, 2, DateTimeOffset.UtcNow);
+        await _repository.UpdateAsync(forwarded);
+
+        var read = (await _repository.GetByIdAsync(forwarded.Id))!;
+        Assert.Equal((2, AuthorId), (read.SenderUserId, read.ForwardedFromUserId));
+        Assert.Null((await _repository.GetByIdAsync(await Add("own")))!.ForwardedFromUserId);
+    }
+
+    [Fact]
     public async Task Pins_SurviveReloadAndEdits_AndAreRemovedOnDelete()
     {
         var id = await Add("pin");

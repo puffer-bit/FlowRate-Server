@@ -889,6 +889,9 @@ namespace Server.Database.PostgreSql.Migrations
                     b.Property<DateTime?>("EditTime")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int?>("ForwardedFromUserId")
+                        .HasColumnType("integer");
+
                     b.Property<bool>("IsDelayed")
                         .HasColumnType("boolean");
 

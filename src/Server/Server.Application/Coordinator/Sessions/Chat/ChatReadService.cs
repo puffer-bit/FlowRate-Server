@@ -291,7 +291,7 @@ public sealed class ChatReadService :
     {
         var unread = await _repository.GetUnreadAsync(chatId, userId, position, ChatReadStateDTO.MaxCount,
             BlockedBy(userId), ct);
-        var mentions = unread.Count(message => Mentions(message.Text, userId));
+        var mentions = unread.Count(message => !message.IsForwarded && Mentions(message.Text, userId));
         return new ChatReadState(chatId, position, unread.Count, mentions, peerPosition);
     }
 
