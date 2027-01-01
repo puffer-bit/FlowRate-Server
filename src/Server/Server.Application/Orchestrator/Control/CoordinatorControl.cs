@@ -50,6 +50,11 @@ public sealed class CoordinatorControl(
             ? await running.EndDeviceAsync(userId, deviceId)
             : null;
 
+    public async Task<ControlResult> DeleteUserAsync(string coordinatorId, int userId) =>
+        orchestrator.GetCoordinator(coordinatorId) is { } running
+            ? new(true, await running.DeleteUserAsync(userId))
+            : ControlResult.NotRunning;
+
     public async Task<IssuedLoginCode?> IssueLoginCodeAsync(string coordinatorId, int userId) =>
         orchestrator.GetCoordinator(coordinatorId) is { } running
             ? await running.IssueLoginCodeAsync(userId)

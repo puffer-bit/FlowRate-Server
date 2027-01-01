@@ -24,6 +24,7 @@ import { isNotFound, type CoordinatorUser, type Role } from '../api/client'
 import { useCoordinatorUsers, useNow, useRoles, useSetUserRole } from '../api/hooks'
 import { formatAgo, formatDateTime } from '../format'
 import { TableLabel } from '../components/InfrastructureCells'
+import { DeleteUserModal } from '../components/DeleteUserModal'
 import { PanelIcon } from '../components/PanelIcon'
 import { QueryState } from '../components/QueryState'
 import { StatCard } from '../components/StatCard'
@@ -97,6 +98,7 @@ function UsersView({ coordinatorId, roles, users }: { coordinatorId: string, rol
   const [page, setPage] = useState(1)
   const [openedId, setOpenedId] = useState<number | null>(null)
   const [securityOf, setSecurityOf] = useState<CoordinatorUser | null>(null)
+  const [deleting, setDeleting] = useState<CoordinatorUser | null>(null)
 
   // Highest first, as they rank; @everyone is not given to anyone
   const ranked = useMemo(() => [...roles].reverse().filter(role => !role.isEveryone), [roles])
@@ -212,7 +214,8 @@ function UsersView({ coordinatorId, roles, users }: { coordinatorId: string, rol
                         <Table.Td><LastSeen user={user} now={now} /></Table.Td>
                         <Table.Td onClick={event => event.stopPropagation()}>
                           <UserMenu coordinatorId={coordinatorId} user={user}
-                            onOpen={() => setOpenedId(user.id)} onSecurity={() => setSecurityOf(user)} />
+                            onOpen={() => setOpenedId(user.id)} onSecurity={() => setSecurityOf(user)}
+                            onDelete={() => setDeleting(user)} />
                         </Table.Td>
                       </Table.Tr>
                     ))}
@@ -241,12 +244,18 @@ function UsersView({ coordinatorId, roles, users }: { coordinatorId: string, rol
         {opened && (
           <UserDetails coordinatorId={coordinatorId} user={opened} ranked={ranked} roleById={roleById}
             owner={opened.ownerUserId == null ? null : userById.get(opened.ownerUserId) ?? null}
-            color={colorOf(opened)} now={now} onSecurity={() => setSecurityOf(opened)} />
+            color={colorOf(opened)} now={now} onSecurity={() => setSecurityOf(opened)}
+            onDelete={() => setDeleting(opened)} />
         )}
       </Drawer>
 
       {securityOf && (
         <UserSecurityModal coordinatorId={coordinatorId} user={securityOf} onClose={() => setSecurityOf(null)} />
+      )}
+
+      {deleting && (
+        <DeleteUserModal coordinatorId={coordinatorId} user={deleting} onClose={() => setDeleting(null)}
+          onDeleted={() => { setDeleting(null); setOpenedId(null) }} />
       )}
     </>
   )
@@ -340,11 +349,12 @@ function LastSeen({ user, now }: { user: CoordinatorUser, now: number }) {
   )
 }
 
-function UserMenu({ coordinatorId, user, onOpen, onSecurity }: {
+function UserMenu({ coordinatorId, user, onOpen, onSecurity, onDelete }: {
   coordinatorId: string
   user: CoordinatorUser
   onOpen: () => void
   onSecurity: () => void
+  onDelete: () => void
 }) {
   const navigate = useNavigate()
   return (
@@ -362,6 +372,7 @@ function UserMenu({ coordinatorId, user, onOpen, onSecurity }: {
               onClick={() => { void navigate(banLink(coordinatorId, user)) }}>
               Ban…
             </Menu.Item>
+            <Menu.Item color="red" leftSection={<PanelIcon name="trash" size={14} />} onClick={onDelete}>Delete account…</Menu.Item>
           </>
         )}
       </Menu.Dropdown>
@@ -372,7 +383,7 @@ function UserMenu({ coordinatorId, user, onOpen, onSecurity }: {
 const banLink = (coordinatorId: string, user: CoordinatorUser) =>
   `/coordinators/${encodeURIComponent(coordinatorId)}/bans?user=${user.id}`
 
-function UserDetails({ coordinatorId, user, ranked, roleById, owner, color, now, onSecurity }: {
+function UserDetails({ coordinatorId, user, ranked, roleById, owner, color, now, onSecurity, onDelete }: {
   coordinatorId: string
   user: CoordinatorUser
   ranked: Role[]
@@ -381,6 +392,7 @@ function UserDetails({ coordinatorId, user, ranked, roleById, owner, color, now,
   color?: string
   now: number
   onSecurity: () => void
+  onDelete: () => void
 }) {
   const setUserRole = useSetUserRole(coordinatorId)
   const region = user.regionName ? `${user.regionName}${user.regionCode ? ` (${user.regionCode})` : ''}` : user.regionCode
@@ -439,6 +451,11 @@ function UserDetails({ coordinatorId, user, ranked, roleById, owner, color, now,
           </Button>
         )}
       </Group>
+      {user.state !== 'System' && (
+        <Button variant="light" color="red" leftSection={<PanelIcon name="trash" size={16} />} onClick={onDelete}>
+          Delete account…
+        </Button>
+      )}
     </Stack>
   )
 }

@@ -1,3 +1,9 @@
+using Server.Core.Models.Coordinator;
+using Server.Application.Coordinator.Sessions.Hybrid;
+using Server.Application.Coordinator.Sessions;
+using Server.Application.Coordinator.Heartbeat;
+using Server.Application.Coordinator;
+using Server.Application.Abstractions.Gateway;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Server.Application.Abstractions.Persistence;
@@ -111,4 +117,38 @@ public class UserDeleteAccountHandlerTests
         Assert.True(RequestPolicies.IsAllowedWhenFrozen(request));
         Assert.True(RequestPolicies.IsRefusedForBots(request));
     }
+
+    /// <summary>The control panel deletes through the coordinator: nobody waits for an answer over a connection.</summary>
+    [Fact]
+    public async Task DeletedByThePanel_IsRemovedAndDisconnected()
+    {
+        var error = await CreateCoordinator().DeleteUserAsync(UserId);
+
+        Assert.Null(error);
+        _users.Verify(u => u.DeleteUser(UserId), Times.Once);
+        _pushDevices.Verify(p => p.RemoveByUserAsync(Coordinator, UserId, It.IsAny<CancellationToken>()), Times.Once);
+        foreach (var connection in new[] { _phone, _desktop })
+        {
+            connection.Verify(c => c.Send(It.Is<CoordinatorUserDeletedNotification>(n => n.UserId == UserId)), Times.Once);
+            connection.Verify(c => c.Close(), Times.Once);
+        }
+    }
+
+    [Fact]
+    public async Task DeletedByThePanel_KeepsTheConnectionsWhenItFails()
+    {
+        _users.Setup(u => u.DeleteUser(UserId)).ReturnsAsync(ErrorCode.UserNotFound);
+
+        Assert.Equal(ErrorCode.UserNotFound, await CreateCoordinator().DeleteUserAsync(UserId));
+
+        _phone.Verify(c => c.Close(), Times.Never);
+    }
+
+    private CoordinatorInstance CreateCoordinator() => new(
+        new CoordinatorInstanceContext(
+            CoordinatorInstanceModel.Create(Coordinator, "127.0.0.1", 5000, DateTimeOffset.UtcNow), "1.0"),
+        NullLogger.Instance, new Mock<ISessionManager>().Object, new Mock<IHybridSessionManager>().Object,
+        _users.Object, _sender.Object, new Mock<IMessageRouter>().Object, new Mock<IGatewayService>().Object,
+        _connections.Object, new Mock<IHeartbeatManager>().Object,
+        userRemoval: new UserRemoval(NullLogger.Instance, _users.Object, _media.Object, _pushDevices.Object, Coordinator));
 }

@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react'
 
-export type IconName = 'overview' | 'server' | 'nodes' | 'users' | 'activity' | 'clock' | 'settings' | 'shield' | 'arrow' | 'sun' | 'moon' | 'menu' | 'close' | 'search' | 'refresh' | 'network' | 'sessions' | 'cpu' | 'image' | 'globe' | 'undo' | 'key' | 'logout' | 'user' | 'flag'
+export type IconName = 'overview' | 'server' | 'nodes' | 'users' | 'activity' | 'clock' | 'settings' | 'shield' | 'arrow' | 'sun' | 'moon' | 'menu' | 'close' | 'search' | 'refresh' | 'network' | 'sessions' | 'cpu' | 'image' | 'globe' | 'undo' | 'key' | 'logout' | 'user' | 'flag' | 'trash'
 const paths: Record<IconName, string> = {
   overview: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
   server: 'M4 3h16v7H4z M4 14h16v7H4z M7 6.5h.01 M7 17.5h.01 M11 6.5h6 M11 17.5h6',
@@ -27,6 +27,7 @@ const paths: Record<IconName, string> = {
   logout: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4 M16 17l5-5-5-5 M21 12H9',
   user: 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2 M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
   flag: 'M5 22V3 M5 4h14l-3 5 3 5H5',
+  trash: 'M4 6h16 M9 6V3h6v3 M6 6l1 15h10l1-15 M10 10v7 M14 10v7',
 }
 
 export function PanelIcon({ name, size = 20, style }: { name: IconName, size?: number, style?: CSSProperties }) {

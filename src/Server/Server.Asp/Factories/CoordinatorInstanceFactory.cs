@@ -192,7 +192,8 @@ public partial class CoordinatorInstanceFactory(IServiceProvider provider) : ICo
             loginCodes,
             hybridSessionAccess,
             relations,
-            reports);
+            reports,
+            RemovalOf(parts));
     }
 
     private T Get<T>() where T : notnull => provider.GetRequiredService<T>();

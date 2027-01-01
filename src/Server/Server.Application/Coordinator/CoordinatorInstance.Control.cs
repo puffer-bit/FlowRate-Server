@@ -1,3 +1,4 @@
+using Server.Application.Coordinator.Handlers.Users;
 using Shared.Enums;
 using Shared.Models.DataTransferObjects;
 using Shared.Models.Requests.Coordinator;
@@ -21,6 +22,19 @@ public partial class CoordinatorInstance
         .ToHashSet();
 
     public Task<bool> EndDeviceAsync(int userId, Guid deviceId) => RequireDevices().EndAsync(userId, deviceId);
+
+    public async Task<ErrorCode?> DeleteUserAsync(int userId)
+    {
+        var removal = _userRemoval
+                      ?? throw new InvalidOperationException("This coordinator was built without user removal.");
+        // Taken before the deletion, which detaches the user from them
+        var connections = _connectionManager.GetUserConnections(userId);
+        if (await removal.RemoveAsync(userId) is { } error)
+            return error;
+
+        DeleteUserHandler.CloseDeleted(connections, userId);
+        return null;
+    }
 
     public Task<IssuedLoginCode> IssueLoginCodeAsync(int userId) =>
         (_loginCodes ?? throw new InvalidOperationException("This coordinator was built without login codes."))

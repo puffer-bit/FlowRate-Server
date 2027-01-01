@@ -28,6 +28,11 @@ public interface ICoordinatorControl
     /// the coordinator is stopped.
     /// </summary>
     Task<bool?> RemoveDeviceAsync(string coordinatorId, int userId, Guid deviceId);
+    /// <summary>
+    /// Deletes the account of a user for good, as the client does, and disconnects it; the messages stay. Only a running
+    /// coordinator deletes.
+    /// </summary>
+    Task<ControlResult> DeleteUserAsync(string coordinatorId, int userId);
     /// <summary>A new one-time login code for the user; null while the coordinator is stopped.</summary>
     Task<IssuedLoginCode?> IssueLoginCodeAsync(string coordinatorId, int userId);
 

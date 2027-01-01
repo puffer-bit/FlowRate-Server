@@ -44,6 +44,8 @@ public interface ICoordinatorInstance : IDisposable
     Task<IReadOnlySet<Guid>> GetOnlineDevicesAsync(int userId);
     /// <summary>Removes a device of the user; a connected one is disconnected. False when there is no such device.</summary>
     Task<bool> EndDeviceAsync(int userId, Guid deviceId);
+    /// <summary>Deletes the account of the user for good and disconnects it; the messages stay. Null when it is done.</summary>
+    Task<Shared.Enums.ErrorCode?> DeleteUserAsync(int userId);
     /// <summary>A new one-time login code for the user.</summary>
     Task<IssuedLoginCode> IssueLoginCodeAsync(int userId);
     /// <summary>The roles and who has them; changes reach the connected users at once.</summary>

@@ -212,6 +212,9 @@ export type LoginCode = Schemas['LoginCodeDto']
 
 const userPath = (id: string, userId: number) => `${coordinatorPath(id)}/users/${userId}`
 
+/** Deletes the account for good; a connected user is disconnected, the messages stay. */
+export const deleteUser = (id: string, userId: number) => send<void>('DELETE', userPath(id, userId))
+
 /** The devices of the user's account, the latest used first. */
 export const getUserDevices = (id: string, userId: number) => get<UserDevice[]>(`${userPath(id, userId)}/devices`)
 
