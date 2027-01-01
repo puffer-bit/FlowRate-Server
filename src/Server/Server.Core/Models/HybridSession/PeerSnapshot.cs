@@ -21,4 +21,5 @@ public sealed record PeerSnapshot(
     bool IsListening = false,
     VideoStream? ScreenShareStream = null,
     VideoStream? CameraStream = null,
-    IReadOnlyList<WebRTCVideoCodecs>? DecodedCodecs = null);
+    IReadOnlyList<WebRTCVideoCodecs>? DecodedCodecs = null,
+    bool IsScreenDrawingAllowed = false);

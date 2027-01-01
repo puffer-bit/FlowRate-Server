@@ -29,6 +29,7 @@ public static class PeerMapperExtensions
             IsListening = peer.IsListening,
             IsAfk = peer.IsAfk,
             AfkMessage = peer.AfkReason,
+            IsScreenDrawingAllowed = peer.IsScreenDrawingAllowed,
             WatchedScreenShares = peer.WatchedScreenShares?.ToList() ?? []
         };
     }

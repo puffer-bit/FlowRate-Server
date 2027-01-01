@@ -5,6 +5,8 @@ namespace Server.Application.Coordinator.Connections.RateLimiting;
 public enum RequestGuardVerdict
 {
     Allowed,
+    /// <summary>Over the limit, but harmless: it is ignored and not held against the connection.</summary>
+    Dropped,
     Rejected,
     RejectedTooOften
 }
@@ -52,6 +54,10 @@ public sealed class ConnectionRequestGuard
                 _groups[group] = bucket;
             }
         }
+
+        // Its own limit first, so that what is dropped takes nothing from the other requests
+        if (group == RequestRateGroup.Drawing)
+            return bucket!.TryTake() && global.TryTake() ? RequestGuardVerdict.Allowed : RequestGuardVerdict.Dropped;
 
         return global.TryTake() && (bucket == null || bucket.TryTake())
             ? RequestGuardVerdict.Allowed

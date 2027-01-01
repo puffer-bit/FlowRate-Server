@@ -9,6 +9,7 @@ using Shared.Models.Requests.Coordinator;
 using Shared.Models.Requests.SessionActions.Generic;
 using Shared.Models.Requests.SessionActions.Generic.Models;
 using Shared.Models.Requests.SessionActions.Generic.Models.SessionData;
+using Shared.Models.Requests.SessionActions.HybridSession;
 using Shared.Models.Responses;
 using Xunit;
 using Server.Application.Coordinator.Connections;
@@ -35,7 +36,8 @@ public class MessageRouterGuardTests
         connections.Setup(m => m.TryGetConnectionById("connection-1", out found)).Returns(true);
 
         _router = new MessageRouter(NullLogger.Instance,
-            [Handler<CreateSessionRequest>(), Handler<DeleteSessionRequest>(), Handler<LoginChallengeRequest>()],
+            [Handler<CreateSessionRequest>(), Handler<DeleteSessionRequest>(), Handler<LoginChallengeRequest>(),
+                Handler<HybridSessionDrawRequest>()],
             connections.Object);
     }
 
@@ -100,6 +102,21 @@ public class MessageRouterGuardTests
         Assert.Equal(request.RequestId, rejected.RequestId);
         Assert.Equal(ErrorCode.InvalidRequest, rejected.Code);
         Assert.Contains("Name", rejected.Details);
+    }
+
+    [Fact]
+    public void DrawingTooOften_IsDroppedWithoutAnAnswerAndHarmsNothingElse()
+    {
+        for (var i = 0; i < 500; i++)
+            Route(new HybridSessionDrawRequest(1, 2, 1, [5000, 5000, 0]));
+
+        // A refill may come while the test runs
+        Assert.InRange(_handled[typeof(HybridSessionDrawRequest)], 25, 60);
+        Assert.Empty(_connection.Sent);
+        Assert.False(_connection.IsClosed);
+
+        Route(CreateSession());
+        Assert.Equal(1, _handled[typeof(CreateSessionRequest)]);
     }
 
     [Fact]
@@ -186,6 +203,7 @@ public class MessageRouterGuardTests
 
     private sealed class FakeConnection(string connectionId, string ip) : IClientConnection
     {
+        public bool IsBehind => false;
         public event Action<string>? Disconnected;
         public List<BaseMessage> Sent { get; } = new();
         public ConnectionCloseReason? CloseReason { get; private set; }

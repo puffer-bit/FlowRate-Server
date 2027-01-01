@@ -70,6 +70,9 @@ public class MessageRouter : IMessageRouter
             return;
 
         var verdict = connection.RequestGuard.Check(message, out var group);
+        if (verdict == RequestGuardVerdict.Dropped)
+            return;
+
         if (verdict == RequestGuardVerdict.Allowed
             && group == RequestRateGroup.Authentication
             && !_authenticationLimiter.TryAcquire(connection.IpEndpoint))

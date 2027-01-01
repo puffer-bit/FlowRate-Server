@@ -173,6 +173,8 @@ public partial class CoordinatorInstanceFactory
         yield return New<HybridSessionSetMicrophoneMuteHandler>(p.HybridSessions, p.Sender);
         yield return New<HybridSessionSetSoundMuteHandler>(p.HybridSessions, p.Sender);
         yield return New<HybridSessionSetAfkHandler>(p.HybridSessions, p.Sender);
+        yield return new HybridSessionSetScreenDrawingHandler(p.HybridSessions, p.Sender);
+        yield return new HybridSessionDrawHandler(p.HybridSessions, p.Relations, p.Sender);
         yield return New<HybridSessionPokeHandler>(p.HybridSessions, p.Sender, p.Relations);
         yield return new HybridSessionMovePeerHandler(p.HybridSessions, p.Permissions, p.Sender);
     }
