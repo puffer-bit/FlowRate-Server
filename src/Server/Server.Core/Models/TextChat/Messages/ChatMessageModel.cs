@@ -31,6 +31,10 @@ public sealed class ChatMessageModel
     /// </summary>
     public Guid? ClientMessageId { get; init; }
 
+    /// <summary>The first author of a forwarded message; null for a message of the sender's own.</summary>
+    public int? ForwardedFromUserId { get; init; }
+    public bool IsForwarded => ForwardedFromUserId.HasValue;
+
     public required DateTimeOffset SentTime { get; init; }
     public DateTimeOffset? DelayedSentTime { get; init; }
     public DateTimeOffset? DisposeTime { get; init; }
@@ -153,6 +157,31 @@ public sealed class ChatMessageModel
         };
     }
 
+    public bool CanBeForwarded => !IsDeleted && !IsSystem && (TextContent != null || Images.Count + Files.Count > 0);
+
+    /// <summary>A copy of the message in another chat.</summary>
+    /// <param name="images">The images of the message with uploads of their own, as are the files.</param>
+    public ChatMessageModel Forward(int chatId, int userId, DateTimeOffset now,
+        IReadOnlyList<ChatImageContentModel> images, IReadOnlyList<ChatFileContentModel> files, Guid? clientMessageId)
+    {
+        if (!CanBeForwarded)
+            throw new InvalidOperationException("The message cannot be forwarded.");
+
+        return new ChatMessageModel
+        {
+            ChatId = chatId,
+            SenderUserId = userId,
+            ForwardedFromUserId = ForwardedFromUserId ?? SenderUserId,
+            ClientMessageId = clientMessageId,
+            SentTime = now,
+            TextContent = TextContent,
+            Images = images,
+            Files = files,
+            LinkPreview = LinkPreview,
+            IsLinkPreviewDisabled = IsLinkPreviewDisabled
+        };
+    }
+
     public bool HasAttachments => Images.Count + Videos.Count + Files.Count > 0;
 
     public bool IsSentBy(int userId) => SenderUserId == userId;
@@ -180,7 +209,8 @@ public sealed class ChatMessageModel
     /// <param name="isLinkPreviewDisabled">Turns the preview off or on again; null leaves it as it was.</param>
     public ErrorCode? Edit(int userId, string text, DateTimeOffset now, bool? isLinkPreviewDisabled = null)
     {
-        if (!IsSentBy(userId) || IsDeleted || IsReadOnly || IsSystem || TextContent?.CommandResult != null)
+        if (!IsSentBy(userId) || IsDeleted || IsReadOnly || IsSystem || IsForwarded
+            || TextContent?.CommandResult != null)
             return ErrorCode.InsufficientPermissions;
 
         _textContent = new ChatTextContentModel { Text = text };

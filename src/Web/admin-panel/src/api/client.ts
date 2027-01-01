@@ -212,6 +212,9 @@ export type LoginCode = Schemas['LoginCodeDto']
 
 const userPath = (id: string, userId: number) => `${coordinatorPath(id)}/users/${userId}`
 
+/** Deletes the account for good; a connected user is disconnected, the messages stay. */
+export const deleteUser = (id: string, userId: number) => send<void>('DELETE', userPath(id, userId))
+
 /** The devices of the user's account, the latest used first. */
 export const getUserDevices = (id: string, userId: number) => get<UserDevice[]>(`${userPath(id, userId)}/devices`)
 
@@ -282,6 +285,16 @@ export const queryKeys = {
   acmeSettings: ['certificates', 'acme'] as const,
   acmeTerms: (staging: boolean) => ['certificates', 'acme', 'terms', staging] as const,
 }
+
+export type Report = Schemas['ReportDTO']
+export const getReports = (id: string) => get<Report[]>(`${coordinatorPath(id)}/reports`)
+export const setReportClosed = (id: string, reportId: number, isClosed: boolean) =>
+  send<Report>('PUT', `${coordinatorPath(id)}/reports/${reportId}/closed`, { isClosed })
+export const deleteReportedMessage = (id: string, reportId: number) =>
+  send<Report>('DELETE', `${coordinatorPath(id)}/reports/${reportId}/message`)
+/** The preview path of a report belongs to the clients of the coordinator; the panel has the same image under its own. */
+export const reportImageUrl = (id: string, previewUrl: string) =>
+  `${apiBase}${coordinatorPath(id)}/reports/images/${encodeURIComponent(previewUrl.slice(previewUrl.lastIndexOf('/') + 1))}`
 
 export type GlobalBan = Schemas['BanDTO']
 export type CreateGlobalBan = Schemas['CreateBan']

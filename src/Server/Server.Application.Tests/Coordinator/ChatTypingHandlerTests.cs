@@ -24,6 +24,7 @@ public sealed class ChatTypingHandlerTests
     private readonly Mock<IUserManager> _users = new();
     private readonly Mock<IMessageSender> _sender = new();
     private readonly Mock<ICoordinatorPermissions> _permissions = new();
+    private readonly TestRelations _relations = new();
     private readonly ChatTypingHandler _handler;
 
     public ChatTypingHandlerTests()
@@ -41,7 +42,7 @@ public sealed class ChatTypingHandlerTests
         _permissions.Setup(p => p.HasIn(It.IsAny<int>(), chat, Permission.ViewSessions))
             .Returns((int id, SessionModel _, Permission _) => id != 11);
         var visibility = new SessionVisibility(_sender.Object, _permissions.Object, sessions.Object, _users.Object);
-        _handler = new ChatTypingHandler(_chats.Object, _users.Object, visibility, _sender.Object);
+        _handler = new ChatTypingHandler(_chats.Object, _users.Object, _relations, visibility, _sender.Object);
     }
 
     [Theory]
@@ -57,6 +58,17 @@ public sealed class ChatTypingHandlerTests
             Times.Once);
         _sender.Verify(s => s.SendMessageById("connection",
             It.Is<ChatTypingResponse>(r => r.RequestId == request.RequestId)), Times.Once);
+    }
+
+    [Fact]
+    public async Task Activity_DoesNotReachWhoBlockedTheSender()
+    {
+        _relations.Block(10, 9);
+        await _handler.HandleMessage(new ChatTypingRequest(7, true) { SenderId = 9 }, "connection");
+        _sender.Verify(s => s.BroadcastMessage(It.Is<IEnumerable<int>>(ids => ids.SequenceEqual(new[] { 9 })),
+            It.IsAny<ChatSessionUserTypingNotification>()), Times.Once);
+        // The sender is not told
+        _sender.Verify(s => s.SendMessageById("connection", It.IsAny<ChatTypingResponse>()), Times.Once);
     }
 
     [Theory]

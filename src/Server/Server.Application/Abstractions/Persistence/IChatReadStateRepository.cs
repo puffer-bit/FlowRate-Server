@@ -14,7 +14,9 @@ public interface IChatReadStateRepository
     Task<ChatReadMove> MoveAsync(int userId, int chatId, int messageId, DateTimeOffset? markAt,
         CancellationToken cancellationToken = default);
 
+    /// <param name="exceptSenderIds">Users whose messages are left out.</param>
     Task<IReadOnlyList<ChatUnreadMessage>> GetUnreadAsync(int chatId, int userId, int afterMessageId, int take,
+        IReadOnlyCollection<int> exceptSenderIds,
         CancellationToken cancellationToken = default);
 
     Task<int> GetLastMessageIdAsync(int chatId,

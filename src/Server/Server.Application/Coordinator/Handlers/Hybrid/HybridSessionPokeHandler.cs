@@ -12,13 +12,18 @@ namespace Server.Application.Coordinator.Handlers.Hybrid;
 
 public class HybridSessionPokeHandler : HybridSessionRequestHandler<HybridSessionPokeRequest>
 {
-    public HybridSessionPokeHandler(IHybridSessionManager sessionManager, IMessageSender messageSender)
-        : base(sessionManager, messageSender)
+    private readonly IUserRelations _relations;
+
+    public HybridSessionPokeHandler(IHybridSessionManager sessionManager, IMessageSender messageSender,
+        IUserRelations relations) : base(sessionManager, messageSender)
     {
+        _relations = relations;
     }
 
     protected override int GetSessionId(HybridSessionPokeRequest request) => request.SessionId;
 
     protected override async Task<BaseMessage> HandleAsync(HybridSessionPokeRequest request, IHybridSession session) =>
-        request.Answer(await session.PeerManager.PokeAsync(request.SenderId, request.TargetUserId, request.Message), request.ToResponse);
+        request.Answer(_relations.IsBlocked(request.TargetUserId, request.SenderId)
+            ? ErrorCode.InsufficientPermissions
+            : await session.PeerManager.PokeAsync(request.SenderId, request.TargetUserId, request.Message), request.ToResponse);
 }

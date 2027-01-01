@@ -96,7 +96,7 @@ public sealed class RequestRateLimits
         // A proof can be guessed like a login, so it counts against the same limit per IP
         UserSetPasswordRequest or UserTwoFactorSetupRequest or UserTwoFactorEnableRequest
             or UserTwoFactorDisableRequest or UserPasskeyOptionsRequest or UserPasskeyRegisterRequest
-            or UserPasskeyDeleteRequest or UserRecoveryKeyResetRequest => RequestRateGroup.Authentication,
+            or UserPasskeyDeleteRequest or UserRecoveryKeyResetRequest or UserDeleteAccountRequest => RequestRateGroup.Authentication,
         // A link code can be guessed like a login code
         DeviceLinkInfoRequest or DeviceLinkApproveRequest => RequestRateGroup.Authentication,
         CreateSessionRequest or DeleteSessionRequest or ChangeChatSessionSettingsRequest or ChangeHybridSessionSettingsRequest
@@ -120,10 +120,13 @@ public sealed class RequestRateLimits
             or CoordinatorCreateRoleRequest or CoordinatorUpdateRoleRequest or CoordinatorDeleteRoleRequest
             or CoordinatorReorderRolesRequest or CoordinatorAssignRoleRequest or CoordinatorUnassignRoleRequest
             or CoordinatorFreezeRequest or CoordinatorBanRequest or CoordinatorDeleteUserRequest or CoordinatorRevokeBanRequest
+            or CoordinatorSetReportClosedRequest or CoordinatorDeleteReportedMessageRequest
             or CoordinatorCreateBotRequest or CoordinatorBotLoginCodeRequest or CoordinatorDeleteBotRequest
             => RequestRateGroup.Moderation,
-        SetMessagePinnedRequest or SendMessageRequest or SetMessageReactionRequest or EditMessageRequest or DeleteMessageRequest or ChatTypingRequest
-            or HybridSessionPokeRequest => RequestRateGroup.ChatWrite,
+        SetMessagePinnedRequest or SendMessageRequest or ForwardMessageRequest or SetMessageReactionRequest or EditMessageRequest or DeleteMessageRequest or ChatTypingRequest
+            or HybridSessionPokeRequest or CoordinatorSetContactRequest or CoordinatorSetBlockedRequest
+            or CoordinatorReportMessageRequest or CoordinatorReportUserRequest
+            => RequestRateGroup.ChatWrite,
         ChatPinnedMessagesRequest or ChatHistoryWindowRequest or ChatSessionMessageRequest or ChatSessionHistoryPageRequest
             or ChatSessionChangesRequest or ChatReadStatesRequest or ChatMarkReadRequest or ChatViewersRequest
             or ChatMessageReadersRequest or ChatLinkPreviewRequest => RequestRateGroup.ChatRead,

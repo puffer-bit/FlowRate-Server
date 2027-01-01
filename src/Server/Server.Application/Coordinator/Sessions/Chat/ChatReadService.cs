@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using Server.Application.Abstractions.Persistence;
 using Server.Application.Coordinator.Events;
 using Server.Application.Coordinator.Messaging;
+using Server.Application.Coordinator.Users;
 using Server.Application.Mappers;
 using Server.Core.Models.TextChat;
 using Shared.Enums;
@@ -27,6 +28,7 @@ public interface IChatReadAudience
 /// position, live <see cref="ChatPeerReadNotification"/>s and who read a message of the author and when.
 /// The counts are the server's alone: whenever a message arrives, is edited or deleted, the connected users it
 /// changes the counts of get theirs as <see cref="ChatReadStateChangedNotification"/>.
+/// The messages of users someone blocked are left out of their counts.
 /// A user without a position in a chat starts at its last message: a new user, a new member of a group or one
 /// who just got a channel does not get its whole history as unread.
 /// </summary>
@@ -44,11 +46,12 @@ public sealed class ChatReadService :
 
     private readonly IChatSessionManager _chats;
     private readonly IChatReadAudience _audience;
+    private readonly IUserRelations _relations;
     // The members of each direct chat and group as last seen, to find the new ones
     private readonly ConcurrentDictionary<int, int[]> _members = new();
 
     public ChatReadService(ILogger logger, IChatReadStateRepository repository, IMessageSender messageSender,
-        IChatSessionManager chats, IChatReadAudience audience, TimeProvider? time = null)
+        IChatSessionManager chats, IChatReadAudience audience, IUserRelations relations, TimeProvider? time = null)
     {
         _logger = logger;
         _repository = repository;
@@ -56,6 +59,7 @@ public sealed class ChatReadService :
         _time = time ?? TimeProvider.System;
         _chats = chats;
         _audience = audience;
+        _relations = relations;
         foreach (var chat in chats.GetAllSessions())
             _members[chat.Id] = chat.MemberIds.ToArray();
     }
@@ -97,6 +101,21 @@ public sealed class ChatReadService :
         var state = await StateOfAsync(userId, chatId, move.Position, peer, ct);
         _messageSender.SendMessageByUserId(userId, new ChatReadStateChangedNotification(state.ToDto()));
         return (null, state);
+    }
+
+    /// <summary>Sends the user the states that are no longer as <paramref name="before"/>.</summary>
+    public async Task SendChangedAsync(int userId, IReadOnlyCollection<ChatReadState> before,
+        CancellationToken ct = default)
+    {
+        try
+        {
+            foreach (var state in (await GetStatesAsync(userId, ct)).Except(before))
+                _messageSender.SendMessageByUserId(userId, new ChatReadStateChangedNotification(state.ToDto()));
+        }
+        catch (Exception exception)
+        {
+            _logger.LogWarning(exception, "Recounting the unread messages of user {UserId} failed.", userId);
+        }
     }
 
     /// <summary>Who of the other members has read a message of <paramref name="userId"/>, and when.</summary>
@@ -270,10 +289,14 @@ public sealed class ChatReadService :
     private async Task<ChatReadState> StateOfAsync(int userId, int chatId, int position, int peerPosition,
         CancellationToken ct)
     {
-        var unread = await _repository.GetUnreadAsync(chatId, userId, position, ChatReadStateDTO.MaxCount, ct);
-        var mentions = unread.Count(message => Mentions(message.Text, userId));
+        var unread = await _repository.GetUnreadAsync(chatId, userId, position, ChatReadStateDTO.MaxCount,
+            BlockedBy(userId), ct);
+        var mentions = unread.Count(message => !message.IsForwarded && Mentions(message.Text, userId));
         return new ChatReadState(chatId, position, unread.Count, mentions, peerPosition);
     }
+
+    private int[] BlockedBy(int userId) =>
+        _relations.Of(userId).Where(relation => relation.IsBlocked).Select(relation => relation.TargetUserId).ToArray();
 
     private static bool Mentions(string? text, int userId) =>
         ChatMentions.Find(text).Any(token => token.Kind == ChatMentionKind.Everyone

@@ -1,4 +1,4 @@
-"""Build the FlowRate Server identity kit without changing application resources."""
+"""Build the FlowRate Server icons: the mark of the client on a rounded box."""
 from pathlib import Path
 import xml.etree.ElementTree as ET
 import cairo
@@ -14,7 +14,14 @@ PNG = ROOT / 'png'
 PURPLE = '#6C63FF'
 DARK = '#232323'
 
-HEADPHONES = '<path d="M112 281V240C112 160 176 100 256 100S400 160 400 240V281" fill="none" stroke="currentColor" stroke-width="30" stroke-linecap="round"/>\n<g fill="currentColor"><rect x="88" y="249" width="58" height="137" rx="27"/><rect x="366" y="249" width="58" height="137" rx="27"/></g>\n<g fill="currentColor" transform="translate(83.1 139.2) scale(.66)"><path d="M127 369V143H239V183H171V235H227V275H171V369Z"/><path fill-rule="evenodd" d="M260 369V143H313C364 143 391 167 391 208C391 238 377 258 353 269L397 369H347L310 281H304V369ZM304 183V242H313C336 242 347 231 347 212C347 193 336 183 313 183Z"/></g>'
+# The mark of the client, AppIcons/Headphones in its repository
+HEADPHONES = ('<path d="M116 290V250C116 166 178 106 256 106S396 166 396 250V290" fill="none" stroke="currentColor" stroke-width="34" stroke-linecap="round"/>'
+              '<g fill="currentColor"><rect x="84" y="262" width="68" height="138" rx="32"/><rect x="360" y="262" width="68" height="138" rx="32"/>'
+              '<rect x="190" y="286" width="30" height="64" rx="15"/><rect x="241" y="252" width="30" height="132" rx="15"/><rect x="292" y="272" width="30" height="92" rx="15"/></g>')
+# The same on a 32 px grid for small sizes: thicker, with two bars
+COMPACT = ('<path d="M5 18V14.5C5 8 9.8 3.5 16 3.5S27 8 27 14.5V18" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>'
+           '<g fill="currentColor"><rect x="2.5" y="16" width="6" height="12" rx="2.6"/><rect x="23.5" y="16" width="6" height="12" rx="2.6"/>'
+           '<rect x="12" y="17" width="3" height="9" rx="1.5"/><rect x="17" y="14" width="3" height="14" rx="1.5"/></g>')
 OUTLINE = 'M108 398Q76 398 76 366V140Q76 125 88 115L132 77Q154 58 178 58H400Q436 58 436 94V316Q436 332 424 342L380 380Q359 398 334 398Z'
 SIDE = 'M334 116H344Q359 116 372 105L427 67Q436 78 436 94V316Q436 332 424 342L380 380Q359 398 334 398Z'
 FRONT = 'M88 115Q98 116 108 116H334Q368 116 368 150V366Q368 398 334 398H108Q76 398 76 366V140Q76 125 88 115Z'
@@ -24,25 +31,29 @@ def cube(app=False):
     front, top, side, logo = ('#FFFFFF', '#E2DFFF', '#BDB8FF', PURPLE) if app else (PURPLE, '#918AFF', '#4F46D4', '#FFFFFF')
     return (f'<g transform="translate(0 28)"><path d="{OUTLINE}" fill="{top}"/>'
             f'<path d="{SIDE}" fill="{side}"/><path d="{FRONT}" fill="{front}"/>'
-            f'<g transform="translate(63.28 101) scale(0.62)">{HEADPHONES.replace("currentColor", logo)}</g></g>')
+            f'<g transform="translate(51.8 89.5) scale(0.665)">{HEADPHONES.replace("currentColor", logo)}</g></g>')
 
 
 def monochrome(color):
     return (f'<g transform="translate(0 28)"><path d="{OUTLINE}" fill="none" stroke="{color}" stroke-width="13" stroke-linejoin="round"/>'
             f'<path d="M88 116H334Q368 116 368 150V390M358 126L427 67" fill="none" stroke="{color}" stroke-width="9" stroke-linejoin="round" stroke-linecap="round"/>'
-            f'<g transform="translate(63.28 101) scale(0.62)">{HEADPHONES.replace("currentColor", color)}</g></g>')
+            f'<g transform="translate(51.8 89.5) scale(0.665)">{HEADPHONES.replace("currentColor", color)}</g></g>')
 
 
 def tray(color):
-    # Compact cube, heavier FR letters, and headphones for native tray sizes.
+    # Compact cube and headphones for native tray sizes
     return (f'<g stroke="{color}" stroke-linejoin="round" stroke-linecap="round" fill="none">'
-            '<path d="M6.5 28Q4 28 4 25.5V10Q4 8.7 5 7.9L9 4.5Q10 3.5 11.5 3.5H25.5Q28 3.5 28 6V21.5Q28 22.7 27 23.5L23 27Q21.8 28 20.5 28Z" stroke-width="1.6"/>'
-            '<path d="M5 9H20.5Q23 9 23 11.5V27M22.2 9.8L27 5" stroke-width="1.2"/>'
-            f'</g><g transform="translate(4.54 10.1) scale(0.56)" fill="{color}">'
-            f'<path d="M5 18V14C5 7.9 9.9 3 16 3S27 7.9 27 14V18" fill="none" stroke="{color}" stroke-width="2.8" stroke-linecap="round"/>'
-            '<rect x="3" y="16" width="4.5" height="11" rx="2"/><rect x="24.5" y="16" width="4.5" height="11" rx="2"/>'
-            '<path d="M10 25V14H15V16.4H12.4V18.3H14.8V20.7H12.4V25Z"/>'
-            '<path fill-rule="evenodd" d="M17 25V14H19.5C22.1 14 23.2 15.4 23.2 17.5C23.2 19 22.6 20 21.5 20.6L23.5 25H20.8L19.4 21.2V25ZM19.4 16.3V18.8H19.6C20.5 18.8 20.9 18.3 20.9 17.5S20.5 16.3 19.6 16.3Z"/></g>')
+            '<path d="M5 30Q2 30 2 27V9Q2 7.7 3 6.9L6.5 3.5Q7.700 2.500 9.500 2.500H27Q30 2.500 30 5.500V23Q30 24.300 29 25.200L25.500 29Q24.300 30 23 30Z" stroke-width="1.6"/>'
+            '<path d="M3 7.500H22Q25 7.500 25 10.500V29" stroke-width="1.2"/>'
+            f'</g><g transform="translate(3.5 9.200) scale(0.625)">{COMPACT.replace("currentColor", color)}</g>')
+
+
+def compact_tile():
+    """The app icon for small sizes and the browser tab: the box fills the tile."""
+    return (f'<rect width="32" height="32" rx="7" fill="{PURPLE}"/><g transform="translate(1.6 1.6) scale(0.9)">'
+            '<path d="M5 29Q2 29 2 26V9Q2 8 3 7L6.5 4Q8 3 10 3H27Q30 3 30 6V23Q30 24 29 25L25.5 28Q24.3 29 23 29Z" fill="#BDB8FF"/>'
+            '<rect x="2" y="7" width="23.5" height="22" rx="3" fill="#FFFFFF"/>'
+            f'<g transform="translate(2.4 6.8) scale(0.71)">{COMPACT.replace("currentColor", PURPLE)}</g></g>')
 
 
 def flatten_svg(body):
@@ -224,9 +235,10 @@ def main():
         for size in (64, 128, 256, 512): render(path, size)
         path = save(f'tray-{name}', tray(color), 32, 32)
         for size in (16, 20, 24, 32, 48): render(path, size)
-    favicon = save('favicon', '<rect width="32" height="32" rx="7" fill="' + PURPLE + '"/>'
-                   + '<g transform="translate(2 2) scale(0.875)">' + tray('#FFFFFF') + '</g>', 32, 32)
+    favicon = save('favicon', compact_tile(), 32, 32)
     for size in (16, 32, 48): render(favicon, size)
+    # Over the small exports of the full drawing, which is too fine for them
+    for size in (16, 24, 32): render(favicon, size, destination=PNG / f'app-icon-{size}.png')
     for name, color in (('light', DARK), ('dark', '#FFFFFF')):
         # The icon itself has no caption; the horizontal logo names the product.
         body = '<g transform="scale(0.5)">' + cube() + '</g>'
@@ -234,8 +246,9 @@ def main():
         body += text_path('SERVER', 43, 280, 199, PURPLE if name == 'light' else '#B8B3FF')
         path = save(f'wordmark-on-{name}', body, 850, 256)
         render(path, 1700, 512)
-    Image.open(PNG / 'app-icon-256.png').save(ROOT / 'flowrate.ico', sizes=[(s,s) for s in (16,24,32,48,64,128,256)])
-    Image.open(PNG / 'favicon-48.png').save(ROOT / 'favicon.ico', sizes=[(s,s) for s in (16,32,48)])
+    for target, name, sizes in (('flowrate', 'app-icon', (16, 24, 32, 48, 64, 128, 256)), ('favicon', 'favicon', (16, 32, 48))):
+        frames = [Image.open(PNG / f'{name}-{size}.png').convert('RGBA') for size in sizes]
+        frames[-1].save(ROOT / f'{target}.ico', sizes=[frame.size for frame in frames], append_images=frames[:-1])
     android = ROOT / 'Android'
     for folder in ('drawable', 'values', 'mipmap-anydpi-v26', 'mipmap-anydpi-v33'):
         (android / folder).mkdir(parents=True, exist_ok=True)
@@ -265,7 +278,7 @@ def main():
     board += embed('favicon',40,750,64,64,'fav')
     board += text_path('Favicon',21,126,790,DARK)
     preview = ROOT / 'preview.svg'
-    preview.write_text(document(board,1200,900,'FlowRate Server selected rounded cube'))
+    preview.write_text(document(board,1200,900,'FlowRate Server asset variants'))
     render(preview,1200,900,ROOT / 'preview.png')
     for path in ROOT.rglob('*.svg'):
         ET.parse(path)

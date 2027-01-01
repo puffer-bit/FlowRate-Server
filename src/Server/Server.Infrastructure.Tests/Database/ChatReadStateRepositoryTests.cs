@@ -90,12 +90,24 @@ public sealed class ChatReadStateRepositoryTests : IDisposable
         var first = await Add(OtherId, "new <@1>");
         var second = await Add(OtherId, "newer");
 
-        var unread = await _repository.GetUnreadAsync(_chatId, ReaderId, read, 100);
+        var unread = await _repository.GetUnreadAsync(_chatId, ReaderId, read, 100, []);
 
         Assert.Equal([first, second], unread.Select(message => message.Id));
         Assert.Equal("new <@1>", unread[0].Text);
-        Assert.Single(await _repository.GetUnreadAsync(_chatId, ReaderId, read, 1));
+        Assert.Single(await _repository.GetUnreadAsync(_chatId, ReaderId, read, 1, []));
         Assert.Equal(second, await _repository.GetLastMessageIdAsync(_chatId));
+        Assert.Empty(await _repository.GetUnreadAsync(_chatId, ReaderId, read, 100, [OtherId]));
+    }
+
+    [Fact]
+    public async Task Unread_LeaveOutForwardedMessagesOfABlockedAuthor()
+    {
+        const int authorId = 77;
+        var source = ChatMessageModel.Create(_chatId, authorId, DateTimeOffset.UtcNow, new ChatTextContentModel { Text = "hi" });
+        await _messages.AddAsync(source.Forward(_chatId, OtherId, DateTimeOffset.UtcNow, [], [], null));
+
+        Assert.True(Assert.Single(await _repository.GetUnreadAsync(_chatId, ReaderId, 0, 100, [])).IsForwarded);
+        Assert.Empty(await _repository.GetUnreadAsync(_chatId, ReaderId, 0, 100, [authorId]));
     }
 
     [Fact]

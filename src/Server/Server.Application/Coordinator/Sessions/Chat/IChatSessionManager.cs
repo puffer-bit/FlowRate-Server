@@ -45,6 +45,12 @@ public interface IChatSessionManager
     /// </summary>
     Task<(ErrorCode? result, ChatMessageModel? message)> AddMessageWithResultAsync(int sessionId,
         NewChatMessageModel message, int senderUserId);
+
+    /// <summary>
+    /// Puts a copy of a message into another chat. That the user sees the message is checked by the caller.
+    /// </summary>
+    Task<(ErrorCode? result, ChatMessageModel? message)> ForwardMessageAsync(int sessionId, int sourceSessionId,
+        int messageId, int userId, Guid? clientMessageId = null);
     Task<ErrorCode?> SetReactionAsync(int sessionId, int messageId, string emoji, bool isAdded, int userId);
     /// <param name="isLinkPreviewDisabled">Turns the preview of the link off or on again; null leaves it as it was.</param>
     Task<ErrorCode?> EditMessageAsync(int sessionId, int messageId, string text, int userId,

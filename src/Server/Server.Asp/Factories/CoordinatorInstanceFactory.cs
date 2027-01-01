@@ -82,16 +82,18 @@ public partial class CoordinatorInstanceFactory(IServiceProvider provider) : ICo
         var roles = New<CoordinatorRoles>(logger, roleService, userManager, messageSender);
         var userSecurity = New<UserSecurityService>(id, new Func<string>(() => context.Model.Name), logger);
 
+        IUserRelations relations = New<UserRelations>(logger, userManager, id);
+
         // Sessions and who sees them
         var mediaDirectory = Get<IOptions<StorageOptions>>().Value.MediaDirectory;
         var mediaStorage = new TusDiskMediaStorage(Path.Combine(mediaDirectory, id));
-        IChatSessionManager chatSessionManager = New<ChatSessionManager>(logger, eventBus, mediaStorage, userManager, id,
+        IChatSessionManager chatSessionManager = New<ChatSessionManager>(logger, eventBus, mediaStorage, userManager, relations, id,
             new Func<CoordinatorMediaSettings>(() => context.Model.Media));
         var pushSender = Get<IPushSenderFactory>().Create(() => context.Model.Proxy);
-        var pushNotifier = New<PushNotifier>(logger, id, pushSender, userManager, chatSessionManager, roles);
+        var pushNotifier = New<PushNotifier>(logger, id, pushSender, userManager, relations, chatSessionManager, roles);
         var sfuPool = New<CoordinatorSfuPool>(model.SfuNodeIds);
         var hybridSessionManager = New<HybridSessionManager>(logger, eventBus, sfuPool, chatSessionManager, userManager,
-            messageSender, connectionsContext, time, new Func<CallPush, Task>(pushNotifier.NotifyCallAsync), id);
+            relations, messageSender, connectionsContext, time, new Func<CallPush, Task>(pushNotifier.NotifyCallAsync), id);
         var sessionLayout = New<SessionLayoutService>(logger, messageSender, id);
         ISessionManager sessionManager = New<SessionManager>(chatSessionManager, hybridSessionManager, sessionLayout,
             id);
@@ -99,7 +101,7 @@ public partial class CoordinatorInstanceFactory(IServiceProvider provider) : ICo
         var hybridSessionAccess = new HybridSessionAccess(logger, hybridSessionManager, roles, visibility);
 
         // Read states, link previews and media
-        var readService = New<ChatReadService>(logger, messageSender, chatSessionManager, visibility);
+        var readService = New<ChatReadService>(logger, messageSender, chatSessionManager, visibility, relations);
         var linkPreviews = New<LinkPreviewService>(logger,
             new LinkPreviewFetcher(logger, () => context.Model.Proxy.ToRouteOptions(ProxyService.LinkPreviews)),
             // Beside the uploads, not among them: the upload store manages the files of its own directory
@@ -110,6 +112,9 @@ public partial class CoordinatorInstanceFactory(IServiceProvider provider) : ICo
         var mediaService = New<MediaService>(logger, mediaStorage, chatSessionManager, userManager, roles,
             model.Uploads, model.Media, id);
 
+        var reports = new ReportService(logger, Get<IReportRepository>(), Get<IMediaUploadRepository>(), mediaStorage,
+            chatSessionManager, userManager, roles, messageSender, () => context.Model.Media, id, time);
+
         eventBus.Connect(
         [
             new ChatSessionNotifier(messageSender, visibility),
@@ -118,6 +123,7 @@ public partial class CoordinatorInstanceFactory(IServiceProvider provider) : ICo
             pushNotifier,
             readService,
             linkPreviews,
+            reports,
             new ChatCallsRelay(hybridSessionManager)
         ]);
 
@@ -127,7 +133,7 @@ public partial class CoordinatorInstanceFactory(IServiceProvider provider) : ICo
             hybridSessionManager, rateLimits, id);
         var gatewayLogger = loggerFactory.CreateLogger($"Coordinator {id} Gateway");
         var gatewayService = New<GatewayService>(gatewayLogger, messageParser, id, model.Ip, model.Port,
-            new MediaHttpEndpoints(gatewayLogger, mediaService, mediaStorage, linkPreviews), rateLimits,
+            new MediaHttpEndpoints(gatewayLogger, mediaService, mediaStorage, linkPreviews, reports), rateLimits,
             new PushHttpEndpoints(pushReplyService),
             new WebClientHttpEndpoints(Get<WebClientFiles>(), () => context.Model.IsWebClientEnabled,
                 () => context.Model.Port));
@@ -152,7 +158,7 @@ public partial class CoordinatorInstanceFactory(IServiceProvider provider) : ICo
         var parts = new Parts(id, logger, time, context, messageSender, connectionManager, heartbeatManager,
             authenticator, userManager, sessionManager, sessionLayout, chatSessionManager, hybridSessionManager,
             mediaService, readService, roles, visibility, moderation, userSessions, pushSender, roleService,
-            userSecurity);
+            userSecurity, relations, reports);
         var chatViewers = new ChatViewersHandler(chatSessionManager, userManager, roles, messageSender,
             connectionManager, visibility, logger);
         var handlers = CreateMessageHandlers(parts).Append(chatViewers)
@@ -184,7 +190,10 @@ public partial class CoordinatorInstanceFactory(IServiceProvider provider) : ICo
             userSessions,
             userSecurity,
             loginCodes,
-            hybridSessionAccess);
+            hybridSessionAccess,
+            relations,
+            reports,
+            RemovalOf(parts));
     }
 
     private T Get<T>() where T : notnull => provider.GetRequiredService<T>();

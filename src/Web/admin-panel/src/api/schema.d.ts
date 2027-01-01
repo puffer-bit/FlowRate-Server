@@ -1550,6 +1550,167 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/panel/coordinators/{id}/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ReportDTO"][];
+                        "application/json": components["schemas"]["ReportDTO"][];
+                        "text/json": components["schemas"]["ReportDTO"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/panel/coordinators/{id}/reports/{reportId}/closed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    reportId: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SetReportClosed"];
+                    "text/json": components["schemas"]["SetReportClosed"];
+                    "application/*+json": components["schemas"]["SetReportClosed"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ReportDTO"];
+                        "application/json": components["schemas"]["ReportDTO"];
+                        "text/json": components["schemas"]["ReportDTO"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/panel/coordinators/{id}/reports/{reportId}/message": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    reportId: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ReportDTO"];
+                        "application/json": components["schemas"]["ReportDTO"];
+                        "text/json": components["schemas"]["ReportDTO"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/panel/coordinators/{id}/reports/images/{uploadId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    uploadId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/panel/restart-notice": {
         parameters: {
             query?: never;
@@ -2097,6 +2258,62 @@ export interface paths {
         };
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/panel/coordinators/{id}/users/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    userId: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": unknown;
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;
@@ -2690,6 +2907,8 @@ export interface components {
             loadError: null | string;
             acme: components["schemas"]["AcmeStateDto"];
         };
+        /** @enum {unknown} */
+        ChatKind: "ServerChannel" | "Direct" | "Group";
         ChooseCertificateDto: {
             source?: components["schemas"]["CertificateSource"];
             certificatePath?: null | string;
@@ -3070,6 +3289,51 @@ export interface components {
         ReorderRolesDto: {
             roleIds: number[];
         };
+        ReportComplaintDTO: {
+            /** Format: int32 */
+            userId: number;
+            user: null | components["schemas"]["UserDTO"];
+            reason: components["schemas"]["ReportReason"];
+            comment: null | string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        ReportDTO: {
+            /** Format: int32 */
+            id: number;
+            /** Format: int32 */
+            targetUserId: number;
+            target: null | components["schemas"]["UserDTO"];
+            message: null | components["schemas"]["ReportedMessageDTO"];
+            complaints: components["schemas"]["ReportComplaintDTO"][];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            closedAt: null | string;
+            closedBy: null | components["schemas"]["UserDTO"];
+        };
+        ReportedFileDTO: {
+            fileName: string;
+            mimeType: string;
+            /** Format: int64 */
+            size: number;
+            previewUrl: null | string;
+        };
+        ReportedMessageDTO: {
+            /** Format: int32 */
+            chatId: number;
+            /** Format: int32 */
+            messageId: number;
+            chatKind: components["schemas"]["ChatKind"];
+            chatName: null | string;
+            text: null | string;
+            /** Format: date-time */
+            sentAt: string;
+            isDeleted: boolean;
+            files: components["schemas"]["ReportedFileDTO"][];
+        };
+        /** @enum {unknown} */
+        ReportReason: "Spam" | "Abuse" | "Violence" | "SexualContent" | "ChildHarm" | "Other";
         RequestRateDto: {
             /** Format: int32 */
             count?: number;
@@ -3109,6 +3373,9 @@ export interface components {
         ServerRestartReason: "Restart" | "Update" | "Shutdown";
         SetPasswordDto: {
             password?: null | string;
+        };
+        SetReportClosed: {
+            isClosed: boolean;
         };
         SfuCredentialsDto: {
             username?: null | string;
@@ -3225,6 +3492,37 @@ export interface components {
             isTemporary: boolean;
             addedBy: components["schemas"]["DeviceLoginMethod"];
             isOnline: boolean;
+        };
+        UserDeviceDTO: {
+            platform: string;
+            osVersion: null | string;
+            architecture: null | string;
+            appVersion: string;
+        };
+        UserDTO: {
+            /** Format: int32 */
+            id?: number;
+            coordinatorInstanceId?: string;
+            username?: string;
+            kind?: components["schemas"]["UserKind"];
+            /** Format: int32 */
+            ownerUserId?: null | number;
+            ip?: null | string;
+            regionName?: null | string;
+            regionCode?: null | string;
+            displayName?: null | string;
+            prefix?: null | string;
+            avatarUrl?: null | string;
+            state?: components["schemas"]["UserState"];
+            /** Format: date-time */
+            frozenUntil?: null | string;
+            status?: components["schemas"]["UserStatus"];
+            device?: null | components["schemas"]["UserDeviceDTO"];
+            /** Format: date-time */
+            firstConnectedAt?: string;
+            /** Format: date-time */
+            lastConnectedAt?: string;
+            roleIds?: number[];
         };
         /** @enum {unknown} */
         UserKind: "User" | "Bot" | "DebugBot";

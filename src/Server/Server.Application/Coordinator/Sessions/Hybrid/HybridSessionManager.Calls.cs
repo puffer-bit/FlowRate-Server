@@ -60,6 +60,7 @@ public partial class HybridSessionManager
     private readonly TimeProvider _time;
     private readonly IChatSessionManager _callChats;
     private readonly IUserManager _callUsers;
+    private readonly IUserRelations _relations;
     private readonly IMessageSender _callSender;
     private readonly IConnectionsContext _callConnections;
 
@@ -88,6 +89,9 @@ public partial class HybridSessionManager
             if (chat.Kind == ChatKind.Direct && present.Count < 2
                 && request.Action is ChatCallAction.Start or ChatCallAction.Join or ChatCallAction.Ring)
                 return (ErrorCode.UserNotFound, null);
+            if (chat.Kind == ChatKind.Direct && request.Action is ChatCallAction.Start or ChatCallAction.Join or ChatCallAction.Ring
+                && chat.MemberIds.Any(id => id != request.SenderId && _relations.IsBlockedBetween(request.SenderId, id)))
+                return (ErrorCode.InsufficientPermissions, null);
 
             if (!_calls.TryGetValue(request.CallId, out var call))
             {
@@ -159,7 +163,8 @@ public partial class HybridSessionManager
         call.Devices[caller] = connectionId;
         call.Participants[caller] = new Participant(caller) { State = ChatCallParticipantState.Joined };
         _calls.TryAdd(call.Id, call);
-        var rung = present.Where(id => id != caller).Select(id => StartRing(call, id)).ToList();
+        // Who blocked the caller sees the call of the group and may join it, but it does not ring for them
+        var rung = present.Where(id => id != caller && !_relations.IsBlocked(id, caller)).Select(id => StartRing(call, id)).ToList();
         PublishCall(call, rung);
         return (null, call);
     }
@@ -211,7 +216,8 @@ public partial class HybridSessionManager
             return ErrorCode.InvalidValue;
         var targets = targetId is { } single ? [single]
             : present.Where(id => !call.IsJoined(id)).ToList();
-        PublishCall(call, targets.Select(id => StartRing(call, id)).ToList());
+        // Not an error: it would tell the sender about the block
+        PublishCall(call, targets.Where(id => !_relations.IsBlocked(id, userId)).Select(id => StartRing(call, id)).ToList());
         return null;
     }
 
@@ -355,6 +361,19 @@ public partial class HybridSessionManager
                 call.Participants.Remove(userId);
             }
             if (call.State == ChatCallState.Active) PublishCall(call, stopped);
+        }
+        finally { _callsLock.Release(); }
+    }
+
+    public async Task EndDirectCallAsync(int userId, int otherUserId)
+    {
+        await _callsLock.WaitAsync();
+        try
+        {
+            foreach (var call in _calls.Values.Where(c => c.State == ChatCallState.Active).ToList())
+                if (_callChats.TryGetSession(call.ChatId, out var chat) && chat.Kind == ChatKind.Direct
+                    && chat.MemberIds.Contains(userId) && chat.MemberIds.Contains(otherUserId))
+                    await FinishCallAsync(call, null, userId);
         }
         finally { _callsLock.Release(); }
     }

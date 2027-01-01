@@ -33,6 +33,7 @@ public class PushNotifierTests
     private readonly Mock<IUserManager> _users = new();
     private readonly Mock<IChatSessionManager> _chats = new();
     private readonly RecordingSender _sender = new();
+    private readonly TestRelations _relations = new();
 
     public PushNotifierTests()
     {
@@ -83,7 +84,7 @@ public class PushNotifierTests
         permissions.Setup(p => p.PermissionsInAsync(It.IsAny<int>(), It.IsAny<Core.Models.SessionModel>()))
             .ReturnsAsync(Permission.All);
         var notifier = new PushNotifier(NullLogger.Instance, CoordinatorId, sender ?? _sender, _devices.Object,
-            _users.Object, _chats.Object, permissions.Object);
+            _users.Object, _relations, _chats.Object, permissions.Object);
 
         await notifier.HandleAsync(new ChatSessionMessageAddedEvent(ChatId, message));
         await notifier.DrainAsync();
@@ -95,7 +96,7 @@ public class PushNotifierTests
     public async Task CallPush_GoesToRecipientIncludingConnectedPhones_WithExpiryAndShortTtl(int recipient)
     {
         using var notifier = new PushNotifier(NullLogger.Instance, CoordinatorId, _sender, _devices.Object,
-            _users.Object, _chats.Object, Mock.Of<ICoordinatorPermissions>());
+            _users.Object, _relations, _chats.Object, Mock.Of<ICoordinatorPermissions>());
         var now = DateTimeOffset.UtcNow;
         var id = Guid.NewGuid();
         var call = new Shared.Models.DataTransferObjects.ChatCallDTO(id, ChatId, AuthorId,
@@ -116,6 +117,38 @@ public class PushNotifierTests
         Assert.Equal(2, stopped.RootElement.GetProperty("callState").GetInt32());
         Assert.Equal("Friends", stopped.RootElement.GetProperty("chatName").GetString());
         await notifier.DrainAsync();
+    }
+
+    [Fact]
+    public async Task Message_OfABlockedAuthor_IsNotPushed_EvenWithAMention()
+    {
+        _relations.Block(OfflineUserId, AuthorId);
+        await Publish(Message($"<@{OfflineUserId}> <@everyone>"));
+        Assert.Empty(_sender.Sent);
+    }
+
+    private static ChatMessageModel Forwarded(string text, int authorId)
+    {
+        var message = ChatMessageModel.Create(ChatId + 1, authorId, DateTimeOffset.UtcNow,
+            new ChatTextContentModel { Text = text }).Forward(ChatId, AuthorId, DateTimeOffset.UtcNow, [], [], null);
+        message.Id = 43;
+        return message;
+    }
+
+    [Fact]
+    public async Task ForwardedMessage_OfABlockedAuthor_IsNotPushed()
+    {
+        _relations.Block(OfflineUserId, 77);
+        await Publish(Forwarded("hello", 77));
+        Assert.Empty(_sender.Sent);
+    }
+
+    [Fact]
+    public async Task ForwardedMention_IsPushedAsAnOrdinaryMessage()
+    {
+        await Publish(Forwarded("<@everyone> hello", 77));
+        using var json = JsonDocument.Parse(PushCipher.Decrypt(Key, Assert.Single(_sender.Sent).Payload));
+        Assert.False(json.RootElement.TryGetProperty("mention", out _));
     }
 
     [Fact]

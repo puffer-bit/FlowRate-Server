@@ -293,7 +293,15 @@ public sealed class SqlitePostgreSqlImportTests : IDisposable
         source.ChatReadStates.Add(new ChatReadStateEntity { UserId = 101, ChatId = 31, LastReadMessageId = 401 });
         source.ChatReadMarks.Add(new ChatReadMarkEntity { UserId = 101, ChatId = 31, UpToMessageId = 401, ReadAt = Now });
         source.MediaUploads.Add(new MediaUploadEntity { Id = "upload", CoordinatorInstanceId = "coordinator", OwnerUserId = 101, ChatId = 31, Kind = MediaUploadKind.File, MimeType = "text/plain", Size = 200, State = MediaUploadState.Attached, CreatedAt = Now, MessageId = 401 });
+        source.UserRelations.Add(new UserRelationEntity { OwnerUserId = 101, TargetUserId = 101, IsContact = true, IsBlocked = true });
         source.PushDevices.Add(new PushDeviceEntity { Id = 501, CoordinatorInstanceId = "coordinator", UserId = 101, Token = "push-token", KeyId = new string('a', 32), Key = new byte[32], UpdatedTime = Now });
+        source.Reports.Add(new ReportEntity
+        {
+            Id = 601, CoordinatorInstanceId = "coordinator", TargetUserId = 101, CreatedAt = Now, MessageId = 401, ChatId = 31,
+            ChatKind = ChatKind.ServerChannel, ChatName = "chat", Text = "text", SentAt = Now,
+            Complaints = [new ReportComplaintEntity { UserId = 101, Reason = ReportReason.Other, Comment = "comment", CreatedAt = Now }],
+            Files = [new ReportFileEntity { Id = 602, FileName = "cat.png", MimeType = "image/png", Size = 5, PreviewUploadId = "copy" }]
+        });
         source.GlobalBans.Add(new BanEntity { Id = SessionId, CoordinatorId = "coordinator", Kind = BanKind.Ip, Address = "192.0.2.2", Reason = "abuse", CreatedBy = 101, CreatedAt = Now, PreviousState = UserState.Normal });
         var panelAccount = new PanelAccountEntity
         {

@@ -8,6 +8,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Net.Http.Headers;
 using Server.Application.Coordinator.LinkPreviews;
 using Server.Application.Coordinator.Media;
+using Server.Application.Coordinator.Moderation;
 using Server.Core.Models.Media;
 using Shared.Models.Media;
 using Shared.Validation;
@@ -34,14 +35,16 @@ public sealed class MediaHttpEndpoints : IMediaHttpEndpoints
     private readonly IMediaService _media;
     private readonly TusDiskMediaStorage _storage;
     private readonly LinkPreviewService? _linkPreviews;
+    private readonly ReportService? _reports;
 
     public MediaHttpEndpoints(ILogger logger, IMediaService media, TusDiskMediaStorage storage,
-        LinkPreviewService? linkPreviews = null)
+        LinkPreviewService? linkPreviews = null, ReportService? reports = null)
     {
         _logger = logger;
         _media = media;
         _storage = storage;
         _linkPreviews = linkPreviews;
+        _reports = reports;
     }
 
     public void Map(IEndpointRouteBuilder endpoints)
@@ -51,6 +54,7 @@ public sealed class MediaHttpEndpoints : IMediaHttpEndpoints
         endpoints.MapGet(MediaEndpoints.Files + "/{id:int}", (RequestDelegate)GetFileAsync);
         endpoints.MapGet(MediaEndpoints.Avatars + "/{id}", (RequestDelegate)GetAvatarAsync);
         endpoints.MapGet(MediaEndpoints.LinkPreviewImages + "/{id:int}", (RequestDelegate)GetLinkPreviewImageAsync);
+        endpoints.MapGet(MediaEndpoints.Reports + "/{id}", (RequestDelegate)GetReportImageAsync);
     }
 
     private DefaultTusConfiguration CreateTusConfiguration() => new()
@@ -194,14 +198,10 @@ public sealed class MediaHttpEndpoints : IMediaHttpEndpoints
         if (!await TryAuthorizeReadAsync(context))
             return;
 
-        var uploadId = context.Request.RouteValues["id"]?.ToString();
-        if (uploadId is not { Length: Limits.MediaUploadIdLength * 2 } || !uploadId.All(char.IsAsciiHexDigit))
-        {
-            context.Response.StatusCode = StatusCodes.Status400BadRequest;
+        if (!TryReadUploadId(context, out var uploadId))
             return;
-        }
 
-        var file = await _media.OpenAvatarAsync(uploadId.ToLowerInvariant(), context.RequestAborted);
+        var file = await _media.OpenAvatarAsync(uploadId, context.RequestAborted);
         if (file == null)
         {
             context.Response.StatusCode = StatusCodes.Status404NotFound;
@@ -209,6 +209,32 @@ public sealed class MediaHttpEndpoints : IMediaHttpEndpoints
         }
 
         await SendFileAsync(context, file);
+    }
+
+    private async Task GetReportImageAsync(HttpContext context)
+    {
+        if (!await TryAuthorizeReadAsync(context) || !TryReadUploadId(context, out var uploadId))
+            return;
+
+        var file = _reports == null ? null
+            : await _reports.OpenPreviewAsync((int)context.Items[UserIdItem]!, uploadId, context.RequestAborted);
+        if (file == null)
+        {
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            return;
+        }
+
+        await SendFileAsync(context, file);
+    }
+
+    /// <summary>Reads the id of an upload in the path; answers 400 itself when it is not one.</summary>
+    private static bool TryReadUploadId(HttpContext context, out string uploadId)
+    {
+        uploadId = context.Request.RouteValues["id"]?.ToString()?.ToLowerInvariant() ?? string.Empty;
+        if (uploadId.Length == Limits.MediaUploadIdLength * 2 && uploadId.All(char.IsAsciiHexDigit))
+            return true;
+        context.Response.StatusCode = StatusCodes.Status400BadRequest;
+        return false;
     }
 
     // The image of a page anyone could open: every user with media access may have it

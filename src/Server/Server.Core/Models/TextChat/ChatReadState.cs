@@ -7,7 +7,7 @@ namespace Server.Core.Models.TextChat;
 public record ChatReadState(int ChatId, int LastReadMessageId, int UnreadCount, int MentionCount,
     int PeerReadMessageId = 0);
 
-public record ChatUnreadMessage(int Id, string? Text);
+public record ChatUnreadMessage(int Id, string? Text, bool IsForwarded = false);
 
 /// <summary>The position after a move and whether it went forward.</summary>
 public record ChatReadMove(int Position, bool Moved);

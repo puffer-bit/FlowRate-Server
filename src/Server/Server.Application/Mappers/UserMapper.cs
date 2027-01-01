@@ -38,6 +38,10 @@ public static class UserMapperExtensions
         };
     }
 
+    /// <param name="user">The user the relation is about.</param>
+    public static UserRelationDTO ToDto(this UserRelation relation, UserModel? user) =>
+        new(user.ToDto(relation.OwnerUserId), relation.IsContact, relation.IsBlocked);
+
     public static UserDeviceDTO ToDto(this UserDevice device) =>
         new(device.Platform, device.OsVersion, device.Architecture, device.AppVersion);
 }

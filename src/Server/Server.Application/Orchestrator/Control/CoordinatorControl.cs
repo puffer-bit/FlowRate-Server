@@ -1,6 +1,7 @@
 using Server.Application.Abstractions.Persistence;
 using Server.Application.Abstractions.Security;
 using Server.Application.Coordinator.Authentication;
+using Server.Application.Coordinator.Moderation;
 using Server.Application.Coordinator.Roles;
 using Server.Application.Mappers;
 using Server.Core.Models.Roles;
@@ -49,6 +50,11 @@ public sealed class CoordinatorControl(
             ? await running.EndDeviceAsync(userId, deviceId)
             : null;
 
+    public async Task<ControlResult> DeleteUserAsync(string coordinatorId, int userId) =>
+        orchestrator.GetCoordinator(coordinatorId) is { } running
+            ? new(true, await running.DeleteUserAsync(userId))
+            : ControlResult.NotRunning;
+
     public async Task<IssuedLoginCode?> IssueLoginCodeAsync(string coordinatorId, int userId) =>
         orchestrator.GetCoordinator(coordinatorId) is { } running
             ? await running.IssueLoginCodeAsync(userId)
@@ -58,6 +64,8 @@ public sealed class CoordinatorControl(
         orchestrator.GetCoordinator(coordinatorId) is { } running
             ? (await running.Roles.LoadAsync(ct)).Roles
             : (await roles.GetByCoordinatorAsync(coordinatorId, ct)).OrderBy(role => role.Position).ToList();
+
+    public ReportService? ReportsOf(string coordinatorId) => orchestrator.GetCoordinator(coordinatorId)?.Reports;
 
     public IRoleService? RolesOf(string coordinatorId) => orchestrator.GetCoordinator(coordinatorId)?.Roles;
 

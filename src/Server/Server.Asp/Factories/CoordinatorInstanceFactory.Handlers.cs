@@ -77,7 +77,9 @@ public partial class CoordinatorInstanceFactory
         UserSessions Devices,
         IPushSender PushSender,
         IRoleService Roles,
-        IUserSecurityService UserSecurity)
+        IUserSecurityService UserSecurity,
+        IUserRelations Relations,
+        ReportService Reports)
     {
         /// <summary>One per coordinator: logins and security changes count wrong proofs of an account together.</summary>
         public AccountProofThrottle ProofThrottle { get; } = new(Time);
@@ -110,7 +112,10 @@ public partial class CoordinatorInstanceFactory
         yield return new DeviceLinkApproveHandler(p.Sender, p.Connections, deviceLinks, userLogin);
     }
 
-    /// <summary>Password, two-factor, passkeys and the recovery key of the user.</summary>
+    private UserRemoval RemovalOf(Parts p) =>
+        new(p.Logger, p.UserManager, p.Media, Get<IPushDeviceRepository>(), p.Id);
+
+    /// <summary>Password, two-factor, passkeys, the recovery key and the deletion of the account of the user.</summary>
     private IEnumerable<IMessageHandler> SecurityHandlers(Parts p)
     {
         var users = Get<IUserRepository>();
@@ -124,6 +129,7 @@ public partial class CoordinatorInstanceFactory
         yield return new UserPasskeyRegisterHandler(p.Sender, securityReplies);
         yield return new UserPasskeyDeleteHandler(p.Sender, securityReplies);
         yield return new UserRecoveryKeyResetHandler(p.Sender, securityReplies, users);
+        yield return new UserDeleteAccountHandler(p.Logger, p.Sender, securityReplies, RemovalOf(p), p.Connections);
     }
 
     /// <summary>Creating, changing and arranging sessions and groups.</summary>
@@ -167,7 +173,7 @@ public partial class CoordinatorInstanceFactory
         yield return New<HybridSessionSetMicrophoneMuteHandler>(p.HybridSessions, p.Sender);
         yield return New<HybridSessionSetSoundMuteHandler>(p.HybridSessions, p.Sender);
         yield return New<HybridSessionSetAfkHandler>(p.HybridSessions, p.Sender);
-        yield return New<HybridSessionPokeHandler>(p.HybridSessions, p.Sender);
+        yield return New<HybridSessionPokeHandler>(p.HybridSessions, p.Sender, p.Relations);
         yield return new HybridSessionMovePeerHandler(p.HybridSessions, p.Permissions, p.Sender);
     }
 
@@ -175,6 +181,7 @@ public partial class CoordinatorInstanceFactory
     private IEnumerable<IMessageHandler> ChatHandlers(Parts p)
     {
         yield return New<SendMessageHandler>(p.ChatSessions, p.Sender, p.UserManager);
+        yield return new ForwardMessageHandler(p.ChatSessions, p.Permissions, p.Sender);
         yield return New<SetMessageReactionHandler>(p.ChatSessions, p.Sender);
         yield return New<EditTextMessageHandler>(p.ChatSessions, p.Sender);
         yield return new DeleteTextMessageHandler(p.ChatSessions, p.Sender, p.Permissions);
@@ -187,16 +194,24 @@ public partial class CoordinatorInstanceFactory
         yield return new ChatReadStatesHandler(p.ReadService, p.Sender);
         yield return new ChatMarkReadHandler(p.ReadService, p.Sender);
         yield return new ChatMessageReadersHandler(p.ReadService, p.Sender);
-        yield return new ChatTypingHandler(p.ChatSessions, p.UserManager, p.Visibility, p.Sender);
+        yield return new ChatTypingHandler(p.ChatSessions, p.UserManager, p.Relations, p.Visibility, p.Sender);
     }
 
-    /// <summary>Users, bots, bans and push tokens.</summary>
+    /// <summary>Users, contacts and blocks, reports, bots, bans and push tokens.</summary>
     private IEnumerable<IMessageHandler> UserHandlers(Parts p)
     {
         yield return new SessionInfoHandler(p.Visibility, p.SessionLayout, p.Sender, p.HybridSessions);
         yield return New<UserActionHandler>(p.Sender, p.UserManager, p.Logger);
         yield return new UserSearchHandler(p.Sender, p.UserManager);
         yield return new UserListHandler(p.Sender, p.UserManager);
+        yield return new UserRelationsHandler(p.Relations, p.UserManager, p.Sender);
+        yield return new SetContactHandler(p.Relations, p.UserManager, p.Sender);
+        yield return new SetBlockedHandler(p.Relations, p.UserManager, p.ReadService, p.HybridSessions, p.Sender);
+        yield return new ReportMessageHandler(p.Reports, p.Sender);
+        yield return new ReportUserHandler(p.Reports, p.Sender);
+        yield return new ReportsHandler(p.Reports, p.Sender);
+        yield return new SetReportClosedHandler(p.Reports, p.Sender);
+        yield return new DeleteReportedMessageHandler(p.Reports, p.Sender);
         yield return New<ChangeUserNameHandler>(p.Sender, p.UserManager, p.Logger);
         yield return new SetAvatarHandler(p.Logger, p.Sender, p.UserManager, p.Media);
         yield return new SetUserStatusHandler(p.Logger, p.Sender, p.UserManager);
@@ -205,13 +220,13 @@ public partial class CoordinatorInstanceFactory
         yield return new BansHandler(p.Sender, p.Moderation);
         yield return new RevokeBanHandler(p.Sender, p.Moderation);
         yield return new BanHandler(p.Sender, p.UserManager, p.Moderation);
-        yield return new DeleteUserHandler(p.Logger, p.Sender, p.UserManager, p.Connections);
+        yield return new DeleteUserHandler(p.Logger, p.Sender, RemovalOf(p), p.Connections);
         var botLoginCodes = new BotLoginCodes(p.Id,
             Get<IUserLoginCodeRepository>(), p.Time);
         yield return new BotsHandler(p.Sender, p.UserManager);
         yield return new CreateBotHandler(p.Logger, p.Sender, p.UserManager, botLoginCodes);
         yield return new BotLoginCodeHandler(p.Logger, p.Sender, p.UserManager, p.Devices, botLoginCodes);
-        yield return new DeleteBotHandler(p.Logger, p.Sender, p.UserManager, p.Connections);
+        yield return new DeleteBotHandler(p.Logger, p.Sender, p.UserManager, RemovalOf(p), p.Connections);
         yield return New<RegisterPushTokenHandler>(p.Logger, p.Sender, p.Id,
             p.PushSender);
         yield return New<UnregisterPushTokenHandler>(p.Logger, p.Sender, p.Id);

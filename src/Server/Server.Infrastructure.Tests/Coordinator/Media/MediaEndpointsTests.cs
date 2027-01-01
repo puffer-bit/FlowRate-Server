@@ -58,6 +58,7 @@ public sealed class MediaEndpointsTests : IDisposable
     private bool _attachmentsAllowed = true;
     // Users missing here are normal users; null marks a deleted one
     private readonly Dictionary<int, UserModel?> _users = new();
+    private readonly TusDiskMediaStorage _storage;
 
     public MediaEndpointsTests()
     {
@@ -102,7 +103,7 @@ public sealed class MediaEndpointsTests : IDisposable
                 ? user
                 : UserModel.Create(Coordinator, $"user{id}", null, DateTimeOffset.UtcNow));
 
-        var storage = new TusDiskMediaStorage(Path.Combine(_root, "files"));
+        var storage = _storage = new TusDiskMediaStorage(Path.Combine(_root, "files"));
         var permissions = new Mock<ICoordinatorPermissions>();
         permissions.Setup(p => p.PermissionsInAsync(It.IsAny<int>(), It.IsAny<Server.Core.Models.SessionModel>()))
             .ReturnsAsync(Permission.All);
@@ -296,6 +297,27 @@ public sealed class MediaEndpointsTests : IDisposable
     {
         using var response = await CreateAsync(10, MediaUploadMetadata.KindFile, "text/html; charset=utf-8");
         Assert.Equal(HttpStatusCode.UnsupportedMediaType, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task ACopiedFile_IsServedAfterTheFirstOneIsDeleted()
+    {
+        var uploadId = await UploadAsync(Png, MediaUploadMetadata.KindFile, "application/zip");
+        await SendFileMessageAsync(uploadId, "a.zip", Png.Length);
+        var copyId = Guid.NewGuid().ToString("n");
+        await _uploads.AddAsync((await _uploads.GetAsync(uploadId))! with
+        {
+            Id = copyId, State = MediaUploadState.Completed, MessageId = null
+        });
+
+        Assert.True(await _storage.CopyAsync(uploadId, copyId));
+        Assert.False(await _storage.CopyAsync(new string('0', 32), Guid.NewGuid().ToString("n")));
+        var fileId = await SendFileMessageAsync(copyId, "a.zip", Png.Length);
+        await _storage.DeleteAsync(uploadId);
+
+        Assert.Equal(Png, await _http.GetByteArrayAsync($"{MediaEndpoints.Files}/{fileId}"));
+        await _storage.DeleteAsync(copyId);
+        Assert.Null(await _storage.OpenReadAsync(copyId));
     }
 
     [Fact]

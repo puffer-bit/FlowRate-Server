@@ -35,8 +35,10 @@ public class ChatSessionManager : IChatSessionManager
     private readonly IMediaUploadRepository _mediaUploads;
     private readonly IMediaStorage _mediaStorage;
     private readonly IUserManager _users;
+    private readonly IUserRelations _relations;
     private readonly string _coordinatorInstanceId;
     private readonly ChatAttachmentResolver _attachments;
+    private readonly ChatAttachmentCopier _attachmentCopier;
     private readonly ChatHistoryReader _history;
 
     private readonly ConcurrentDictionary<int, ChatSessionModel> _sessions = new();
@@ -56,6 +58,7 @@ public class ChatSessionManager : IChatSessionManager
         IMediaUploadRepository mediaUploads,
         IMediaStorage mediaStorage,
         IUserManager users,
+        IUserRelations relations,
         string coordinatorInstanceId,
         Func<CoordinatorMediaSettings>? mediaSettings = null)
     {
@@ -66,9 +69,11 @@ public class ChatSessionManager : IChatSessionManager
         _mediaUploads = mediaUploads;
         _mediaStorage = mediaStorage;
         _users = users;
+        _relations = relations;
         _coordinatorInstanceId = coordinatorInstanceId;
-        _attachments = new ChatAttachmentResolver(logger, mediaUploads, mediaStorage, coordinatorInstanceId,
-            mediaSettings ?? (() => CoordinatorMediaSettings.Default));
+        mediaSettings ??= () => CoordinatorMediaSettings.Default;
+        _attachments = new ChatAttachmentResolver(logger, mediaUploads, mediaStorage, coordinatorInstanceId, mediaSettings);
+        _attachmentCopier = new ChatAttachmentCopier(mediaUploads, mediaStorage, coordinatorInstanceId, mediaSettings);
         _history = new ChatHistoryReader(logger, messagesRepository, _writeLocks, _sessions.ContainsKey);
     }
 
@@ -99,6 +104,11 @@ public class ChatSessionManager : IChatSessionManager
             if (kind == ChatKind.Direct && _sessions.Values.FirstOrDefault(s =>
                     s.Kind == ChatKind.Direct && s.MemberIds.SetEquals(members)) is { } existing)
                 return (null, existing);
+            // Who blocked the creator is not brought into a chat with them, and the creator writes to no one they blocked
+            if (kind == ChatKind.Direct
+                    ? _relations.IsBlockedBetween(members[0], members[1])
+                    : kind == ChatKind.Group && members.Any(id => _relations.IsBlocked(id, userId)))
+                return (ErrorCode.InsufficientPermissions, null);
             if (kind == ChatKind.ServerChannel && _sessions.Values.Any(s => !s.IsPrivate && s.Name == request.Name))
                 return (ErrorCode.NameTaken, null);
 
@@ -188,6 +198,8 @@ public class ChatSessionManager : IChatSessionManager
             if (!leave && chat.OwnerUserId != userId) return ErrorCode.InsufficientPermissions;
             if (members.Length is < 1 or > 100 || !members.Contains(leave ? chat.OwnerUserId : ownerId))
                 return ErrorCode.InvalidValue;
+            if (members.Except(chat.MemberIds).Any(id => _relations.IsBlocked(id, userId)))
+                return ErrorCode.InsufficientPermissions;
             var changed = new ChatSessionModel(chat.Id, chat.CoordinatorInstanceId, leave ? chat.Name : name,
                 chat.CreatorUserId, leave ? chat.OwnerUserId : ownerId, chat.Options,
                 chat.Description, chat.AvatarUrl, chat.IsArchived);
@@ -266,7 +278,7 @@ public class ChatSessionManager : IChatSessionManager
                 return (ErrorCode.ChatNotFound, null);
 
             // A repeat is answered before its uploads are looked at: the first copy took them already
-            if (await FindSentAsync(sessionId, message, senderUserId) is { } sent)
+            if (await FindSentAsync(sessionId, message.ClientMessageId, senderUserId) is { } sent)
                 return (null, sent);
 
             if (!chat.CanPost)
@@ -293,25 +305,74 @@ public class ChatSessionManager : IChatSessionManager
                 messageModel.ReplyTo(repliedMessage);
             }
 
-            using var writing = await _writeLocks.EnterAsync(sessionId);
-            if (!MayWrite(chat, senderUserId))
-                return (ErrorCode.InsufficientPermissions, null);
-            // Two copies of one message may have raced to the lock
-            if (await FindSentAsync(sessionId, message, senderUserId) is { } raced)
-                return (null, raced);
+            return await StoreNewAsync(chat, messageModel);
+        });
 
-            ChatMessageModel stored;
+    public Task<(ErrorCode? result, ChatMessageModel? message)> ForwardMessageAsync(int sessionId, int sourceSessionId,
+        int messageId, int userId, Guid? clientMessageId = null) =>
+        _logger.GuardAsync<ChatMessageModel>("forwarding a chat message", async () =>
+        {
+            if (!_sessions.TryGetValue(sessionId, out var chat))
+                return (ErrorCode.ChatNotFound, null);
+            if (await FindSentAsync(sessionId, clientMessageId, userId) is { } sent)
+                return (null, sent);
+
+            if (!chat.CanPost)
+                return (ErrorCode.ChatReadOnly, null);
+            if (await IsPeerDeletedAsync(chat, userId))
+                return (ErrorCode.UserNotFound, null);
+            // Checked again when the message is stored; here it saves copying the files for nothing
+            if (!MayWrite(chat, userId))
+                return (ErrorCode.InsufficientPermissions, null);
+
+            var source = await _messagesRepository.GetOfChatAsync(sourceSessionId, messageId);
+            if (source == null || source.IsDeleted)
+                return (ErrorCode.MessageNotFound, null);
+            if (!source.CanBeForwarded)
+                return (ErrorCode.InsufficientPermissions, null);
+            if (source.HasAttachments && !chat.Options.IsAttachmentsAllowed)
+                return (ErrorCode.AttachmentsNotAllowed, null);
+
+            var (copyResult, images, files) = await _attachmentCopier.CopyAsync(source, sessionId, userId);
+            if (copyResult != null)
+                return (copyResult, null);
+
             try
             {
-                stored = await _messagesRepository.AddAsync(messageModel);
+                return await StoreNewAsync(chat,
+                    source.Forward(sessionId, userId, DateTimeOffset.UtcNow, images, files, clientMessageId));
             }
-            catch (MediaUploadUnavailableException)
+            finally
             {
-                return (ErrorCode.AttachmentNotReady, null);
+                // The message may not have been stored, or a copy of it was stored first
+                await _attachmentCopier.RemoveUnattachedAsync(images, files);
             }
-            await PublishAddedMessageAsync(chat, stored, senderUserId);
-            return (null, stored);
         });
+
+    /// <summary>Stores a new message and tells about it.</summary>
+    /// <returns>Why it was not stored, or the message; the earlier one when a copy of it was stored first.</returns>
+    private async Task<(ErrorCode? result, ChatMessageModel? message)> StoreNewAsync(ChatSessionModel chat,
+        ChatMessageModel message)
+    {
+        using var writing = await _writeLocks.EnterAsync(chat.Id);
+        if (!MayWrite(chat, message.SenderUserId))
+            return (ErrorCode.InsufficientPermissions, null);
+        // Two copies of one message may have raced to the lock
+        if (await FindSentAsync(chat.Id, message.ClientMessageId, message.SenderUserId) is { } raced)
+            return (null, raced);
+
+        ChatMessageModel stored;
+        try
+        {
+            stored = await _messagesRepository.AddAsync(message);
+        }
+        catch (MediaUploadUnavailableException)
+        {
+            return (ErrorCode.AttachmentNotReady, null);
+        }
+        await PublishAddedMessageAsync(chat, stored, message.SenderUserId);
+        return (null, stored);
+    }
 
     /// <summary>Server-only entry point for the call lifecycle; never exposed as a client command.</summary>
     public Task<ErrorCode?> AddCallSystemMessageAsync(int sessionId, ChatSystemContent content) =>
@@ -459,13 +520,16 @@ public class ChatSessionManager : IChatSessionManager
         await _coordinatorEventBus.PublishAsync(new ChatSessionMessageAddedEvent(chat.Id, message));
     }
 
-    private static bool MayWrite(ChatSessionModel chat, int userId) =>
-        !chat.IsPrivate || chat.MemberIds.Contains(userId);
+    // In a direct chat a block closes it to both, for changes of old messages too: an edit says something as well
+    private bool MayWrite(ChatSessionModel chat, int userId) =>
+        (!chat.IsPrivate || chat.MemberIds.Contains(userId))
+        && (chat.Kind != ChatKind.Direct
+            || !chat.MemberIds.Any(id => id != userId && _relations.IsBlockedBetween(userId, id)));
 
     /// <summary>The message as it was stored, when the author sent it to the chat before.</summary>
-    private async Task<ChatMessageModel?> FindSentAsync(int sessionId, NewChatMessageModel message, int senderUserId) =>
-        message.ClientMessageId is { } clientMessageId
-            ? await _messagesRepository.GetByClientMessageIdAsync(sessionId, senderUserId, clientMessageId)
+    private async Task<ChatMessageModel?> FindSentAsync(int sessionId, Guid? clientMessageId, int senderUserId) =>
+        clientMessageId is { } id
+            ? await _messagesRepository.GetByClientMessageIdAsync(sessionId, senderUserId, id)
             : null;
 
     // A direct chat stays with a deleted member, and nobody is left to read what is sent to it

@@ -64,7 +64,7 @@ public class HybridSessionMovePeerTests : IDisposable
 
         _manager = new HybridSessionManager(NullLogger.Instance, _events, factory.Object,
             Mock.Of<ISFUNodeSelector>(), repository.Object, Mock.Of<IChatSessionManager>(), Mock.Of<IUserManager>(),
-            Mock.Of<IMessageSender>(), Mock.Of<IConnectionsContext>(), _time, _ => Task.CompletedTask, "coordinator");
+            TestRelations.None, Mock.Of<IMessageSender>(), Mock.Of<IConnectionsContext>(), _time, _ => Task.CompletedTask, "coordinator");
         _manager.LoadAsync().GetAwaiter().GetResult();
     }
 

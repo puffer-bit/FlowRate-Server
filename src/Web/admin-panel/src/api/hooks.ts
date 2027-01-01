@@ -21,6 +21,7 @@ import {
   getUserSecurity,
   getUserDevices,
   revokeUserDevice,
+  deleteUser,
   createLoginCode,
   isConflict,
   offerTwoFactor,
@@ -213,6 +214,15 @@ export const useRevokeUserDevice = (id: string, userId: number) => {
   return useMutation({
     mutationFn: (deviceId: string) => revokeUserDevice(id, userId, deviceId),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.userDevices(id, userId) }),
+  })
+}
+
+export const useDeleteUser = (id: string) => {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (userId: number) => deleteUser(id, userId),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.coordinatorUsers(id) }),
   })
 }
 

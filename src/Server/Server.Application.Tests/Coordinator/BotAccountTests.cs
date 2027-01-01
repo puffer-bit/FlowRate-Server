@@ -1,3 +1,4 @@
+using Server.Application.Coordinator.Media;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using Moq;
@@ -403,6 +404,8 @@ public class BotHandlerTests
     {
         _userManager.Setup(u => u.DeleteUser(BotId)).ReturnsAsync((ErrorCode?)null);
         var handler = new DeleteBotHandler(NullLogger.Instance, _sender.Object, _userManager.Object,
+            new UserRemoval(NullLogger.Instance, _userManager.Object, Mock.Of<IMediaService>(),
+                Mock.Of<IPushDeviceRepository>(), Coordinator),
             _connections.Object);
 
         await handler.HandleMessage(From(new CoordinatorDeleteBotRequest(BotId)), "connection");
@@ -415,6 +418,8 @@ public class BotHandlerTests
     public async Task DeleteBot_OfAPerson_DeletesNoOne()
     {
         var handler = new DeleteBotHandler(NullLogger.Instance, _sender.Object, _userManager.Object,
+            new UserRemoval(NullLogger.Instance, _userManager.Object, Mock.Of<IMediaService>(),
+                Mock.Of<IPushDeviceRepository>(), Coordinator),
             _connections.Object);
 
         await handler.HandleMessage(From(new CoordinatorDeleteBotRequest(PersonId)), "connection");

@@ -18,6 +18,9 @@ public class ChatMessageEntity
     /// <summary>Given by the author's client; unique per chat and author when set.</summary>
     public Guid? ClientMessageId { get; set; }
 
+    /// <summary>The first author of a forwarded message.</summary>
+    public int? ForwardedFromUserId { get; set; }
+
     public DateTimeOffset SentTime { get; set; }
     public DateTimeOffset? DelayedSentTime { get; set; }
     public DateTimeOffset? DisposeTime { get; set; }

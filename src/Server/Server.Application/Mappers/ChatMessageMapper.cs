@@ -20,7 +20,8 @@ public static class ChatMessageMapperExtensions
     public static ChatMessageDTO ToDto(this ChatMessageModel? model)
     {
         if (model == null) return null!;
-        var mentions = ChatMentions.Find(model.TextContent?.Text);
+        // The mentions of a forwarded text were for the chat it came from
+        var mentions = model.IsForwarded ? [] : ChatMentions.Find(model.TextContent?.Text);
         return new ChatMessageDTO
         {
             Id = model.Id,
@@ -28,6 +29,7 @@ public static class ChatMessageMapperExtensions
             Revision = model.Revision,
             SenderUserId = model.SenderUserId,
             ClientMessageId = model.ClientMessageId,
+            ForwardedFromUserId = model.ForwardedFromUserId,
             SentAt = model.SentTime,
             ScheduledAt = model.DelayedSentTime,
             ExpiresAt = model.DisposeTime,

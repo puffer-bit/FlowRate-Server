@@ -44,6 +44,7 @@ public partial class HybridSessionManager : IHybridSessionManager
         IVideoSessionRepository sessionRepository,
         IChatSessionManager chats,
         IUserManager users,
+        IUserRelations relations,
         IMessageSender messageSender,
         IConnectionsContext connections,
         TimeProvider time,
@@ -52,6 +53,7 @@ public partial class HybridSessionManager : IHybridSessionManager
     {
         _callChats = chats;
         _callUsers = users;
+        _relations = relations;
         _callSender = messageSender;
         _callConnections = connections;
         _time = time;

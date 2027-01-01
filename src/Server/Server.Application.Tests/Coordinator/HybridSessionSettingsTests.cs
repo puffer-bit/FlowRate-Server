@@ -52,7 +52,7 @@ public class HybridSessionSettingsTests
 
         var manager = new HybridSessionManager(NullLogger.Instance, _events, factory.Object,
             Mock.Of<ISFUNodeSelector>(), _repository.Object, Mock.Of<IChatSessionManager>(), Mock.Of<IUserManager>(),
-            Mock.Of<IMessageSender>(), Mock.Of<IConnectionsContext>(), TimeProvider.System, _ => Task.CompletedTask,
+            TestRelations.None, Mock.Of<IMessageSender>(), Mock.Of<IConnectionsContext>(), TimeProvider.System, _ => Task.CompletedTask,
             "coordinator");
         await manager.LoadAsync();
         return manager;

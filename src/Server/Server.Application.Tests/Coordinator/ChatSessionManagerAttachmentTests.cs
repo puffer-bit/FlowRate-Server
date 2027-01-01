@@ -53,7 +53,7 @@ public class ChatSessionManagerAttachmentTests
             });
 
         _manager = new ChatSessionManager(NullLogger.Instance, _events, _chats.Object, _messages.Object,
-            _uploads.Object, _storage.Object, Mock.Of<IUserManager>(), Coordinator, () => _media);
+            _uploads.Object, _storage.Object, Mock.Of<IUserManager>(), TestRelations.None, Coordinator, () => _media);
     }
 
     private async Task<int> CreateChat(bool attachmentsAllowed = true)

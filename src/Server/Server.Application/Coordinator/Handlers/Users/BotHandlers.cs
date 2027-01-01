@@ -102,7 +102,7 @@ public sealed class BotLoginCodeHandler(ILogger logger, IMessageSender messageSe
 
 /// <summary>Deletes a bot as <see cref="DeleteUserHandler"/> deletes a user.</summary>
 public sealed class DeleteBotHandler(ILogger logger, IMessageSender messageSender, IUserManager userManager,
-    IConnectionManager connectionManager) : IMessageHandler<CoordinatorDeleteBotRequest>
+    UserRemoval removal, IConnectionManager connectionManager) : IMessageHandler<CoordinatorDeleteBotRequest>
 {
     public async Task<HandleMessageResult> HandleMessage(CoordinatorDeleteBotRequest? request, string connectionId)
     {
@@ -116,7 +116,7 @@ public sealed class DeleteBotHandler(ILogger logger, IMessageSender messageSende
         }
 
         var connections = connectionManager.GetUserConnections(bot.Id);
-        var result = await userManager.DeleteUser(bot.Id);
+        var result = await removal.RemoveAsync(bot.Id);
         messageSender.SendMessageById(connectionId, request.Answer(result, request.ToResponse));
         if (result != null)
         {

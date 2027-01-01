@@ -1,6 +1,6 @@
 # Roles and permissions
 
-Each coordinator has its own roles, which work like Discord roles. A role is a named set of permissions with a
+Each coordinator has its own roles. A role is a named set of permissions with a
 place in the coordinator's role order. A user can have any number of roles. What a user may do comes from all of
 their roles together with `@everyone`.
 
@@ -220,7 +220,7 @@ fails. The policy can be:
 
 ## Not done yet
 
-- Permission overrides per session, like Discord channel overwrites. A future `SessionPermissionOverwrite` (allow and
+- Permission overrides per session. A future `SessionPermissionOverwrite` (allow and
   deny per role or user) would plug into `RequestAuthorizer` next to the role route.
 - Hiding IP addresses from users who lack a permission. `UserDTO.Ip` still reaches every client.
 - Panel authentication. Anyone who can open the panel can make themselves an administrator. This must be solved

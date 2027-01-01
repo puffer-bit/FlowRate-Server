@@ -25,6 +25,8 @@ public interface IHybridSessionManager : IDisposable
     Task LeaveCallForSessionAsync(int sessionId, int userId, string connectionId);
     /// <summary>Takes the user out of every call, e.g. when they enter a voice channel.</summary>
     Task LeaveCallsAsync(int userId);
+    /// <summary>Ends the call of the two in their direct chat, if there is one: one of them blocked the other.</summary>
+    Task EndDirectCallAsync(int userId, int otherUserId);
     /// <summary>The group owner, in the call on <paramref name="connectionId"/>, takes a member out of it.</summary>
     Task<ErrorCode?> KickFromCallAsync(int sessionId, int initiatorId, string connectionId, int userId, string? reason);
     /// <summary>Follows a change of a chat's members or owner, or its removal.</summary>
