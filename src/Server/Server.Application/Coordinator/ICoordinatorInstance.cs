@@ -50,4 +50,6 @@ public interface ICoordinatorInstance : IDisposable
     IRoleService Roles { get; }
     /// <summary>Passwords, one-time codes and passkeys of the users.</summary>
     IUserSecurityService UserSecurity { get; }
+    /// <summary>What users reported about messages and each other.</summary>
+    Moderation.ReportService Reports { get; }
 }

@@ -5,7 +5,10 @@ public enum MediaUploadKind
     Image = 0,
     ImagePreview = 1,
     Avatar = 2,
-    File = 3
+    File = 3,
+
+    /// <summary>A reduced image kept with a report. It is in no chat, and is not uploaded by a client.</summary>
+    ReportPreview = 4
 }
 
 public enum MediaUploadState

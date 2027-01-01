@@ -1,4 +1,5 @@
 using Server.Application.Coordinator.Authentication;
+using Server.Application.Coordinator.Moderation;
 using Server.Application.Coordinator.Roles;
 using Server.Core.Models.Roles;
 using Shared.Enums;
@@ -39,6 +40,9 @@ public interface ICoordinatorControl
     Task<UserSecurityOverview?> GetUserSecurityAsync(string coordinatorId, int userId, CancellationToken ct = default);
     /// <summary>Changes passwords, one-time codes and passkeys; null while the coordinator is stopped.</summary>
     IUserSecurityService? UserSecurityOf(string coordinatorId);
+
+    /// <summary>Lists and changes the reports of the users; null while the coordinator is stopped.</summary>
+    ReportService? ReportsOf(string coordinatorId);
 }
 
 /// <summary>What a change came to: refused because the coordinator is not running, or its error if it has one.</summary>

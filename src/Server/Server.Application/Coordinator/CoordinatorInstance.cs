@@ -45,6 +45,7 @@ public partial class CoordinatorInstance : ICoordinatorInstance
     private readonly Authentication.LoginCodeIssuer? _loginCodes;
     private readonly HybridSessionAccess? _hybridSessionAccess;
     private readonly IUserRelations? _relations;
+    private readonly Moderation.ReportService? _reports;
 
     public CoordinatorInstance(
         ICoordinatorInstanceContext coordinatorInstanceContext,
@@ -67,8 +68,10 @@ public partial class CoordinatorInstance : ICoordinatorInstance
         Authentication.IUserSecurityService? userSecurity = null,
         Authentication.LoginCodeIssuer? loginCodes = null,
         HybridSessionAccess? hybridSessionAccess = null,
-        IUserRelations? relations = null)
+        IUserRelations? relations = null,
+        Moderation.ReportService? reports = null)
     {
+        _reports = reports;
         _relations = relations;
         _hybridSessionAccess = hybridSessionAccess;
         _devices = devices;

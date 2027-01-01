@@ -14,6 +14,7 @@ import { CoordinatorPage } from './pages/CoordinatorPage'
 import { CoordinatorSettingsPage } from './pages/CoordinatorSettingsPage'
 import { OverviewPage } from './pages/OverviewPage'
 import { BansPage } from './pages/BansPage'
+import { ReportsPage } from './pages/ReportsPage'
 import { RolesPage } from './pages/RolesPage'
 import { UsersPage } from './pages/UsersPage'
 
@@ -45,7 +46,7 @@ export function App() {
 
   const coordinatorId = location.pathname.match(/^\/coordinators\/([^/]+)/)?.[1]
   const coordinator = overview.data?.coordinators.find(item => item.id === coordinatorId)
-  const section = location.pathname.endsWith('/bans') ? 'Global bans' : location.pathname.endsWith('/settings') ? 'Settings' : location.pathname.endsWith('/roles') ? 'Roles' : location.pathname.endsWith('/users') ? 'Users' : coordinatorId ? 'Coordinator' : location.pathname === '/coordinators' ? 'Coordinators' : location.pathname === '/sfu-nodes' ? 'SFU nodes' : location.pathname === '/administrators' ? 'Administrators' : location.pathname === '/certificates' ? 'Certificates' : 'Statistics'
+  const section = location.pathname.endsWith('/bans') ? 'Global bans' : location.pathname.endsWith('/reports') ? 'Reports' : location.pathname.endsWith('/settings') ? 'Settings' : location.pathname.endsWith('/roles') ? 'Roles' : location.pathname.endsWith('/users') ? 'Users' : coordinatorId ? 'Coordinator' : location.pathname === '/coordinators' ? 'Coordinators' : location.pathname === '/sfu-nodes' ? 'SFU nodes' : location.pathname === '/administrators' ? 'Administrators' : location.pathname === '/certificates' ? 'Certificates' : 'Statistics'
 
   return (
     <div className={`panel-shell ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
@@ -67,6 +68,7 @@ export function App() {
             <NavLink to={`/coordinators/${coordinatorId}`} end className="nav-link" aria-label="Activity" title="Activity"><PanelIcon name="activity" /><span className="nav-text">Activity</span></NavLink>
             <NavLink to={`/coordinators/${coordinatorId}/users`} className="nav-link" aria-label="Users" title="Users"><PanelIcon name="users" /><span className="nav-text">Users</span></NavLink>
             <NavLink to={`/coordinators/${coordinatorId}/roles`} className="nav-link" aria-label="Roles" title="Roles"><PanelIcon name="shield" /><span className="nav-text">Roles</span></NavLink>
+            <NavLink to={`/coordinators/${coordinatorId}/reports`} className="nav-link" aria-label="Reports" title="Reports"><PanelIcon name="flag" /><span className="nav-text">Reports</span></NavLink>
             <NavLink to={`/coordinators/${coordinatorId}/bans`} className="nav-link" aria-label="Global bans" title="Global bans"><PanelIcon name="shield" /><span className="nav-text">Global bans</span></NavLink>
             <NavLink to={`/coordinators/${coordinatorId}/settings`} className="nav-link" aria-label="Settings" title="Settings"><PanelIcon name="settings" /><span className="nav-text">Settings</span></NavLink>
           </>}
@@ -95,6 +97,7 @@ export function App() {
             <Route path="certificates" element={<CertificatesPage />} />
             <Route path="coordinators/:id" element={<CoordinatorPage />} />
             <Route path="coordinators/:id/settings" element={<CoordinatorSettingsPage />} />
+            <Route path="coordinators/:id/reports" element={<ReportsPage />} />
             <Route path="coordinators/:id/bans" element={<BansPage />} />
             <Route path="coordinators/:id/users" element={<UsersPage />} />
             <Route path="coordinators/:id/roles" element={<RolesPage />} />

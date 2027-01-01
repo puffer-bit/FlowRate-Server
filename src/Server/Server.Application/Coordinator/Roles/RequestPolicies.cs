@@ -27,6 +27,10 @@ public static class RequestPolicies
             or RegisterPushTokenRequest or UnregisterPushTokenRequest or MediaTokenRequest => Open,
         // What the sender keeps for themselves; whom it may be about is checked by the handlers
         CoordinatorUserRelationsRequest or CoordinatorSetContactRequest or CoordinatorSetBlockedRequest => Open,
+        // Whether the sender sees what they report is checked by the report service
+        CoordinatorReportMessageRequest or CoordinatorReportUserRequest => Open,
+        CoordinatorReportsRequest or CoordinatorSetReportClosedRequest
+            or CoordinatorDeleteReportedMessageRequest => Require(Permission.ManageReports),
         CoordinatorChangeUsernameRequest request => OnUser(request.SenderId, request.TargetUserId),
         CoordinatorSetAvatarRequest request => OnUser(request.SenderId, request.TargetUserId),
         CoordinatorSetUserStatusRequest or CoordinatorSetIdleRequest => Open,
@@ -125,7 +129,7 @@ public static class RequestPolicies
 
     /// <summary>
     /// What a bot may not do, whatever its roles: secure an account it has no factors for, link devices, get push
-    /// notifications, keep contacts and blocked users, or manage bots.
+    /// notifications, keep contacts and blocked users, report, or manage bots.
     /// </summary>
     public static bool IsRefusedForBots(BaseMessage message) => message is
         UserSecurityInfoRequest or UserSetPasswordRequest or UserTwoFactorSetupRequest or UserTwoFactorEnableRequest
@@ -133,6 +137,7 @@ public static class RequestPolicies
         or UserPasskeyDeleteRequest or UserRecoveryKeyResetRequest or UserDeleteAccountRequest or DeviceLinkInfoRequest or DeviceLinkApproveRequest
         or RegisterPushTokenRequest
         or CoordinatorUserRelationsRequest or CoordinatorSetContactRequest or CoordinatorSetBlockedRequest
+        or CoordinatorReportMessageRequest or CoordinatorReportUserRequest
         or CoordinatorBotsRequest or CoordinatorCreateBotRequest or CoordinatorBotLoginCodeRequest
         or CoordinatorDeleteBotRequest;
 
@@ -143,7 +148,11 @@ public static class RequestPolicies
 
         CoordinatorInfoRequest or CoordinatorUserInfoRequest or CoordinatorUserSearchRequest
             or CoordinatorSettingsRequest or CoordinatorUserListRequest or CoordinatorRolesRequest or CoordinatorBansRequest
+            or CoordinatorReportsRequest
             or RegisterPushTokenRequest or UnregisterPushTokenRequest or MediaTokenRequest => true,
+
+        // A frozen user can be harmed like any other
+        CoordinatorReportMessageRequest or CoordinatorReportUserRequest => true,
 
         // Whom to hear from stays the user's own choice
         CoordinatorUserRelationsRequest or CoordinatorSetContactRequest or CoordinatorSetBlockedRequest => true,

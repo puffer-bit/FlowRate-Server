@@ -112,6 +112,9 @@ public partial class CoordinatorInstanceFactory(IServiceProvider provider) : ICo
         var mediaService = New<MediaService>(logger, mediaStorage, chatSessionManager, userManager, roles,
             model.Uploads, model.Media, id);
 
+        var reports = new ReportService(logger, Get<IReportRepository>(), Get<IMediaUploadRepository>(), mediaStorage,
+            chatSessionManager, userManager, roles, messageSender, () => context.Model.Media, id, time);
+
         eventBus.Connect(
         [
             new ChatSessionNotifier(messageSender, visibility),
@@ -120,6 +123,7 @@ public partial class CoordinatorInstanceFactory(IServiceProvider provider) : ICo
             pushNotifier,
             readService,
             linkPreviews,
+            reports,
             new ChatCallsRelay(hybridSessionManager)
         ]);
 
@@ -129,7 +133,7 @@ public partial class CoordinatorInstanceFactory(IServiceProvider provider) : ICo
             hybridSessionManager, rateLimits, id);
         var gatewayLogger = loggerFactory.CreateLogger($"Coordinator {id} Gateway");
         var gatewayService = New<GatewayService>(gatewayLogger, messageParser, id, model.Ip, model.Port,
-            new MediaHttpEndpoints(gatewayLogger, mediaService, mediaStorage, linkPreviews), rateLimits,
+            new MediaHttpEndpoints(gatewayLogger, mediaService, mediaStorage, linkPreviews, reports), rateLimits,
             new PushHttpEndpoints(pushReplyService),
             new WebClientHttpEndpoints(Get<WebClientFiles>(), () => context.Model.IsWebClientEnabled,
                 () => context.Model.Port));
@@ -154,7 +158,7 @@ public partial class CoordinatorInstanceFactory(IServiceProvider provider) : ICo
         var parts = new Parts(id, logger, time, context, messageSender, connectionManager, heartbeatManager,
             authenticator, userManager, sessionManager, sessionLayout, chatSessionManager, hybridSessionManager,
             mediaService, readService, roles, visibility, moderation, userSessions, pushSender, roleService,
-            userSecurity, relations);
+            userSecurity, relations, reports);
         var chatViewers = new ChatViewersHandler(chatSessionManager, userManager, roles, messageSender,
             connectionManager, visibility, logger);
         var handlers = CreateMessageHandlers(parts).Append(chatViewers)
@@ -187,7 +191,8 @@ public partial class CoordinatorInstanceFactory(IServiceProvider provider) : ICo
             userSecurity,
             loginCodes,
             hybridSessionAccess,
-            relations);
+            relations,
+            reports);
     }
 
     private T Get<T>() where T : notnull => provider.GetRequiredService<T>();

@@ -283,6 +283,16 @@ export const queryKeys = {
   acmeTerms: (staging: boolean) => ['certificates', 'acme', 'terms', staging] as const,
 }
 
+export type Report = Schemas['ReportDTO']
+export const getReports = (id: string) => get<Report[]>(`${coordinatorPath(id)}/reports`)
+export const setReportClosed = (id: string, reportId: number, isClosed: boolean) =>
+  send<Report>('PUT', `${coordinatorPath(id)}/reports/${reportId}/closed`, { isClosed })
+export const deleteReportedMessage = (id: string, reportId: number) =>
+  send<Report>('DELETE', `${coordinatorPath(id)}/reports/${reportId}/message`)
+/** The preview path of a report belongs to the clients of the coordinator; the panel has the same image under its own. */
+export const reportImageUrl = (id: string, previewUrl: string) =>
+  `${apiBase}${coordinatorPath(id)}/reports/images/${encodeURIComponent(previewUrl.slice(previewUrl.lastIndexOf('/') + 1))}`
+
 export type GlobalBan = Schemas['BanDTO']
 export type CreateGlobalBan = Schemas['CreateBan']
 export const getBans = (id: string) => get<GlobalBan[]>(`${coordinatorPath(id)}/bans`)

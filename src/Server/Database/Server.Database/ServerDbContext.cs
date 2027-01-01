@@ -11,6 +11,9 @@ public class ServerDbContext : DbContext
     public DbSet<CoordinatorInstanceEntity> CoordinatorInstances { get; set; }
     public DbSet<SfuNodeEntity> SfuNodes { get; set; }
     public DbSet<BanEntity> GlobalBans { get; set; }
+    public DbSet<ReportEntity> Reports { get; set; }
+    public DbSet<ReportComplaintEntity> ReportComplaints { get; set; }
+    public DbSet<ReportFileEntity> ReportFiles { get; set; }
     public DbSet<UserEntity> UserEntities { get; set; }
     public DbSet<UserSessionEntity> UserSessions { get; set; }
     public DbSet<UserRelationEntity> UserRelations { get; set; }

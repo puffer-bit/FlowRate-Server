@@ -183,6 +183,7 @@ namespace Server.Asp
             services.AddSingleton<IUserRepository, UserRepository>();
             services.AddSingleton<IUserRelationRepository, UserRelationRepository>();
             services.AddSingleton<IBanRepository, BanRepository>();
+            services.AddSingleton<IReportRepository, ReportRepository>();
             services.AddSingleton<ICoordinatorInstanceRepository, CoordinatorInstanceRepository>();
             services.AddSingleton<IVideoSessionRepository, VideoSessionRepository>();
             services.AddSingleton<IMessagesRepository, MessagesRepository>();

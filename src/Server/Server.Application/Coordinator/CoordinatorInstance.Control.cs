@@ -32,6 +32,9 @@ public partial class CoordinatorInstance
     public IUserSecurityService UserSecurity =>
         _userSecurity ?? throw new InvalidOperationException("This coordinator was built without user security.");
 
+    public Moderation.ReportService Reports =>
+        _reports ?? throw new InvalidOperationException("This coordinator was built without reports.");
+
     private Moderation.ModerationService RequireModeration() =>
         _moderation ?? throw new InvalidOperationException("This coordinator was built without moderation.");
 
