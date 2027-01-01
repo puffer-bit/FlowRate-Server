@@ -18,12 +18,16 @@ public sealed class KestrelCoordinatorInstanceGateway : ICoordinatorInstanceGate
     public const long MaxSendQueueBytes = 8 * 1024 * 1024;
     public static readonly TimeSpan CloseTimeout = TimeSpan.FromSeconds(5);
 
+    /// <summary>So many waiting messages mean a slow reader, far from the limit that closes the connection.</summary>
+    public const int BehindSendQueueLength = 32;
+
     private const int ReceiveChunkSize = 16 * 1024;
 
     public event Action? Disconnected;
 
     public string ConnectionId { get; } = Guid.NewGuid().ToString();
     public bool IsAvailable => Volatile.Read(ref _closeRequested) == 0 && _socket.State == WebSocketState.Open;
+    public bool IsBehind => _sendQueue.Reader.Count >= BehindSendQueueLength;
     public int? UserId { get; set; }
     public string IpAddress { get; }
 

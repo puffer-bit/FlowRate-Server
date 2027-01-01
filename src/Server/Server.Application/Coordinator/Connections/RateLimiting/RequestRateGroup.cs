@@ -19,6 +19,7 @@ public enum RequestRateGroup
     SessionLayout,
     SessionMedia,
     MicrophoneMute,
+    Drawing,
     InboundResume,
     Moderation,
     ChatWrite,
@@ -41,6 +42,9 @@ public readonly record struct RateLimit(int Capacity, double RefillPerSecond)
 public sealed class RequestRateLimits
 {
     public static readonly RequestRateLimits Default = new(CoordinatorRateLimitSettings.Default);
+
+    // Not a setting: clients send a part every 50 ms, and more would only load the others
+    private static readonly RateLimit Drawing = new(25, 25);
 
     private volatile CoordinatorRateLimitSettings _settings;
     private int _version;
@@ -78,6 +82,7 @@ public sealed class RequestRateLimits
             RequestRateGroup.SessionLayout => From(settings.SessionLayout),
             RequestRateGroup.SessionMedia => From(settings.SessionMedia),
             RequestRateGroup.MicrophoneMute => From(settings.MicrophoneMute),
+            RequestRateGroup.Drawing => Drawing,
             RequestRateGroup.InboundResume => From(settings.InboundResume),
             RequestRateGroup.Moderation => From(settings.Moderation),
             RequestRateGroup.ChatWrite => From(settings.ChatWrite),
@@ -114,7 +119,8 @@ public sealed class RequestRateLimits
             or HybridSessionSetScreenShareWatchRequest or HybridSessionSetMediaSubscriptionRequest
             => RequestRateGroup.SessionMedia,
         HybridSessionSetMicrophoneMuteRequest or HybridSessionSetSoundMuteRequest
-            or HybridSessionSetAfkRequest => RequestRateGroup.MicrophoneMute,
+            or HybridSessionSetAfkRequest or HybridSessionSetScreenDrawingRequest => RequestRateGroup.MicrophoneMute,
+        HybridSessionDrawRequest => RequestRateGroup.Drawing,
         HybridSessionResumeInboundsRequest => RequestRateGroup.InboundResume,
         ApproveUserRequest or RejectUserRequest or KickFromSessionRequest or HybridSessionMovePeerRequest
             or CoordinatorCreateRoleRequest or CoordinatorUpdateRoleRequest or CoordinatorDeleteRoleRequest

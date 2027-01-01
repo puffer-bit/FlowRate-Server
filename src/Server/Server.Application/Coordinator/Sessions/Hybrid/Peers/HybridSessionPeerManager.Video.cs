@@ -209,7 +209,7 @@ public partial class HybridSessionPeerManager
 
         var audioOutbound = sharer.IsScreenAudioActive ? _screenAudioOutbounds.GetValueOrDefault(userId) : null;
 
-        sharer.SetScreenShareActive(false);
+        sharer.SetScreenShareActive(false, isRestarting: isRestarting);
         await PauseScreenWatchersAsync(outbound.Id);
         await ForgetWatchersOfScreenShareAsync(userId);
 
@@ -287,8 +287,13 @@ public partial class HybridSessionPeerManager
         }
 
         if (isScreen && listener.StartWatchingScreenShare(sharer.UserId))
+        {
             await _coordinatorEventBus.PublishAsync(
                 new HybridSessionPeerStartedWatchingScreenShareEvent(Model.Id, listener.UserId, sharer.UserId));
+            // They may have joined after it was forbidden
+            if (sharer.ScreenDrawing.ForbiddenUserIds.Contains(listener.UserId))
+                await TellForbiddenAsync(listener, sharer.UserId, isForbidden: true);
+        }
 
         _logger.LogTrace("Peer with ID {listenerUserId} started watching {source} of peer {userId}.",
             listener.UserId, source, sharer.UserId);

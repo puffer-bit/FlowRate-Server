@@ -75,6 +75,16 @@ public interface IHybridSessionPeerManager : IDisposable
     /// <param name="source">The screen share or the camera of the user.</param>
     Task<(ErrorCode? result, Inbound? inbound, Inbound? audioInbound)> SetVideoWatchAsync(
         int listenerUserId, int userId, MediaSourceType source, bool isWatching);
+    /// <summary>
+    /// Lets the viewers draw on the screen the user shares, all but the forbidden ones, or stops them. Replaces what was
+    /// set before; the end of the share resets it.
+    /// </summary>
+    Task<ErrorCode?> SetScreenDrawingAsync(int userId, bool isAllowed, IReadOnlyCollection<int> forbiddenUserIds);
+    /// <summary>
+    /// The connections that see what the user draws on the screen of <paramref name="sharerUserId"/>: of who shares and
+    /// of the other viewers. Empty when the user may not draw there, or takes part from another connection.
+    /// </summary>
+    IReadOnlyList<string> GetDrawingReceivers(int userId, string connectionId, int sharerUserId);
     Task<ErrorCode?> ResumeInboundsAsync(int listenerUserId, IReadOnlyCollection<string> inboundIds);
     /// <summary>
     /// Whether the peer receives the voices and the cameras of the others: the running ones are sent at once, given

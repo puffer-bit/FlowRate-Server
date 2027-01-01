@@ -38,6 +38,8 @@ public class HybridSessionNotifier :
     IEventHandler<HybridSessionPeerMuteSoundEvent>,
     IEventHandler<HybridSessionPeerUnmuteSoundEvent>,
     IEventHandler<HybridSessionPeerStartedWatchingScreenShareEvent>,
+    IEventHandler<HybridSessionScreenDrawingChangedEvent>,
+    IEventHandler<HybridSessionScreenDrawingForbiddenEvent>,
     IEventHandler<HybridSessionPeerStoppedWatchingScreenShareEvent>,
     IEventHandler<HybridSessionPeerAfkEvent>,
     IEventHandler<HybridSessionPeerNotAfkEvent>,
@@ -254,6 +256,21 @@ public class HybridSessionNotifier :
         _visibility.Send(evt.SessionId,
             new HybridSessionPeerScreenShareWatchChangedNotification(evt.SessionId, evt.UserId, evt.SharerUserId,
                 IsWatching: false));
+        return Task.CompletedTask;
+    }
+
+    public Task HandleAsync(HybridSessionScreenDrawingChangedEvent evt, CancellationToken ct = default)
+    {
+        _visibility.Send(evt.SessionId,
+            new HybridSessionScreenDrawingChangedNotification(evt.SessionId, evt.SharerUserId, evt.IsAllowed));
+        return Task.CompletedTask;
+    }
+
+    // Nobody else hears who is forbidden
+    public Task HandleAsync(HybridSessionScreenDrawingForbiddenEvent evt, CancellationToken ct = default)
+    {
+        SendToPeer(evt.UserId, evt.ConnectionId,
+            new HybridSessionScreenDrawingForbiddenNotification(evt.SessionId, evt.SharerUserId, evt.IsForbidden));
         return Task.CompletedTask;
     }
 

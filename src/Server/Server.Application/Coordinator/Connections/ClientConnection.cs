@@ -23,6 +23,7 @@ public class ClientConnection : IClientConnection
 
     public string IpEndpoint => _webSocketGateway.IpAddress;
     public bool IsAvailable => _webSocketGateway.IsAvailable;
+    public bool IsBehind => _webSocketGateway.IsBehind;
     public bool IsClosed => TokenSource.IsCancellationRequested;
     public CancellationTokenSource TokenSource { get; set; }
     public long LastHeartbeat { get; set; }

@@ -40,6 +40,20 @@ public class MessageSender : IMessageSender
         }
     }
     
+    public void SendDroppable(IEnumerable<string> connectionIds, BaseMessage message)
+    {
+        byte[]? utf8Json = null;
+        foreach (var connectionId in connectionIds)
+        {
+            if (!_connectionsContext.ClientConnections.TryGetValue(connectionId, out var connection) || connection.IsBehind)
+                continue;
+
+            if (!TrySerialize(message, ref utf8Json))
+                return;
+            connection.SendSerialized(utf8Json!);
+        }
+    }
+
     public void BroadcastMessage(BaseMessage message)
     {
         byte[]? utf8Json = null;

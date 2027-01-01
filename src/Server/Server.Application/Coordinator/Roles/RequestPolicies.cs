@@ -81,6 +81,9 @@ public static class RequestPolicies
             InSession(request.SessionId, View | Permission.Speak),
         HybridSessionStartVideoRequest request => InSession(request.SessionId, View | Permission.ShareVideo),
         HybridSessionStartScreenShareRequest request => InSession(request.SessionId, View | Permission.ShareVideo),
+        HybridSessionSetScreenDrawingRequest { IsAllowed: true } request =>
+            InSession(request.SessionId, View | Permission.ShareVideo),
+        HybridSessionDrawRequest request => InSession(request.SessionId, View),
         HybridSessionConnectTransportRequest request => InSession(request.SessionId, View),
         HybridSessionPeerListRequest request => InSession(request.SessionId, View),
         HybridSessionSetScreenShareWatchRequest request => InSession(request.SessionId, View),
@@ -89,7 +92,8 @@ public static class RequestPolicies
         // Stopping and muting only take away, so they stay open to whoever is inside
         HybridSessionStopVideoRequest or HybridSessionStopScreenShareRequest
             or HybridSessionStopVoiceRequest or HybridSessionSetMicrophoneMuteRequest
-            or HybridSessionSetSoundMuteRequest or HybridSessionSetAfkRequest => Open,
+            or HybridSessionSetSoundMuteRequest or HybridSessionSetAfkRequest
+            or HybridSessionSetScreenDrawingRequest => Open,
         HybridSessionPokeRequest request => InSession(request.SessionId, View | Permission.PokeMembers),
         // The target session and the moved user's view of it, the handler checks
         HybridSessionMovePeerRequest request =>

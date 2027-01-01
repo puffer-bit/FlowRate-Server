@@ -88,6 +88,14 @@ public record HybridSessionPeerStartedWatchingScreenShareEvent(int SessionId, in
 public record HybridSessionPeerStoppedWatchingScreenShareEvent(int SessionId, int UserId, int SharerUserId)
     : HybridSessionUpdatedEvent(SessionId);
 
+/// <summary>The viewers of the screen of the peer may draw on it, or no more.</summary>
+public record HybridSessionScreenDrawingChangedEvent(int SessionId, int SharerUserId, bool IsAllowed)
+    : HybridSessionUpdatedEvent(SessionId);
+
+/// <summary>The one who shares forbade the peer to draw on the screen, or allowed it again.</summary>
+public record HybridSessionScreenDrawingForbiddenEvent(int SessionId, int UserId, int SharerUserId, bool IsForbidden,
+    string? ConnectionId = null) : HybridSessionUpdatedEvent(SessionId);
+
 public record HybridSessionPeerAfkEvent(int SessionId, int UserId, string? Reason)
     : HybridSessionUpdatedEvent(SessionId);
 

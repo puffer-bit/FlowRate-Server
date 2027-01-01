@@ -28,6 +28,8 @@ public interface IClientConnection : IDisposable
     UserDevice? Device { get; set; }
     string IpEndpoint { get; }
     bool IsAvailable { get; }
+    /// <summary>Messages wait to be sent, as the other side reads slower than they come.</summary>
+    bool IsBehind { get; }
     /// <summary>The server closed the connection, or is closing it; nothing is attached to it any more.</summary>
     bool IsClosed { get; }
     CancellationTokenSource TokenSource { get; set; }

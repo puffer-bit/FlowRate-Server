@@ -74,6 +74,9 @@ public sealed class Peer
     /// <summary>The users whose screen share the peer watches; replaced whole, so it can be read without the session lock.</summary>
     public ImmutableHashSet<int> WatchedScreenShares { get; private set; } = ImmutableHashSet<int>.Empty;
 
+    /// <summary>Who may draw on the screen share of the peer; kept over a restart of the share.</summary>
+    public ScreenDrawing ScreenDrawing { get; private set; } = ScreenDrawing.Off;
+
     public bool IsApproved => Admission == PeerAdmission.Approved;
     public bool IsRejected => Admission == PeerAdmission.Rejected;
     public bool IsAdmitted => Admission is PeerAdmission.NotRequired or PeerAdmission.Approved;
@@ -188,6 +191,7 @@ public sealed class Peer
         IsScreenAudioActive = false;
         IsCameraActive = false;
         ScreenShareStream = null;
+        ScreenDrawing = ScreenDrawing.Off;
         CameraStream = null;
         IsAfk = false;
         AfkReason = null;
@@ -282,12 +286,18 @@ public sealed class Peer
 
     /// <param name="hasAudio">The share carries the sound of the shared application or system; ignored when stopped.</param>
     /// <param name="stream">How the picture is sent; null keeps what it is.</param>
-    public void SetScreenShareActive(bool isActive, bool hasAudio = false, VideoStream? stream = null)
+    /// <param name="isRestarting">The share stops to start again at once, so the viewers may still draw then.</param>
+    public void SetScreenShareActive(bool isActive, bool hasAudio = false, VideoStream? stream = null,
+        bool isRestarting = false)
     {
+        if (!isActive && !isRestarting)
+            ScreenDrawing = ScreenDrawing.Off;
         IsScreenShareActive = isActive;
         IsScreenAudioActive = isActive && hasAudio;
         ScreenShareStream = isActive ? stream ?? ScreenShareStream : null;
     }
+
+    public void SetScreenDrawing(ScreenDrawing drawing) => ScreenDrawing = drawing;
 
     public void SetCameraActive(bool isActive, VideoStream? stream = null)
     {
@@ -298,5 +308,5 @@ public sealed class Peer
     public PeerSnapshot ToSnapshot() =>
         new(UserId, State, IsTransportConnected, IsApproved, IsRejected, IsMicrophoneMuted, IsScreenShareActive, IsSoundMuted,
             IsScreenAudioActive, IsAfk, AfkReason, WatchedScreenShares, IsCameraActive, IsListening, ScreenShareStream,
-            CameraStream, DecodedCodecs);
+            CameraStream, DecodedCodecs, ScreenDrawing.IsAllowed);
 }
