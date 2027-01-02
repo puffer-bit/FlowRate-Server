@@ -17,12 +17,38 @@ public sealed class DeviceLinks(TimeProvider timeProvider)
     private const int CodeLength = 8;
 
     private readonly ConcurrentDictionary<string, PendingDeviceLink> _links = new();
+    private readonly ConcurrentDictionary<string, DeviceInvite> _invites = new();
 
     public DeviceLinks() : this(TimeProvider.System)
     {
     }
 
-    public PendingDeviceLink Start(string connectionId, NewDevice device, DeviceInfoDTO? info, string? address)
+    /// <summary>A code for a new device of the user, in place of the one the connection had before.</summary>
+    public DeviceInvite Invite(int userId, string connectionId)
+    {
+        var now = timeProvider.GetUtcNow();
+        foreach (var (code, given) in _invites)
+        {
+            if (given.ExpiresAt <= now || given.ConnectionId == connectionId)
+                _invites.TryRemove(code, out _);
+        }
+
+        while (true)
+        {
+            // Longer than the code of a link: it is scanned, not typed
+            var invite = new DeviceInvite(LoginCodes.Create(), userId, connectionId, now + Lifetime);
+            if (_invites.TryAdd(Normalize(invite.Code), invite))
+                return invite;
+        }
+    }
+
+    /// <summary>The invite with the code, which is used up by this; null when there is none or it expired.</summary>
+    public DeviceInvite? TakeInvite(string code) =>
+        _invites.TryRemove(Normalize(code), out var invite) && invite.ExpiresAt > timeProvider.GetUtcNow() ? invite : null;
+
+    /// <param name="inviterId">The user whose invite the device came with; nobody else can approve it then.</param>
+    public PendingDeviceLink Start(string connectionId, NewDevice device, DeviceInfoDTO? info, string? address,
+        int? inviterId = null)
     {
         var now = timeProvider.GetUtcNow();
         foreach (var (code, waiting) in _links)
@@ -33,14 +59,19 @@ public sealed class DeviceLinks(TimeProvider timeProvider)
 
         while (true)
         {
-            var link = new PendingDeviceLink(NewCode(), connectionId, device, info, address, now + Lifetime);
+            var link = new PendingDeviceLink(NewCode(), connectionId, device, info, address, now + Lifetime, inviterId);
             if (_links.TryAdd(link.Code, link))
                 return link;
         }
     }
 
-    /// <summary>The link waiting with the code, as typed or scanned; null when there is none or it expired.</summary>
-    public PendingDeviceLink? Find(string code)
+    /// <summary>
+    /// The link waiting with the code, as typed or scanned; null when there is none for the user or it expired.
+    /// </summary>
+    public PendingDeviceLink? Find(string code, int userId) =>
+        Find(code) is { } link && (link.InviterId == null || link.InviterId == userId) ? link : null;
+
+    private PendingDeviceLink? Find(string code)
     {
         var normalized = Normalize(code);
         if (!_links.TryGetValue(normalized, out var link))
@@ -79,4 +110,7 @@ public sealed class DeviceLinks(TimeProvider timeProvider)
 
 /// <param name="Address">The IP address the new device connected from.</param>
 public sealed record PendingDeviceLink(string Code, string ConnectionId, NewDevice Device, DeviceInfoDTO? Info,
-    string? Address, DateTimeOffset ExpiresAt);
+    string? Address, DateTimeOffset ExpiresAt, int? InviterId = null);
+
+/// <param name="ConnectionId">The connection that asked for the code, which is told about the device that comes with it.</param>
+public sealed record DeviceInvite(string Code, int UserId, string ConnectionId, DateTimeOffset ExpiresAt);

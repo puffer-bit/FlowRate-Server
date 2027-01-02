@@ -104,11 +104,12 @@ public partial class CoordinatorInstanceFactory
             Get<IUserLoginCodeRepository>(), p.Id, p.Time);
         yield return new LoginProofHandler(p.Authenticator, secondStage);
         yield return new LoginPasskeyHandler(p.Authenticator, secondStage);
-        yield return new DeviceLinkStartHandler(loginReplies, p.Authenticator, userLogin, deviceLinks);
+        yield return new DeviceLinkStartHandler(loginReplies, p.Authenticator, userLogin, deviceLinks, p.Connections);
         yield return new AccountDevicesHandler(p.Sender, p.Connections, p.Devices);
         yield return new AccountDeviceRevokeHandler(p.Sender, p.Connections, p.Devices);
         yield return new LogoutHandler(p.Sender, p.Connections, p.Devices);
         yield return new DeviceLinkInfoHandler(p.Sender, deviceLinks);
+        yield return new DeviceInviteHandler(p.Sender, deviceLinks);
         yield return new DeviceLinkApproveHandler(p.Sender, p.Connections, deviceLinks, userLogin);
     }
 

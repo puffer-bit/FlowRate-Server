@@ -126,7 +126,8 @@ public static class RequestPolicies
         UserSecurityInfoRequest or UserSetPasswordRequest or UserTwoFactorSetupRequest or UserTwoFactorEnableRequest
             or UserTwoFactorDisableRequest or UserPasskeyOptionsRequest or UserPasskeyRegisterRequest
             or UserPasskeyDeleteRequest or UserRecoveryKeyResetRequest or UserDeleteAccountRequest or AccountDevicesRequest
-            or AccountDeviceRevokeRequest or LogoutRequest or DeviceLinkInfoRequest or DeviceLinkApproveRequest => Open,
+            or AccountDeviceRevokeRequest or LogoutRequest or DeviceLinkInfoRequest or DeviceLinkApproveRequest
+            or DeviceInviteRequest => Open,
 
         _ => null
     };
@@ -139,6 +140,7 @@ public static class RequestPolicies
         UserSecurityInfoRequest or UserSetPasswordRequest or UserTwoFactorSetupRequest or UserTwoFactorEnableRequest
         or UserTwoFactorDisableRequest or UserPasskeyOptionsRequest or UserPasskeyRegisterRequest
         or UserPasskeyDeleteRequest or UserRecoveryKeyResetRequest or UserDeleteAccountRequest or DeviceLinkInfoRequest or DeviceLinkApproveRequest
+            or DeviceInviteRequest
         or RegisterPushTokenRequest
         or CoordinatorUserRelationsRequest or CoordinatorSetContactRequest or CoordinatorSetBlockedRequest
         or CoordinatorReportMessageRequest or CoordinatorReportUserRequest
@@ -171,7 +173,8 @@ public static class RequestPolicies
         UserSecurityInfoRequest or UserSetPasswordRequest or UserTwoFactorSetupRequest or UserTwoFactorEnableRequest
             or UserTwoFactorDisableRequest or UserPasskeyOptionsRequest or UserPasskeyRegisterRequest
             or UserPasskeyDeleteRequest or UserRecoveryKeyResetRequest or UserDeleteAccountRequest or AccountDevicesRequest
-            or AccountDeviceRevokeRequest or LogoutRequest or DeviceLinkInfoRequest or DeviceLinkApproveRequest => true,
+            or AccountDeviceRevokeRequest or LogoutRequest or DeviceLinkInfoRequest or DeviceLinkApproveRequest
+            or DeviceInviteRequest => true,
 
         _ => false
     };

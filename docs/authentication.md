@@ -89,6 +89,12 @@ keeps the authentication timeout from closing it until then. A device of the acc
 connection, which gets `DeviceLinkCompletedNotification` and is logged in. A declined or failed link sends
 `DeviceLinkDeclinedNotification` and closes it.
 
+A device of the account can also show the code: `DeviceInviteRequest` gives it a twelve-character one, good once, for five
+minutes and while its connection lives (`DeviceLinks.Invite`). A new device that sends it as
+`DeviceLinkStartRequest.InviteCode` waits like any other, and the connection that invited it is told at once with
+`DeviceLinkRequestedNotification`. The code alone logs nobody in, as it may be seen on a screen or in a screen share, and
+only the user who invited the device can approve it.
+
 ## Login codes
 
 The panel gives out a login code for a user in **Roles → Users → Login → Give out a login code**
