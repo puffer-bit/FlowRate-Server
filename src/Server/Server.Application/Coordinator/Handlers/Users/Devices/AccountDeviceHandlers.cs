@@ -81,10 +81,25 @@ public class DeviceLinkInfoHandler(IMessageSender messageSender, DeviceLinks lin
         if (request == null)
             return Task.FromResult(HandleMessageResult.ForbiddenRequest);
 
-        BaseMessage response = links.Find(request.Code) is { } link
+        BaseMessage response = links.Find(request.Code, request.SenderId) is { } link
             ? request.ToResponse(link.Info, link.Address)
             : request.ToError(ErrorCode.DeviceLinkNotFound);
         messageSender.SendMessageById(connectionId, response);
+        return Task.FromResult(HandleMessageResult.NoError);
+    }
+}
+
+/// <summary>Gives the sender a code for a new device of their account to scan.</summary>
+public sealed class DeviceInviteHandler(IMessageSender messageSender, DeviceLinks links)
+    : IMessageHandler<DeviceInviteRequest>
+{
+    public Task<HandleMessageResult> HandleMessage(DeviceInviteRequest? request, string connectionId)
+    {
+        if (request == null)
+            return Task.FromResult(HandleMessageResult.ForbiddenRequest);
+
+        var invite = links.Invite(request.SenderId, connectionId);
+        messageSender.SendMessageById(connectionId, request.ToResponse(invite.Code, invite.ExpiresAt));
         return Task.FromResult(HandleMessageResult.NoError);
     }
 }
@@ -100,7 +115,7 @@ public class DeviceLinkApproveHandler(IMessageSender messageSender, IConnectionM
         if (request == null)
             return HandleMessageResult.ForbiddenRequest;
 
-        if (links.Find(request.Code) is not { } link || !links.Take(link)
+        if (links.Find(request.Code, request.SenderId) is not { } link || !links.Take(link)
             || !connectionManager.TryGetConnectionById(link.ConnectionId, out var waiting) || waiting.IsClosed
             || waiting.UserId != null)
         {

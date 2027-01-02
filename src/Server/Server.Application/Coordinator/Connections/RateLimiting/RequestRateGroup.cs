@@ -103,7 +103,7 @@ public sealed class RequestRateLimits
             or UserTwoFactorDisableRequest or UserPasskeyOptionsRequest or UserPasskeyRegisterRequest
             or UserPasskeyDeleteRequest or UserRecoveryKeyResetRequest or UserDeleteAccountRequest => RequestRateGroup.Authentication,
         // A link code can be guessed like a login code
-        DeviceLinkInfoRequest or DeviceLinkApproveRequest => RequestRateGroup.Authentication,
+        DeviceLinkInfoRequest or DeviceLinkApproveRequest or DeviceInviteRequest => RequestRateGroup.Authentication,
         CreateSessionRequest or DeleteSessionRequest or ChangeChatSessionSettingsRequest or ChangeHybridSessionSettingsRequest
             or ChangeSessionPermissionsRequest
             => RequestRateGroup.SessionManagement,

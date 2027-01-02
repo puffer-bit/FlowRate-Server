@@ -342,7 +342,7 @@ public class DeviceLoginTests
     public async Task DeviceLink_Approved_LogsTheWaitingDeviceIn()
     {
         var replies = new LoginReplies(_sender.Object, _connections.Object);
-        var start = new DeviceLinkStartHandler(replies, _authenticator.Object, _login, _links);
+        var start = new DeviceLinkStartHandler(replies, _authenticator.Object, _login, _links, _connections.Object);
         var approve = new DeviceLinkApproveHandler(_sender.Object, _connections.Object, _links, _login);
         var owner = Connect("owner");
         owner.Object.UserId = UserId;
@@ -360,6 +360,97 @@ public class DeviceLoginTests
         Assert.Equal(DeviceLoginMethod.DeviceLink, Assert.Single(_devices.All).AddedBy);
         Assert.Equal(completed.DeviceId, _devices.All.Single().Id);
         Assert.Null(_connected[ConnectionId].Object.WaitsForDeviceLinkUntil);
+    }
+
+    private DeviceLinkStartHandler StartHandler() => new(new LoginReplies(_sender.Object, _connections.Object),
+        _authenticator.Object, _login, _links, _connections.Object);
+
+    private async Task<string> InviteAsync(string connectionId, int userId)
+    {
+        await new DeviceInviteHandler(_sender.Object, _links)
+            .HandleMessage(new DeviceInviteRequest { SenderId = userId }, connectionId);
+        return Last<DeviceInviteResponse>().Code;
+    }
+
+    private Task StartWithInviteAsync(string code, string connectionId = ConnectionId) => StartHandler().HandleMessage(
+        new DeviceLinkStartRequest("pw", new NewDeviceDTO(PublicKey(NewKey())), new DeviceInfoDTO("phone", "Android", "1.3.2"), code),
+        connectionId);
+
+    [Fact]
+    public async Task DeviceInvite_AsksTheOneWhoInvited_AndLogsInOnlyAfterTheApproval()
+    {
+        Connect("owner").Object.UserId = UserId;
+        var code = await InviteAsync("owner", UserId);
+
+        await StartWithInviteAsync(code);
+
+        var asked = Assert.IsType<DeviceLinkRequestedNotification>(_sent.Last(s => s.ConnectionId == "owner").Message);
+        Assert.Equal("phone", asked.Device!.Name);
+        Assert.Equal("10.0.0.1", asked.Address);
+        Assert.Empty(_devices.All);
+
+        await new DeviceLinkApproveHandler(_sender.Object, _connections.Object, _links, _login)
+            .HandleMessage(new DeviceLinkApproveRequest(asked.Code, true) { SenderId = UserId }, "owner");
+
+        Assert.IsType<DeviceLinkCompletedNotification>(_sent.Last(s => s.ConnectionId == ConnectionId).Message);
+        Assert.Single(_devices.All);
+    }
+
+    [Fact]
+    public async Task DeviceInvite_IsGoodOnce()
+    {
+        Connect("owner").Object.UserId = UserId;
+        Connect("second");
+        var code = await InviteAsync("owner", UserId);
+        await StartWithInviteAsync(code);
+
+        await StartWithInviteAsync(code, "second");
+
+        Assert.Equal(ErrorCode.DeviceLinkNotFound, Last<ErrorResponse>().Code);
+        _connected["second"].Verify(c => c.Close(It.IsAny<ConnectionCloseReason>()));
+    }
+
+    [Theory]
+    [InlineData("expired")]
+    [InlineData("replaced")]
+    [InlineData("logged out")]
+    public async Task DeviceInvite_ThatNobodyStandsBehind_IsRefused(string why)
+    {
+        var owner = Connect("owner");
+        owner.Object.UserId = UserId;
+        var code = await InviteAsync("owner", UserId);
+        switch (why)
+        {
+            case "expired":
+                _time.Advance(DeviceLinks.Lifetime);
+                break;
+            case "replaced":
+                await InviteAsync("owner", UserId);
+                break;
+            default:
+                owner.Object.UserId = null;
+                break;
+        }
+
+        await StartWithInviteAsync(code);
+
+        Assert.Equal(ErrorCode.DeviceLinkNotFound, Last<ErrorResponse>().Code);
+        Assert.DoesNotContain(_sent, s => s.Message is DeviceLinkRequestedNotification);
+    }
+
+    [Fact]
+    public async Task DeviceInvite_IsApprovedByNobodyElse()
+    {
+        Connect("owner").Object.UserId = UserId;
+        Connect("stranger").Object.UserId = UserId + 1;
+        await StartWithInviteAsync(await InviteAsync("owner", UserId));
+        var link = _sent.Select(s => s.Message).OfType<DeviceLinkRequestedNotification>().Single().Code;
+
+        await new DeviceLinkApproveHandler(_sender.Object, _connections.Object, _links, _login)
+            .HandleMessage(new DeviceLinkApproveRequest(link, true) { SenderId = UserId + 1 }, "stranger");
+
+        Assert.Equal(ErrorCode.DeviceLinkNotFound, Last<ErrorResponse>().Code);
+        Assert.Empty(_devices.All);
     }
 
     [Fact]
