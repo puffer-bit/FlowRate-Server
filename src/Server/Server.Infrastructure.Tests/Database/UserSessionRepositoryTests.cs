@@ -34,13 +34,23 @@ public sealed class UserSessionRepositoryTests : IDisposable
         File.Delete(_databasePath);
     }
 
+    /// <summary>
+    /// Lets rows in without the ones they belong to. The setting is of the connection, which stays open for it: a closed
+    /// one goes to the pool, and a test class running next to this one may clear the pools at any moment.
+    /// </summary>
+    private static async Task TurnOffForeignKeysAsync(ServerDbContext context)
+    {
+        await context.Database.OpenConnectionAsync();
+        await context.Database.ExecuteSqlRawAsync("PRAGMA foreign_keys = OFF;");
+    }
+
     /// <summary>A database as the previous version left it, with one user, migrated to the current one.</summary>
     private async Task<int> MigrateWithLegacyUser(string identity)
     {
         await using var context = _factory.CreateDbContext();
         var migrator = context.GetService<IMigrator>();
         await migrator.MigrateAsync("PasskeyLogins");
-        await context.Database.ExecuteSqlRawAsync("PRAGMA foreign_keys = OFF;");
+        await TurnOffForeignKeysAsync(context);
         await context.Database.ExecuteSqlRawAsync("""
             INSERT INTO "UserEntities" ("UserIdentity", "Username", "CoordinatorInstanceId", "State", "LastStatus",
                 "FirstConnectionTime", "LastConnectionTime")
@@ -54,7 +64,7 @@ public sealed class UserSessionRepositoryTests : IDisposable
     {
         await using var context = _factory.CreateDbContext();
         await context.Database.MigrateAsync();
-        await context.Database.ExecuteSqlRawAsync("PRAGMA foreign_keys = OFF;");
+        await TurnOffForeignKeysAsync(context);
         await context.Database.ExecuteSqlRawAsync("""
             INSERT INTO "UserEntities" ("Username", "CoordinatorInstanceId", "State", "LastStatus", "Kind",
                 "FirstConnectionTime", "LastConnectionTime")
@@ -81,7 +91,7 @@ public sealed class UserSessionRepositoryTests : IDisposable
         await using var context = _factory.CreateDbContext();
         var migrator = context.GetService<IMigrator>();
         await migrator.MigrateAsync("DeviceKeys");
-        await context.Database.ExecuteSqlRawAsync("PRAGMA foreign_keys = OFF;");
+        await TurnOffForeignKeysAsync(context);
         await context.Database.ExecuteSqlRawAsync("""
             INSERT INTO "UserSessions" ("Id", "CoordinatorInstanceId", "UserId", "TokenHash", "PublicKey", "IsTemporary",
                 "AddedBy", "DeviceName", "DevicePlatform", "AppVersion", "CreatedAt", "LastUsedAt", "ExpiresAt")
@@ -102,7 +112,7 @@ public sealed class UserSessionRepositoryTests : IDisposable
         await using (var context = _factory.CreateDbContext())
         {
             await context.GetService<IMigrator>().MigrateAsync("PasskeyLogins");
-            await context.Database.ExecuteSqlRawAsync("PRAGMA foreign_keys = OFF;");
+            await TurnOffForeignKeysAsync(context);
             await context.Database.ExecuteSqlRawAsync("""
                 INSERT INTO "UserEntities" ("UserIdentity", "Username", "CoordinatorInstanceId", "State", "LastStatus",
                     "FirstConnectionTime", "LastConnectionTime")
